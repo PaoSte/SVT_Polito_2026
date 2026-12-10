@@ -1,0 +1,98 @@
+% =====================================================================
+\chapter{Cheat sheets: which choice when}
+\label{cap:cheat-sheets}
+% =====================================================================
+
+Quick decision tables for review and for the written exam exercises (Ch.~\ref{cap:exercises}). They are a
+reorganization of what is explained in the chapters indicated; the concept maps are in Ch.~\ref{cap:concept-maps}.
+
+\section{What to conclude from a tool's outcome}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Tool} & \textbf{Outcome} & \textbf{What can be concluded}\\
+\midrule
+Model checker & TRUE / FALSE + counterexample & the property holds on the \emph{model}; the counterexample shows a violation (Ch.~\ref{cap:formal-verif})\\
+Theorem prover & proof found / ``proof not found'' & if the theory is sound the property holds; ``not found'' does \textbf{not} mean false\\
+ProVerif & true / false with attack trace / cannot be proved & ``true'' is reliable (sound over-approximation); an attack must be checked because it may be false (Ch.~\ref{cap:protocols})\\
+Static analyzer & list of warnings & each warning may be a false positive; an unsound analysis may also have false negatives (Ch.~\ref{cap:static-analysis})\\
+Concolic execution & input that reaches a point & no false positives: the path is actually executed; false negatives possible\\
+Vulnerability scanner (GVM) & candidate vulnerabilities & to be confirmed (e.g.\ with Metasploit): a failed exploit does not prove that the system is secure (Ch.~\ref{cap:va})\\
+Fuzzer & crashes found / no crash & no crash does \textbf{not} guarantee the absence of bugs, not even with high coverage (Ch.~\ref{cap:fuzzing})\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Security properties and ProVerif queries}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Property} & \textbf{How it is expressed (Ch.~\ref{cap:protocols})}\\
+\midrule
+Secrecy & \code{query attacker(s).} (absence pattern)\\
+Authentication, integrity & correspondence \code{event(e(x)) ==> event(b(x))} with carefully placed events\\
+A single acceptance for each run of the other role & injective correspondence with \code{inj-event}\\
+Forward secrecy & phases: secret exchanged in phase 0, long-term key revealed in phase 1\\
+Strong secrecy & observational equivalence (\code{noninterf})\\
+Resistance to offline guessing & \code{weaksecret}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Attacks on binaries and mitigations}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Mitigation} & \textbf{What it blocks} & \textbf{How it can be bypassed (Ch.~\ref{cap:binary})}\\
+\midrule
+DEP / W\^{}X & execution of code injected into stack, heap, data & reuse of existing code: ROP, return-to-libc\\
+Stack canary & contiguous overwrite of the return address & leak of the canary value and identical rewrite\\
+ASLR / PIE & use of fixed absolute addresses & leak of a base address, offset-based exploit, brute force\\
+Full RELRO & writing to the GOT (Ch.~\ref{cap:dynamic-analysis}) & ---\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{C weaknesses: recognizing and preventing them}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.6cm} l >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Weakness} & \textbf{CWE} & \textbf{Prevention (Ch.~\ref{cap:vuln-c})}\\
+\midrule
+Stack-based overflow & 121 & check sizes; no \code{gets}; bounded functions\\
+Heap/BSS overflow & 122 & as above: same severity as the stack (write-what-where)\\
+Read overflow & 125 & check indexes, negative ones too\\
+Returned pointer to local variable & 562 & do not return addresses of variables on the stack\\
+Use after free / double free & 416 / 415 & set the pointer to \code{NULL} after \code{free}\\
+Integer overflow / wraparound & 190 & larger types, input validation, checks that do not overflow\\
+Format string & 134 & \textbf{constant} format strings\\
+Path traversal & 22, 23, 36 & checking the prefix or a leading \code{../} is not enough\\
+chroot jail & 243 & \code{chdir("/")} after \code{chroot}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Which technique for which goal}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Goal} & \textbf{Technique and tools from the course}\\
+\midrule
+Guarantees on a protocol's design & formal verification with ProVerif (Ch.~\ref{cap:protocols})\\
+Properties of a concurrent system & model checking on a state model (Ch.~\ref{cap:formal-verif})\\
+Finding vulnerabilities in C source code & Flawfinder (many false positives), PVS-Studio (more precise) (Ch.~\ref{cap:lab-4})\\
+Finding vulnerabilities in Java source code & SpotBugs with FindSecBugs (Ch.~\ref{cap:vuln-java})\\
+Finding known vulnerabilities in a network & nmap, GVM, confirmation with Metasploit (Ch.~\ref{cap:va})\\
+Understanding a binary without source & radare2, Ghidra, gdb, tracing (Ch.~\ref{cap:dynamic-analysis})\\
+Finding crashes with many inputs & coverage-guided fuzzing: AFL++, libFuzzer (Ch.~\ref{cap:fuzzing})\\
+Reaching a branch guarded by hard checks & symbolic / concolic execution with angr (Chs.~\ref{cap:fuzzing}, \ref{cap:lab-5})\\
+Giving formal guarantees to a customer or the market & Common Criteria certification, EAL (Ch.~\ref{cap:certification})\\
+Protecting software from the MATE attacker & obfuscation, anti-tampering, layered protections (Ch.~\ref{cap:protection})\\
+\bottomrule
+\end{tabularx}
+\end{center}

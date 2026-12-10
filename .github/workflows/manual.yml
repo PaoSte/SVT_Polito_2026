@@ -1,0 +1,38 @@
+# Builds the manual on every push to main and publishes the PDF in the "latest" release.
+name: Manual PDF
+
+on:
+  push:
+    branches: [main]
+    paths: ['manual/**', '.github/workflows/manual.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: manual-pdf
+  cancel-in-progress: true
+
+jobs:
+  pdf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with latexmk
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: main.tex
+          working_directory: manual
+
+      - name: Publish in the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp manual/build/main.pdf SVT_Manual.pdf
+          title="SVT Manual – $(date -u +%d/%m/%Y) (${GITHUB_SHA::7})"
+          notes="PDF built automatically from commit ${GITHUB_SHA::7}."
+          # Recreate release and tag on the commit just built
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest SVT_Manual.pdf --target "$GITHUB_SHA" --title "$title" --notes "$notes" --latest

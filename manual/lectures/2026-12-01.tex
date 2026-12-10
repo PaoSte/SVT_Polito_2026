@@ -1,0 +1,80 @@
+% =====================================================================
+\lecture{01/12/2026}{Vulnerabilities in high-level languages: Java}
+  {Prof.~Riccardo Sisto}
+  {C vs.\ Java; Java protection mechanisms; threat model; tainted sources (sockets, servlets, Spring); sink
+   categories; injection and SQL injection; prepared statements; OWASP Benchmark example; SpotBugs with
+   FindSecBugs demo}
+\label{lec:2026-12-01}
+% =====================================================================
+
+\begin{note}[Source]
+Automatic transcript of the recording (\code{20261201\_lecture\_24}), revised; the initial ``Thank you'' at 00:00:00
+is an ASR hallucination, the lecture starts at 00:01:13. Among the available slides \textbf{there is no deck on Java
+vulnerabilities}: the lecturer projected slides (and code in Eclipse) that we do not have, so this entry is based
+\textbf{only on the transcript}. The only links to our slides are \emph{08-StaticAnalysis}, slides~56 and~59, and
+\emph{09-CVulnerabilities}, slides~3--4 and~40--41.
+\end{note}
+
+\section{Summary}
+After C (Ch.~\ref{cap:vuln-c}) the course moves to high-level languages, with Java as the reference (largely valid
+for Python, JavaScript and similar). The language no longer trusts the programmer and imposes boundaries (memory
+safety, strict typing, well-defined JVM semantics, bytecode verifier, security manager): many vulnerability classes
+disappear, but not all. The lecturer presents the threat model, the \textbf{sources} of tainted data and the
+\textbf{sink} categories, starts \textbf{injection vulnerabilities} with SQL injection, and ends with a demo of
+\textbf{SpotBugs} with \textbf{FindSecBugs}, including a false positive (Ch.~\ref{cap:vuln-java}).
+
+\section{Practical notices}
+\begin{itemize}
+  \item This week there is the \textbf{lab with Prof.~Basile}; the lab on today's topics (static analysis of Java
+        code) will come later.
+  \item \textbf{Next week} the lecturer continues with Java vulnerabilities.
+\end{itemize}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{From C to Java}: the programmer is not trusted; performance traded for safety, security and
+        productivity (Sec.~\ref{sec:vj-c-java}).
+  \item \textbf{Protection mechanisms} and uncaught exceptions as an availability problem
+        (Sec.~\ref{sec:vj-protections}).
+  \item \textbf{Threat model}: untrusted data, untrusted code (dynamic loading, libraries), untrusted local
+        applications (Sec.~\ref{sec:vj-threat}).
+  \item \textbf{Tainted sources}: sockets (\code{receive} taints its argument), servlets, Spring annotations; the
+        \code{EmployeeController} example (Sec.~\ref{sec:vj-sources}).
+  \item \textbf{Sink categories}: command execution, output, deserialization (Sec.~\ref{sec:vj-sink}).
+  \item \textbf{SQL injection}: sinks in \code{Statement}/\code{Connection}, the vulnerable login
+        (Sec.~\ref{sec:vj-sqli}); defenses: prepared statements built from a constant string, validation,
+        sanitization (Sec.~\ref{sec:vj-sqli-defenses}).
+  \item \textbf{OWASP Benchmark case}: taint propagated through a map in \code{doSomething}
+        (Sec.~\ref{sec:vj-benchmark}).
+  \item \textbf{SpotBugs with FindSecBugs}: source--sink path, a false positive after changing the map key,
+        configuration (Sec.~\ref{sec:vj-spotbugs}).
+\end{itemize}
+
+\section{Remarks from class}
+\begin{itemize}
+  \item Asked how to prevent SQL injection, the students pointed to parameters (prepared statements).
+  \item According to the lecturer SpotBugs, although open source, works rather well, with good coverage and not
+        too many false positives.
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item We do not have the Java vulnerabilities deck: all names of classes, methods and annotations
+        (\code{getInputStream}, \code{DatagramSocket}, \code{DatagramPacket}, \code{receive}/\code{send}, \code{service},
+        \code{doGet}/\code{doPost}, \code{Runtime.exec}, \code{Statement}, \code{Connection}, \code{execute},
+        \code{addBatch}, \code{executeUpdate}, \code{prepareStatement}, Spring annotations) are ``according to the
+        lecturer'' and must be checked against the slides as soon as they are available. In particular the
+        ``prepare call'' mentioned orally (perhaps \code{prepareCall}) and the ``execute query'' of the first example.
+  \item Login example: the exact injection string (``a name followed by or and an always-true condition'') is
+        reconstructed from the spoken lecture and is not on the slides.
+  \item 00:14:30--00:15:30 and 00:21:21: unintelligible passages in the transcript (description of the threat model
+        figure and a student's question).
+  \item 00:41:52: meaningless fragment ``Fuzzing ... form of the type'', probably an ASR hallucination during the
+        window switch.
+  \item Demo: the number of warnings (two) and the exact meaning of the color change (severity or confidence) must
+        be checked with the SpotBugs lab.
+  \item End of the lecture: injections introduced, only SQL injection covered (XML injection and OS command
+        injection only named); the next lecture resumes with Java vulnerabilities.
+\end{itemize}
+\end{tocheck}

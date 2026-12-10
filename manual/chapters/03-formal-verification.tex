@@ -1,0 +1,366 @@
+% =====================================================================
+\chapter{Formal verification: model checking and theorem proving}
+\label{cap:formal-verif}
+\sources{\lec{2026-09-30}{30/09}, \lec{2026-10-06}{06/10}}{04-FormalVerification, slides 1--21}
+% =====================================================================
+
+Study reference given in the slides: D.~Basin, \emph{Formal Methods for Security}, CyBOK~1.1 (2021),
+ch.~2. The chapter uses the notions of Chapter~\ref{cap:formal-spec}: interpretation and $\models$, formal system and
+$\vdash$, Kripke structure and LTL. The concrete application of these techniques to security protocols is in
+Chapter~\ref{cap:protocols}.
+
+\section{Targets of formal verification}
+Formal verification works on formal specifications and can have three targets (slide~2).
+
+\begin{itemize}
+  \item \textbf{Self-consistency of a specification}:
+  \begin{itemize}
+    \item \textbf{well-formedness}: the specification respects the rules of the formal language;
+    \item \textbf{satisfiability}: the specification contains no internal contradictions. If all the required
+          properties are ANDed together and the conjunction is not satisfiable, the requirements contradict each other and no system
+          can meet all of them.
+  \end{itemize}
+  \item \textbf{Relation between two specifications}:
+  \begin{itemize}
+    \item \textbf{equivalence}: the two models cannot be distinguished from the outside (for example when only the
+          internal behavior is refined);
+    \item \textbf{refinement}: the more concrete model realizes a subset of the behaviors allowed by the more
+          abstract one.
+  \end{itemize}
+  \item \textbf{Verification of properties}: a model of the system satisfies some properties, typically its requirements.
+\end{itemize}
+
+The last one is the typical use case (slide~5) and it is the one the rest of the chapter focuses on; the lecturer notes that
+model checking and theorem proving also apply to the other targets, for example to verify a refinement relation
+between two Kripke structures at different levels of abstraction (\lec{2026-10-06}{06/10}).
+
+\section{The challenges: undecidability and complexity}
+\begin{definition}[undecidability, slide~3]
+A problem is \textbf{undecidable} if there is no algorithm that always answers correctly in finite time and
+with finite memory. Example: ``does this C program always terminate?''.
+\end{definition}
+
+\begin{warning}[what it does not mean]
+Undecidable does not mean that no algorithm can answer: an algorithm can answer correctly, with
+finite resources, \emph{specific instances} of the problem. What is missing is only a procedure that works for \emph{all}
+instances.
+\end{warning}
+
+Even when a problem is decidable it may be too complex to solve in reasonable time and space: the
+algorithms may not scale (think of state explosion). The ways out (slide~4):
+\begin{itemize}
+  \item \textbf{semi-decision procedures}: when they answer the answer is correct, but in some cases they do not answer
+        (``don't know'');
+  \item \textbf{abstraction}: a simplified model is verified;
+  \item \textbf{approximate or non-exhaustive} modeling or analysis: no certainty, but good confidence in the
+        result.
+\end{itemize}
+An alternative approach that avoids the problem is \textbf{correctness by construction}: building the system so
+that it is correct, instead of analyzing its correctness a posteriori. The course focuses on verification.
+
+\section{Verification of properties: the two approaches}
+Properties are expressed in a logic language, whose semantics can be given in two ways (slide~6, and
+Chapter~\ref{cap:formal-spec}): with an \textbf{interpretation} (also called \term{model}) or with a
+\textbf{deductive system}. The two ways correspond to the two approaches to verification: \textbf{model checking} and
+\textbf{theorem proving}.
+
+\subsection{Model checking}
+\begin{definition}[model checking, slide~7]
+Given a model $M$ (an interpretation) and a property $f$ (a wff of the formal system), the \textbf{model
+checker} answers the question $M\models f$?
+\begin{itemize}
+  \item \textbf{TRUE}: $f$ is true under the given interpretation;
+  \item \textbf{FALSE} plus a \textbf{counterexample}, i.e.\ evidence that $M$ does not satisfy $f$.
+\end{itemize}
+\end{definition}
+
+\slidefig[0.6]{04-FormalVerification/p07}{Slide 7, Formal Verification: model checking, inputs and possible outputs.}
+
+\begin{example}[model checking in propositional logic, slide~8]
+Two APs, $P$ and $Q$; property $f = P\lor\neg Q$.
+\begin{itemize}
+  \item $M$: $P=T$. Answer TRUE: $f$ is true whatever $Q$ is, which in $M$ is not interpreted.
+  \item $M$: $P=F$. Answer FALSE, counterexample $Q=T$: with that value the formula is false.
+\end{itemize}
+The model can therefore be partial; the counterexample completes the interpretation in a way that violates $f$.
+\end{example}
+
+\subsection{Temporal logic model checking}
+\begin{definition}[TL model checking, slide~9]
+The model is a \textbf{Kripke structure} $K$, the property a temporal logic formula $f$; the model checker
+answers $K\models f$? The counterexample is a \textbf{run} $\pi$ of $K$ that does not satisfy $f$ ($\pi\not\models f$).
+\end{definition}
+
+\slidefig[0.6]{04-FormalVerification/p09}{Slide 9, Formal Verification: temporal logic model checking on a Kripke structure.}
+
+The counterexample is exactly what the designer needs: it shows a concrete sequence of steps that leads to the
+violation.
+
+\begin{example}[the ATM, slide~10]
+$K$ is the Kripke structure of the ATM built from the product LTS of card reader and controller
+(Chapter~\ref{cap:formal-spec}).
+\begin{itemize}
+  \item $f=\Box(C_2\Rightarrow CR_3)$: TRUE.
+  \item $f=\Box(CR_3\Rightarrow C_2)$: FALSE, with counterexample
+        \[\pi=(0,0),\ (1,1),\ (2,1),\ (3,2),\ (3,3).\]
+        In the last state the card reader is in~3 but the controller is in~3, not in~2.
+\end{itemize}
+\end{example}
+
+\subsection{Theorem proving}
+\begin{definition}[theorem proving, slide~11]
+Given a theory $T$ (a formal system) and a property $f$ (a wff), the \textbf{theorem prover} tries to establish
+whether $\vdash f$:
+\begin{itemize}
+  \item \textbf{YES} plus the \textbf{proof};
+  \item \textbf{proof not found} (``?''): nothing is known.
+\end{itemize}
+The prover thus verifies the \textbf{validity} of $f$, i.e.\ that $f$ is true in \emph{all} interpretations,
+by finding a proof of it. \textbf{Human assistance} may be needed.
+\end{definition}
+
+\slidefig[0.6]{04-FormalVerification/p11}{Slide 11, Formal Verification: theorem proving, inputs and possible outputs.}
+
+The theories of interest are generally not decidable, so the prover may fail to find the proof even if it exists.
+One way to get information in the negative case as well is to ask the prover to prove $\neg f$: if it succeeds, one
+knows that $f$ is false (\lec{2026-09-30}{30/09}, \lec{2026-10-06}{06/10}).
+
+\begin{exam}[point stressed, \lec{2026-09-30}{30/09}]
+If the model checker answers FALSE it provides a \textbf{counterexample}. A theorem prover that does not find the proof
+answers ``\textbf{proof not found}'', \textbf{not} ``false'': the formula might be true.
+\end{exam}
+
+\subsection{Theorem proving for temporal properties of dynamic systems}
+The most interesting problem is the same as in TL model checking: verifying a temporal logic property on a
+transition system. To use a theorem prover a theory is built in two parts (slide~12):
+\begin{enumerate}
+  \item a \textbf{general} part: axioms and inference rules of the temporal logic (for LTL, those of the
+        underlying logic, for example propositional logic, plus the extension for the temporal operators);
+  \item a \textbf{specific} part: axioms and rules that represent the Kripke structure $K$, i.e.\ the transition
+        system and the interpretation of the APs in its states.
+\end{enumerate}
+The prover is then asked whether $\vdash f$ in the theory thus augmented. In practice adding axioms and rules is an
+alternative way of expressing the interpretation $K$. The translation from $K$ to axioms and rules is automatic: the user
+provides only the system and the formula.
+
+\slidefig{04-FormalVerification/p12}{Slide 12, Formal Verification: theorem proving for temporal properties, with the theory augmented by the axioms/rules of $K$.}
+
+\section{Soundness and completeness}
+The translation from $K$ to the theory must not lose anything: if the theory were not equivalent to $K$, the prover could
+for example prove a property that does not hold in $K$.
+
+\begin{definition}[soundness and completeness with respect to $K$, slide~13]
+The augmented theory is:
+\begin{itemize}
+  \item \textbf{sound} with respect to the interpretation $K$ if, for every theorem $f$, $K\models f$;
+  \item \textbf{complete} with respect to the interpretation $K$ if, for every $f$ such that $K\models f$, $f$ is a theorem.
+\end{itemize}
+Hence:
+\[
+\text{sound and complete:}\quad \vdash f\iff K\models f,\qquad\qquad
+\text{sound only:}\quad \vdash f\Rightarrow K\models f.
+\]
+\end{definition}
+
+The two properties are the two halves of the double implication. If both hold, the theory and $K$ are perfectly
+equivalent and any result of the prover holds as it is for $K$.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Property of the theory & What a proof found guarantees \\
+\midrule
+sound and complete & $f$ holds in $K$, and every $f$ true in $K$ is provable \\
+sound only & $f$ holds in $K$: this is the case of interest \\
+complete only & nothing: one can prove an $f$ that is false in $K$, the proof is useless \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Without completeness one can have \textbf{false positives}: a formula true in $K$ may not be a theorem, and
+verification reports it as not proved (hence potentially violated) even though it holds in the system.
+
+\begin{exam}[stressed in class, \lec{2026-10-06}{06/10}]
+\textbf{Soundness} is ``extremely important'': it is what guarantees that a proved theorem really holds in the
+system. Completeness is desirable but not essential; without it one can have false positives.
+\end{exam}
+
+\section{Model checking and theorem proving compared}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{X X}
+\toprule
+\textbf{Model checking} & \textbf{Theorem proving} \\
+\midrule
+Provides a proof of \textbf{non-validity} (the counterexample) & Provides a proof of \textbf{validity} (the proof) \\
+Applies \textbf{directly} to the interpretation $K$ & Requires \textbf{generating the theory} from $K$ (which may
+  be only sound) \\
+\multicolumn{2}{c}{Both can say with certainty that the property is true} \\
+Always gives an answer: counterexample or completed exhaustive search & If the proof is not found,
+  \textbf{nothing is known} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Table of slide~14; the last cell on the left, empty in the slide, reflects the lecturer's comment,
+\lec{2026-10-06}{06/10}.)
+
+\slidefig[0.6]{04-FormalVerification/p14}{Slide 14, Formal Verification: model checking vs theorem proving.}
+
+The model checker proves validity only if its search for counterexamples is \textbf{exhaustive}; the theorem prover
+proves it with a proof in the formal system. The practical limit of model checking is time: the search can
+last longer than one can wait, and with infinitely many states it cannot be exhaustive.
+
+\section{Model checking techniques: state exploration}
+The typical technique for model checking dynamic systems is \textbf{state exploration} (slide~15): all
+states and runs of the model are explored, essentially simulating its behavior, looking for violations of the property.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Outcome & Conclusion \\
+\midrule
+Violation found & The property is \textbf{false}; the state or run of the violation is the counterexample \\
+No violation, exhaustive exploration & The property is \textbf{true} (possible only for finite-state
+  models) \\
+No violation, non-exhaustive exploration & The property \textbf{may} be true, without certainty \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Even a non-exhaustive search is useful: after exploring many runs without finding counterexamples the confidence that
+the property holds is higher than before, although it is not a proof (\lec{2026-10-06}{06/10}).
+
+\subsection{Explicit and symbolic}
+\begin{definition}[state exploration techniques, slide~16]
+\begin{itemize}
+  \item \textbf{Explicit}: states and transitions are enumerated one by one; the number of states and transitions to
+        explore can be reduced with various techniques (the lecturer mentions, for example, the reductions that avoid
+        exploring symmetric situations). Example tool: \textbf{Spin}.
+  \item \textbf{Symbolic}: states and transitions are represented symbolically, with Boolean functions and
+        \textbf{BDDs} (\term{binary decision diagrams}). Example tool: \textbf{nuSMV}.
+\end{itemize}
+\end{definition}
+
+Neither approach is always better than the other; having tools of both kinds allows, if one fails,
+trying with the other.
+
+\subsection{Reachability analysis}
+\begin{definition}[reachability analysis, slide~17]
+For a property of the form $\Box P$ ($P$ must hold in all states, with $P$ without temporal operators) a
+simplified form of state exploration is enough: generate all the states \textbf{reachable} from the initial state and
+check that $P$ holds in each of them.
+\end{definition}
+
+\begin{example}[link with the ATM]
+$\Box(C_2\Rightarrow CR_3)$ has exactly this form: the reachable states of the product LTS are generated and the
+implication is checked in each of them. The state $(3,3)$, which is reachable, is instead the one that falsifies
+$\Box(CR_3\Rightarrow C_2)$, and the path that reaches it is the counterexample.
+\end{example}
+
+\subsection{Limitations of state exploration}
+\label{sec:fv-limits}
+\begin{itemize}
+  \item It applies only if the number of states and transitions is \textbf{finite} (slide~18). There are, however,
+        \textbf{abstraction} techniques that reduce the model checking of an infinite-state system to that of an equivalent finite
+        model, and thus give guarantees in that case too (the lecturer will come back to them later).
+  \item In concurrent systems complexity grows \textbf{exponentially} with the number of parallel
+        components: this is \textbf{state explosion}. In practice one manages to explore exhaustively a limited
+        number of processes (for example two or three, but not four).
+\end{itemize}
+
+\begin{warning}[confidence, not proof]
+Often an error present with many processes already shows up with few processes. Exhaustively verifying the
+system with few processes therefore increases confidence in its correctness, but it is not a proof for the general
+case.
+\end{warning}
+
+\subsection{Model checking tools}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+Tool & System model & Properties \\
+\midrule
+\textbf{Spin} & set of concurrent processes in a C-like language & assertions or \textbf{LTL} formulas \\
+\textbf{Uppaal} & set of concurrent processes as \textbf{timed automata} (LTS with quantitative time) &
+  \textbf{TCTL} formulas, temporal logic with real-time operators \\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slide~19; websites: \url{https://spinroot.com/}, \url{https://www.uppaal.com/}.) These are only examples among the many
+existing tools; to these one adds nuSMV, cited as an example of the symbolic approach.
+
+\section{Theorem proving techniques}
+Theorem provers are divided into two classes (slide~20).
+
+\begin{definition}[proof assistant and automated theorem prover]
+\begin{itemize}
+  \item \textbf{Proof assistants} (\emph{interactive} theorem provers): they do not search for the proof on their own but help a
+        human user build it, checking the \textbf{correctness} of each step and, at the end, the
+        \textbf{completeness} of the proof (that no steps are missing). Examples: \textbf{Coq}, \textbf{HOL}, \textbf{PVS}.
+  \item \textbf{Automated theorem provers}: they search for the proof autonomously by applying \term{tactics} and other strategies
+        (for example \term{resolution}), but they may not succeed or not terminate. Examples: \textbf{SETHEO},
+        \textbf{Vampire}.
+\end{itemize}
+\end{definition}
+
+With a proof assistant the proof can be built forward (from the axioms towards the formula), backward (from the
+formula towards the axioms) or mixing the two directions; the tool checks that every step is legitimate. Many
+automated provers, when they do not find the proof, allow switching to interactive mode, in which the user
+provides hints. The examples in the slide are \emph{general purpose} provers; there are specializations for
+verifying temporal properties on transition systems, which include the translator from the system to axioms and rules.
+
+\section{Logic programming and Horn clauses}
+Theorem proving becomes simpler if the logic system is restricted by allowing only rules of a particular
+form (slide~21).
+
+\begin{definition}[Horn clauses]
+\[
+(P_1\land P_2\land\cdots\land P_n)\Rightarrow Q \quad\text{(implication clause)}\qquad\qquad
+P\quad\text{(fact)}
+\]
+A \term{fact} states that a proposition is true; an \term{implication clause} says that if all the facts on the left
+are true, then $Q$ is true as well.
+\end{definition}
+
+In a logic made only of Horn clauses and propositional logic, proving that a conjunction of facts is a
+theorem is solved \textbf{automatically in linear time} with a \textbf{resolution} algorithm. \textbf{Logic programming}
+languages, such as \textbf{Prolog} and \textbf{Datalog}, are based on this approach: the program
+expresses the theory (facts and rules), the queries are the formulas to prove, and execution searches for the proof.
+
+\begin{warning}[propositional or predicates, \lec{2026-10-06}{06/10}]
+With Horn clauses on \textbf{propositional} logic everything is decidable: the tool always answers, correctly,
+that the formula is true or false (and if it is a theorem it also provides the proof). With Horn clauses on
+\textbf{predicate} logic the system becomes \textbf{undecidable}: resolution may not terminate or not find the proof,
+and then it is not known whether the formula is true or false.
+\end{warning}
+
+\begin{tocheck}
+The first minutes of the lecture of \lec{2026-10-06}{06/10} (recap of slides~9--11) are almost lost
+in the recording: the suggestion to try $\neg f$ with the prover is reconstructed from fragments and from the lecture of
+\lec{2026-09-30}{30/09}. The expression ``false positives'' for the case without completeness is also the lecturer's: it should
+be understood as reporting a problem (formula not proved) on a property that holds in the system.
+\end{tocheck}
+
+\begin{summary}
+\begin{itemize}
+  \item Targets: self-consistency (well-formedness, satisfiability), relations between specifications (equivalence,
+        refinement), verification of properties (the typical case).
+  \item Challenges: many problems are \textbf{undecidable}, others do not scale. Ways out: semi-decision procedures,
+        abstraction, approximate analyses; alternative: correctness by construction.
+  \item \textbf{Model checking}: $M\models f$? $\to$ TRUE or FALSE + counterexample (for TL: a run
+        $\pi\not\models f$). It proves non-validity; it proves validity only with an exhaustive search.
+  \item \textbf{Theorem proving}: $\vdash f$? $\to$ YES + proof or ``proof not found'' (nothing is known). For TL
+        axioms and rules representing $K$ are added to the theory.
+  \item \textbf{Soundness} ($\vdash f\Rightarrow K\models f$) is essential; completeness ($K\models f\Rightarrow\vdash
+        f$) desirable, without it false positives.
+  \item \textbf{State exploration}: explicit (Spin) or symbolic with BDDs (nuSMV); for $\Box P$
+        \textbf{reachability analysis} is enough. Limits: finite states (except with abstraction) and state explosion.
+  \item Tools: Spin (C-like, LTL), Uppaal (timed automata, TCTL); proof assistants (Coq, HOL, PVS) and automated provers
+        (SETHEO, Vampire).
+  \item \textbf{Horn clauses} + propositional logic: automatic resolution in linear time (Prolog, Datalog); on
+        predicate logic it becomes undecidable.
+\end{itemize}
+\end{summary}

@@ -1,0 +1,676 @@
+% =====================================================================
+% Course manual -- Chapter: software vulnerabilities and their classifications
+% Sources: lectures 14/10 (second part, slides 1--23), 21/10 (first part,
+%          slides 24--41); slides 06-SoftwareVulnerabilities, 1--41
+% =====================================================================
+\chapter{Software vulnerabilities and their classifications}
+\label{cap:vulnerabilities}
+\sources{\lec{2026-10-14}{14/10} (second part), \lec{2026-10-21}{21/10} (first part)}{06-SoftwareVulnerabilities, slides 1--41}
+
+Chapter~\ref{cap:assessment} introduced the general vocabulary (weakness, vulnerability, exploit), the repositories
+(CVE, CWE, NVD) and the measurement of severity (CVSS). Here the focus narrows to \textbf{software vulnerabilities}:
+where an attacker can attack from, how a vulnerability differs from a bug, what impacts it can have and, above all,
+\textbf{which vulnerability classes are most relevant}. To answer this last question the lecturer presents three
+well-known classifications: the Fortify \textbf{Seven Kingdoms} taxonomy, the \textbf{CWE Top 25} (with the ``On the
+Cusp'' list and the \textbf{CWE Top 10 KEV}) and the \textbf{OWASP Top 10}. The study of the individual classes (buffer
+overflow, injection, deserialization\ldots) and of the tools to find them is deferred to the following chapters (in
+particular~\ref{cap:static-analysis}, \ref{cap:vuln-c} and~\ref{cap:binary}).
+
+% ---------------------------------------------------------------------
+\section{The nature of software vulnerabilities}
+\label{sec:vuln-nature}
+% ---------------------------------------------------------------------
+\subsection{The ways an attacker compromises software}
+A piece of software runs in an \textbf{execution environment} (operating system plus a possible runtime, which depends
+on the language) and uses third-party \textbf{libraries}. The diagram on slide~2 identifies four ways in which an
+attacker can compromise it, corresponding to different types of vulnerabilities.
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Attack path} & \textbf{How it works}\\
+\midrule
+Interaction (\term{inputs/outputs}) & the main path: the attacker uses the software by providing inputs and observing
+the outputs. An unexpected input, not handled as the security requirements prescribe, can lead the software to perform
+operations harmful to the assets\\
+Inspection & the attacker has access to the binaries and analyzes them. This often serves to learn
+something to be used together with other techniques, but sometimes it is enough on its own: if a password or another
+secret is stored in the binary, it can be found without any interaction\\
+Indirect interaction & the attacker does not talk to the software but runs other programs
+in the same runtime or operating system. Software that trusts information coming from the environment (the lecturer's
+example: \textbf{environment variables}) can be attacked this way too\\
+Supply chain compromise & the software interacts not with the genuine library but with a library affected by
+vulnerabilities or even \textbf{malicious}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+A first distinction (slide~2) divides vulnerabilities into:
+\begin{itemize}
+  \item \textbf{structural}: they do not depend on the software's behavior. Example: a secret written in the code, when
+        the code is public;
+  \item \textbf{behavior-related}: the vast majority and the most important part, on which
+        the rest of the course focuses.
+\end{itemize}
+\slidefig{06-SoftwareVulnerabilities/p02}{Slide 2, Software Vulnerabilities: the ways an attacker can compromise
+software (inputs/outputs, inspection, indirect interaction, supply chain).}
+
+\subsection{The case of web applications}
+Slide~3 applies the diagram to web applications, i.e., it describes their threat model.
+\begin{itemize}
+  \item The software runs \textbf{both on the client} (in the browser runtime, with its libraries, on top of the
+        client's operating system and hardware) \textbf{and on the server} (in the server runtime, on top of the
+        server's operating system).
+  \item On both sides \textbf{other applications}, possibly malicious, can run in the same environment: the browser
+        loads pages from many origins. The browser has mechanisms to prevent improper interactions, but if the client
+        software is badly written the interaction becomes possible; the same holds on the server.
+  \item The most important attack vector is the \textbf{network}: there can be \textbf{malicious clients} (other
+        clients of the application) and \textbf{malicious servers}, for example a provider of JavaScript libraries that
+        infects them.
+\end{itemize}
+\slidefig{06-SoftwareVulnerabilities/p03}{Slide 3, Software Vulnerabilities: threat model of a web application
+(client, server, network, malicious apps, clients and servers).}
+
+% ---------------------------------------------------------------------
+\section{Bugs, vulnerabilities and impact}
+\label{sec:vuln-bug}
+% ---------------------------------------------------------------------
+\subsection{Required, allowed and possible behaviors}
+Chapter~\ref{cap:assessment} already showed that not all bugs are vulnerabilities and not all vulnerabilities are
+bugs: the two sets intersect (Venn diagram on slide~4). For behavior-related vulnerabilities the distinguishing
+criterion is \textbf{which type of requirement is violated}.
+\slidefig[0.6]{06-SoftwareVulnerabilities/p04}{Slide 4, Software Vulnerabilities: bugs vs vulnerabilities, two
+intersecting sets.}
+
+\begin{definition}[bug and vulnerability, slide~4]
+\textbf{Functional requirements} specify the behaviors \textbf{required} of the software in its
+environment; \textbf{security requirements} specify the \textbf{allowed} behaviors. Violating a
+functional requirement is a \textbf{bug} (the software \emph{cannot} do something it should do); violating a security
+requirement is a \textbf{vulnerability} (the software \emph{can} do something it is not allowed to do).
+\end{definition}
+
+To these two sets we add the \textbf{possible} behaviors, i.e., those that the software can actually
+exhibit. Comparing the three sets gives the cases of slide~5:
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize]
+  % case 1: neither bug nor vulnerability
+  \begin{scope}
+    \draw[thick, defcol] (0,0) ellipse (2.0 and 1.25);
+    \node[defcol] at (0,1.0) {allowed};
+    \draw[thick, esecol, fill=esecol!8] (0,-0.15) ellipse (1.45 and 0.8);
+    \node[esecol!80!black] at (0,0.45) {possible};
+    \draw[thick, red!60!black, fill=red!8] (0,-0.35) ellipse (0.8 and 0.4);
+    \node[red!60!black] at (0,-0.35) {required};
+    \node[align=center, font=\scriptsize\bfseries] at (0,-1.7) {no bug\\no vulnerability};
+  \end{scope}
+  % case 2: C, I vulnerability
+  \begin{scope}[xshift=4.8cm]
+    \draw[thick, defcol] (-0.5,0) ellipse (1.6 and 1.2);
+    \node[defcol] at (-1.2,0.85) {allowed};
+    \draw[thick, esecol, fill=esecol!8, fill opacity=0.6] (0.55,-0.1) ellipse (1.4 and 0.85);
+    \node[esecol!80!black] at (1.25,0.35) {possible};
+    \draw[thick, red!60!black, fill=red!8] (-0.25,-0.2) ellipse (0.6 and 0.35);
+    \node[red!60!black] at (-0.25,-0.2) {required};
+    \node[align=center, font=\scriptsize\bfseries] at (0,-1.7) {vulnerability\\(C, I)};
+  \end{scope}
+  % case 3: bug and A vulnerability
+  \begin{scope}[xshift=9.6cm]
+    \draw[thick, defcol] (0,0) ellipse (2.0 and 1.25);
+    \node[defcol] at (0,1.0) {allowed};
+    \draw[thick, red!60!black, fill=red!8] (0,-0.15) ellipse (1.45 and 0.8);
+    \node[red!60!black] at (0,0.45) {required};
+    \draw[thick, esecol, fill=esecol!8] (0,-0.35) ellipse (0.8 and 0.4);
+    \node[esecol!80!black] at (0,-0.35) {possible};
+    \node[align=center, font=\scriptsize\bfseries] at (0,-1.7) {bug and\\vulnerability (A)};
+  \end{scope}
+\end{tikzpicture}
+\end{center}
+\begin{itemize}
+  \item \textbf{required $\subseteq$ possible $\subseteq$ allowed}: every required behavior is possible and every
+        possible behavior is allowed. There are neither bugs nor vulnerabilities.
+  \item \textbf{possible $\not\subseteq$ allowed}: there is at least one possible behavior that is not allowed. It is a
+        \textbf{confidentiality or integrity vulnerability}: the software can do something it should not.
+  \item \textbf{possible $\subset$ required}: the software does not do something required (for example it does not
+        implement a function). It is a \textbf{bug}, but also a vulnerability if \textbf{availability} requirements are
+        counted among the security requirements.
+\end{itemize}
+According to the lecturer it is important to understand which of the two scenarios applies when studying a
+vulnerability, because the possible consequences depend on it.
+
+\begin{exam}[stressed in class, \lec{2026-10-14}{14/10}]
+Be able to distinguish bugs and vulnerabilities through required, allowed and possible behaviors.
+\end{exam}
+
+\subsection{Impact classification}
+The impact of a software vulnerability is classified according to the CIA triad (slide~6).
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Property} & \textbf{Possible impacts}\\
+\midrule
+Confidentiality & leakage of confidential data from the vulnerable software itself or from the hosting system\\
+Integrity & \textbf{behavior hijacking} of the vulnerable software; data corruption in the software or in the hosting
+system; \textbf{arbitrary code execution} in the hosting system; \textbf{privilege escalation} in the hosting system\\
+Availability & crash of the vulnerable software; crash of the hosting system; DoS in the software or in the hosting
+system (for example through resource exhaustion)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\slidefig{06-SoftwareVulnerabilities/p06}{Slide 6, Software Vulnerabilities: impact classification according to the
+CIA triad.}
+\begin{itemize}
+  \item \textbf{Behavior hijacking} occurs when the software behaves differently from what the programmer intended: it
+        is exactly the ``possible but not allowed'' behavior of the previous diagram.
+  \item Arbitrary code execution and privilege escalation in the hosting system are the \textbf{most severe} impacts,
+        because they can compromise the whole system on which the software runs: they are what attackers aim for. The
+        hosting system may have other protections and mitigations, but these impacts remain possible.
+  \item A DoS does not necessarily require a crash: the software may keep running but no longer respond (resources
+        exhausted) or remain stuck in an infinite loop.
+\end{itemize}
+
+\subsection{The questions the course wants to answer}
+To protect software one must know the possible vulnerabilities. The guiding questions (slide~7) are:
+\begin{enumerate}
+  \item \textbf{Which are the most relevant vulnerability classes}, i.e., the most severe ones? This serves to
+        \textbf{prioritize the effort}: the possible vulnerabilities are very many and, if a thousand are found in a
+        piece of software, one needs to know which to fix first.
+  \item For each class:
+  \begin{itemize}
+    \item \textbf{how does it materialize}, i.e., which conditions make it exist, and which tools help find and fix it?
+          The lecturer's example: for SQL injection one condition is that an SQL query is partly controlled by someone
+          untrusted. Fixing means \textbf{removing the conditions} that make the vulnerability possible
+          (\term{identify/fix});
+    \item \textbf{how can it be exploited}, and how easy and deterministic is it to exploit?
+    \item \textbf{what impact} can it have, and under which conditions? Depending on the conditions, the same
+          vulnerability may or may not allow arbitrary code execution. These last two questions serve to assess the
+          \textbf{severity} (\term{evaluate severity}).
+  \end{itemize}
+\end{enumerate}
+In short, the activities one must be able to perform are: identify, prioritize, evaluate severity and fix.
+
+\begin{exam}[stressed in class, \lec{2026-10-14}{14/10}]
+Know the vulnerabilities of the CWE Top 25 and of the OWASP Top 10 and be able to answer, for each class, the questions
+of slide~7 (how it materializes, how it is exploited, what impact it has). There are more than 1000 CWEs, but for the
+lecturer these lists are already an excellent starting point.
+\end{exam}
+
+% ---------------------------------------------------------------------
+\section{Weakness classifications: overview}
+\label{sec:vuln-classifications}
+% ---------------------------------------------------------------------
+There are many taxonomies and rankings of software weaknesses (slide~8). The course considers three of them:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l l X}
+\toprule
+\textbf{Classification} & \textbf{Scope} & \textbf{Granularity} & \textbf{Use in the course}\\
+\midrule
+Fortify Seven Kingdoms & general & coarse (7 classes) & overview of the variety of weaknesses; the ranking is no
+longer meaningful\\
+CWE Top 25 (MITRE) & general & fine (single CWEs) & ranking by severity, based on public CVEs\\
+OWASP Top 10 & web applications & intermediate (categories of CWEs) & ranking of web risks, based on data from real
+projects and surveys\\
+\bottomrule
+\end{tabularx}
+\end{center}
+CWE Top 25 and OWASP Top 10 constitute the \textbf{minimum} set of weaknesses to consider: there are many others (the
+CWE database contains more than 1000). For CWE, CVE, NVD and CVSS see Chapter~\ref{cap:assessment}.
+
+% ---------------------------------------------------------------------
+\section{Fortify Taxonomy: the Seven Kingdoms}
+\label{sec:vuln-7k}
+% ---------------------------------------------------------------------
+\subsection{Characteristics}
+Proposed by Fortify, a company that has worked on software security for many years, it is a \textbf{taxonomy of
+common errors} that often lead to vulnerabilities (slide~9): a concept similar to that of weakness, but with very broad
+classes.
+\begin{itemize}
+  \item It was published in \textbf{2004} and confirmed in \textbf{2014} (according to the lecturer with minor
+        changes).
+  \item Its \textbf{ordering is not derived from data} on vulnerabilities and has not been updated: after so many years
+        it is no longer meaningful. What matters are the \textbf{classes}, not the ranking. The lecturer observes that
+        Input Validation and Representation, first in 2014, would probably no longer be first today.
+  \item The classes are \textbf{not perfectly disjoint}: a weakness may belong to several kingdoms (slide~10).
+\end{itemize}
+
+\subsection{The seven kingdoms}
+\paragraph{1. Input Validation and Representation (slide~11).}
+Problems caused by \textbf{trusting untrusted input}. The slides indicate it as the most widespread and most dangerous
+class. Examples: buffer overflow, format string, code injection (SQL injection, XSS). Whenever injection is involved,
+the cause is missing input validation.
+
+\paragraph{2. API Abuse (slide~12).}
+An interface is a sort of \textbf{contract}: if the caller respects certain constraints, the implementation guarantees
+certain results. If the contract is not respected, or the API behavior is misunderstood, the actual behavior diverges
+from the one expected by the programmer, and the divergence can be a vulnerability.
+\begin{itemize}
+  \item \textbf{Contract not respected}: not checking the value returned by the called function (an error that occurred
+        goes unnoticed and execution continues) or not checking the arguments received from the caller.
+  \item \textbf{Misunderstood behavior}: improper use of \code{chroot}.
+\end{itemize}
+
+\begin{example}[the \term{chroot jail}, explained orally by the lecturer]
+\code{chroot} serves to restrict the software's access to a subtree of the file system, changing the root that the
+program perceives. The documentation says that the call changes the root, but for the \textbf{jail} to be really
+effective the \textbf{current directory} must also be changed: if it stays outside the subtree, the confinement does not
+work. Whoever ignores this detail does not respect the API contract and introduces a vulnerability. The lecturer
+announced that he would return to the example later in the course.
+\end{example}
+
+\paragraph{3. Security Features (slide~13).}
+Problems due to the \textbf{incorrect use of security features}: access control (someone unauthorized manages to access
+a resource), cryptography (all the problems seen with protocols, Chapter~\ref{cap:protocols}), privilege management;
+also the leakage of privileged information (\term{leaking privileged information}).
+
+\paragraph{4. Time and State (slide~14).}
+Problems due to \textbf{unexpected interactions between threads or processes}, typically concurrent, or to bad
+\term{timing}. Classic example: \textbf{race conditions}.
+\begin{itemize}
+  \item Authentication runs \textbf{concurrently} with the check of its result: the programmer believes they are using
+        the authentication result, but authentication may not have finished yet.
+  \item \textbf{TOCTOU} (\term{Time Of Check -- Time Of Use}), a very similar case.
+\end{itemize}
+
+\begin{definition}[TOCTOU, slide~14]
+The condition for using a resource is checked at a time (\textbf{TOC}) different from the time when the resource is
+used (\textbf{TOU}). If in the meantime an attacker can modify the state and \textbf{invalidate the condition}, at the
+time of use the condition no longer holds: an action not allowed by the security requirements is performed.
+\end{definition}
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, >={Stealth}]
+  \draw[->, thick] (0,0) -- (11,0) node[right] {time};
+  \draw[thick] (1.5,0.15) -- (1.5,-0.15);
+  \node[above, font=\scriptsize\bfseries] at (1.5,0.2) {TOC};
+  \node[below, align=center] at (1.5,-0.2) {the condition\\holds};
+  \draw[thick] (9,0.15) -- (9,-0.15);
+  \node[above, font=\scriptsize\bfseries] at (9,0.2) {TOU};
+  \node[below, align=center] at (9,-0.2) {the condition\\no longer holds};
+  \node[draw, rounded corners=2pt, fill=red!8, align=center] at (5.25,0.9)
+    {an attacker modifies the state\\(invalidates the condition)};
+  \draw[->, red!60!black] (5.25,0.5) -- (5.25,0.05);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{5. Errors (slide~15).}
+Problems due to \textbf{missing, poor or improper} error handling. The slides title the kingdom ``Error Handling''.
+Two mechanisms:
+\begin{itemize}
+  \item \textbf{missing handling}: in case of error the program \textbf{continues} with an unexpected or not allowed
+        behavior. Error conditions are many and one may slip through; if it is very rare, tests might never detect it,
+        while an attacker can trigger it on purpose with particular inputs. To write secure code \textbf{all} errors
+        must be handled;
+  \item \textbf{information leakage}: missing handling generates an exception, or an error message, that reveals
+        sensitive information. Not only secrets such as keys: also information about the hosting system (for example
+        about the execution environment of a web server), which in itself is not very serious but helps to exploit other
+        vulnerabilities. Example given by the lecturer when answering a question: a ``nonexistent username'' message
+        reveals which users exist in the system.
+\end{itemize}
+
+\paragraph{6. Code Quality (slide~16).}
+Problems caused by \textbf{poor-quality code}: not following programming guidelines can lead to unexpected or not
+allowed behaviors. Example: arithmetic operations on values interpreted as booleans in C.
+\begin{itemize}
+  \item It is a very broad class, which \textbf{overlaps} with the others and by itself does not say which
+        vulnerability is present.
+  \item There are \textbf{code quality checkers} that verify checklists, and guidelines for many languages.
+  \item For \textbf{critical} software following the guidelines is mandatory: for C, according to the lecturer, the
+        \textbf{MISRA C} rules, compliance with which must be demonstrated in certain sectors.
+\end{itemize}
+
+\paragraph{7. Encapsulation (slide~17).}
+Problems caused by \textbf{not correctly implementing strong boundaries} that should not be crossed. Example: not
+protecting code (for example JavaScript) running in the browser from other code running in the same browser, resulting
+in \textbf{cross-session contamination}.
+
+% ---------------------------------------------------------------------
+\section{CWE Top 25}
+\label{sec:vuln-top25}
+% ---------------------------------------------------------------------
+\subsection{What it is and how it is built}
+The \textbf{CWE Top 25} is a periodic publication by \textbf{MITRE} that identifies the 25 ``\term{most dangerous
+software weaknesses}'', based on statistics on the public vulnerability data in \textbf{NVD}. The latest release cited
+in the slides is the \textbf{2025} one (slide~18).
+
+\textbf{Methodology} (slide~19):
+\begin{enumerate}[nosep]
+  \item \textbf{dataset}: the CVE records of a time interval (for the 2025 version, from 1/6/2024 to 1/6/2025);
+  \item for each record the \textbf{severity} (CVSS) is extracted from NVD;
+  \item each record is mapped to its \textbf{root cause} CWE;
+  \item each root-cause CWE receives a score based on its \textbf{frequency} in the dataset and on the \textbf{average
+        severity} of its CVEs, both normalized with respect to the minimum and the maximum:
+\end{enumerate}
+\[
+\mathit{score} = \mathit{frequency} \times \mathit{severity} \times 100
+\]
+and the CWEs are sorted by score. The list therefore reflects the most recently published vulnerabilities and their
+severity, combining how often a weakness appears and how severe its instances are.
+
+\subsection{The 2025 list}
+The table reports the 2025 Top 25 (slide~20) and, in the last column, the position of the same CWEs in the CWE Top 10
+KEV (slide~23, Sec.~\ref{sec:vuln-kev}).
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{r r X c}
+\toprule
+\textbf{\#} & \textbf{CWE} & \textbf{Weakness} & \textbf{KEV}\\
+\midrule
+1 & 79 & cross-site scripting (XSS) & 10\\
+2 & 89 & SQL injection & --\\
+3 & 352 & cross-site request forgery (CSRF) & --\\
+4 & 862 & missing authorization & --\\
+5 & 787 & out-of-bounds write & 3\\
+6 & 22 & path traversal & 6\\
+7 & 416 & use after free & 2\\
+8 & 125 & out-of-bounds read & --\\
+9 & 78 & OS command injection & 1\\
+10 & 94 & code injection & 7\\
+11 & 120 & classic buffer overflow & --\\
+12 & 434 & unrestricted upload of file with dangerous type & --\\
+13 & 476 & NULL pointer dereference & --\\
+14 & 121 & stack-based buffer overflow & --\\
+15 & 502 & deserialization of untrusted data & 5\\
+16 & 122 & heap-based buffer overflow & 9\\
+17 & 863 & incorrect authorization & --\\
+18 & 20 & improper input validation & --\\
+19 & 284 & improper access control & --\\
+20 & 200 & exposure of sensitive information to an unauthorized actor & --\\
+21 & 306 & missing authentication for critical function & 4\\
+22 & 918 & server-side request forgery (SSRF) & --\\
+23 & 77 & command injection & --\\
+24 & 639 & authorization bypass through user-controlled key & --\\
+25 & 770 & allocation of resources without limits or throttling & --\\
+\bottomrule
+\end{tabularx}
+\end{center}
+In class the lecturer did not comment on the individual entries: they will be studied one by one, with reference to
+different languages, in the rest of the course.
+
+\subsection{The ``On the Cusp'' list}
+Together with the Top 25, MITRE publishes the weaknesses \textbf{just left out}, from position 26 to 40 (slide~21):
+whoever wants a ``top 40'' knows which ones come next.
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{r r >{\raggedright\arraybackslash}X r r >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{\#} & \textbf{CWE} & \textbf{Weakness} & \textbf{\#} & \textbf{CWE} & \textbf{Weakness}\\
+\midrule
+26 & 266 & incorrect privilege assignment & 34 & 427 & uncontrolled search path element\\
+27 & 276 & incorrect default permissions & 35 & 798 & use of hard-coded credentials\\
+28 & 98 & PHP remote file inclusion & 36 & 362 & race condition\\
+29 & 269 & incorrect privilege management & 37 & 401 & missing release of memory after effective lifetime\\
+30 & 190 & integer overflow or wraparound & 38 & 732 & incorrect permission assignment for critical resource\\
+31 & 287 & improper authentication & 39 & 119 & improper restriction of operations within the bounds of a
+memory buffer\\
+32 & 400 & uncontrolled resource consumption & 40 & 601 & open redirect\\
+33 & 288 & authentication bypass using an alternate path or channel & & & \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ---------------------------------------------------------------------
+\section{CWE Top 10 KEV}
+\label{sec:vuln-kev}
+% ---------------------------------------------------------------------
+\begin{definition}[CWE Top 10 KEV, slide~22]
+Periodic publication by MITRE that identifies the 10 CWEs with the most relevant presence in the CISA \textbf{Known
+Exploited Vulnerabilities} (KEV) catalog. The ranking uses the \textbf{same methodology} as the CWE Top 25, but applied
+to the KEV dataset only.
+\end{definition}
+\begin{itemize}
+  \item The KEV catalog contains only vulnerabilities whose \textbf{real exploitation} is known: when it is known that a
+        security incident was linked to a vulnerability, the vulnerability is added to it (with its severity).
+  \item Hence the Top 25 is based on \textbf{all} the vulnerabilities made public (all CVEs), the Top 10 KEV only on
+        the public ones that were \textbf{actually exploited}.
+  \item There are only 10 because after the tenth position the data are not statistically significant enough.
+\end{itemize}
+
+\paragraph{Comparison with the Top 25 (slide~23).} In order of KEV position:
+\begin{center}
+\small
+\begin{tabular}{r r l r}
+\toprule
+\textbf{KEV} & \textbf{CWE} & \textbf{Weakness} & \textbf{Top 25}\\
+\midrule
+1 & 78 & OS command injection & 9\\
+2 & 416 & use after free & 7\\
+3 & 787 & out-of-bounds write & 5\\
+4 & 306 & missing authentication for critical function & 21\\
+5 & 502 & deserialization of untrusted data & 15\\
+6 & 22 & path traversal & 6\\
+7 & 94 & code injection & 10\\
+8 & 288 & authentication bypass using an alternate path or channel & 33 (On the Cusp)\\
+9 & 122 & heap-based buffer overflow & 16\\
+10 & 79 & cross-site scripting (XSS) & 1\\
+\bottomrule
+\end{tabular}
+\end{center}
+\slidefig{06-SoftwareVulnerabilities/p23}{Slide 23, Software Vulnerabilities: the 2025 CWE Top 25 annotated with the
+CWE Top 10 KEV positions.}
+\begin{warning}[theoretical severity and real exploitation do not coincide]
+XSS, first in the Top 25, is only tenth in the KEV; SQL injection, second in the Top 25, does not appear at all in the
+KEV; the first of the KEV (OS command injection) is ninth in the Top 25, and the eighth (CWE-288) is not even in the
+Top 25. The two lists have different meanings and it is useful to look at both. The ranking is useful, but for the
+lecturer \textbf{all} 25 weaknesses are important anyway.
+\end{warning}
+
+% ---------------------------------------------------------------------
+\section{OWASP Top 10}
+\label{sec:vuln-owasp}
+% ---------------------------------------------------------------------
+\subsection{OWASP and the Top 10}
+\textbf{OWASP} (\term{Open Web Application Security Project}) is a nonprofit foundation that works to improve software
+security, especially on the web, and provides many resources in this field (slide~24). The \textbf{OWASP Top 10} is a
+periodic publication that identifies the \textbf{10 most critical security risks for web applications}; the latest
+release is \textbf{2025}.
+\begin{itemize}
+  \item The purpose is similar to that of the CWE Top 25, but the scope is limited to the \textbf{web}: for example the
+        classes typical of C code, which is little used in web applications, do not appear.
+  \item The statistical data do not come from CVEs but from the vulnerabilities found in \textbf{real projects} of web
+        applications, provided by a large number of contributing companies.
+\end{itemize}
+
+\subsection{Methodology}
+The entries of the list are \textbf{risk categories}, each corresponding to a set of related CWEs (slide~25): broader
+than the single CWEs of the Top 25, but less broad than the Seven Kingdoms. The approach is \textbf{hybrid}:
+\begin{itemize}
+  \item \textbf{8 categories out of 10} are determined by \textbf{statistical data analysis} (slide~26). The
+        contributing companies (testing tool vendors, bug bounty vendors, product developers) provide statistics on
+        their security analyses; for each reported vulnerability the CWEs it refers to are determined; for each CWE $C$
+        the \textbf{incidence rate} is computed, i.e., the \textbf{number of applications} found affected by $C$; the 8
+        categories with the highest incidence rate are selected.
+  \item \textbf{2 categories out of 10} are determined by an \textbf{industry survey} (slide~27): participants vote for
+        the risks perceived as highest that might not emerge from the data, and the 2 most voted categories not already
+        selected are added.
+  \item The final \textbf{ranking} also takes into account considerations of \textbf{exploitability},
+        \textbf{detectability} and \textbf{technical impact}.
+\end{itemize}
+
+\subsection{The ten categories of 2025}
+The categories are in order of importance (slide~28); in parentheses the number of CWEs mapped to the category, as
+indicated in slides~29--38.
+
+\paragraph{1. Broken Access Control (40 CWEs).} Access control is \textbf{missing} or an attacker manages to
+\textbf{bypass or violate it}. Examples: APIs for privileged operations accessible to unauthenticated users;
+unauthorized CRUD operations on data (a user accesses another user's personal data); unauthorized privilege escalation
+(one logs in as a user with certain privileges and obtains higher ones); violation of the principle of \textbf{least
+privilege} (i.e., of \term{deny by default}).
+
+\paragraph{2. Security Misconfiguration (16 CWEs).} Security features are not configured correctly: the problem is not
+in the code but in the \textbf{configuration}. Examples: development settings not replaced by production ones (default
+accounts, perhaps without a password, not removed or disabled); \term{directory listing}, often enabled by default, not
+disabled on the web server, allowing one to browse the directories; badly configured permissions.
+
+\paragraph{3. Software Supply Chain Failures (6 CWEs).} Failures or compromises in the software \textbf{build,
+distribution or update} process. In general the third-party components used by a web application run with the
+\textbf{same privileges} as the main application. Examples: old versions of a library with known vulnerabilities;
+third-party components that are unmaintained or lack the available patches.
+
+\paragraph{4. Cryptographic Failures (32 CWEs).} Cryptography used badly, or not used when needed. Examples: sensitive
+data transmitted or stored in cleartext; password databases without \term{salt}; old or weak encryption algorithms;
+missing certificate validation; improper key management (for example of key renewal); wrong use of cryptography or of
+its APIs; hard-coded cryptographic keys. For the lecturer these are the type of weakness that tools such as ProVerif can
+detect (Chapter~\ref{cap:protocols}).
+
+\paragraph{5. Injection (37 CWEs).} An attacker manages to send \textbf{hostile data to an interpreter}: what should be
+treated as data is interpreted as a command or code. There are many types, depending on what is injected: SQL
+injection, PHP injection, script injection (for example XSS)\ldots
+
+\paragraph{6. Insecure Design (39 CWEs).} Security is not adequately considered in the development process: the
+problem is in the \textbf{design}, not in the code. Examples: absent or incomplete threat modeling, so that some possible
+attacks are overlooked and protections are not put in place; wrong choice of security controls.
+
+\paragraph{7. Authentication Failures (36 CWEs).} An attacker manages to break authentication. Examples: allowing
+\term{credential stuffing}; accepting weak passwords; improper invalidation or rotation of the session ID; session ID
+exposed in the URL; account identifier received from the user and not verified; weak credential recovery mechanisms.
+
+\paragraph{8. Software or Data Integrity Failures (14 CWEs).} The integrity of software or data is not adequately
+verified or guaranteed. Examples: updates downloaded without sufficient integrity verification; plugins or libraries
+downloaded from untrusted repositories or CDNs; \textbf{insecure deserialization}. The category partly overlaps with
+Cryptographic Failures (integrity verification often uses cryptography, for example digital signatures) and with
+Software Supply Chain Failures (libraries used without checking their integrity). According to the lecturer insecure
+deserialization is among the most dangerous vulnerabilities: deserialization is very common in web applications and, if
+the serialized data are not protected and verified, it can lead all the way to \textbf{remote code execution}; it will
+be covered in more depth later.
+
+\paragraph{9. Security Logging and Alerting Failures (5 CWEs).} Insufficient logging or alerting, so that attackers can
+act without being detected. One form of protection is \textbf{monitoring}, usually implemented by writing logs to a
+secure place (often replicated) and analyzing them to recognize anomalous behaviors. Examples: security-relevant events
+not logged; unclear log messages; logs not constantly monitored; logs stored only locally; penetration tests or scans
+that do not trigger alerts. The cause can therefore also lie outside the software, in the way logs are managed.
+
+\paragraph{10. Mishandling of Exceptional Conditions (24 CWEs).} The program fails to prevent, detect or handle an
+unusual and unpredictable situation (exception). Examples: DoS because the resources allocated to serve a request are
+not released after an error that prevents the operation from completing; error messages that expose sensitive data;
+missing \term{roll-back} after an error, which leaves the software in unexpected or unwanted states. It is the same
+theme as the Errors kingdom.
+
+\begin{note}[the categories are disjoint, the CWEs are not]
+Answering a question (\lec{2026-10-21}{21/10}), the lecturer clarified that the sets of CWEs associated with the ten
+categories are disjoint, but the CWEs themselves form a \textbf{hierarchy} (a CWE can be the parent of others), so the
+assignment to categories is partly arbitrary. The mapping of a vulnerability to a CWE is not unique either: several
+mappings may make sense, but only one is chosen for the count. The categories are redefined at each edition, but in
+general they change little.
+\end{note}
+
+\subsection{The trend from 2017 to 2025}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{r X X}
+\toprule
+\textbf{\#} & \textbf{OWASP Top 10:2017} & \textbf{OWASP Top 10:2025}\\
+\midrule
+1 & Injection & Broken Access Control\\
+2 & Broken Authentication & Security Misconfiguration\\
+3 & Sensitive Data Exposure & Software Supply Chain Failures\\
+4 & XML External Entities (XXE) & Cryptographic Failures\\
+5 & Broken Access Control & Injection\\
+6 & Security Misconfiguration & Insecure Design (new)\\
+7 & Cross-Site Scripting (XSS) & Authentication Failures\\
+8 & Insecure Deserialization & Software/Data Integrity Failures (new)\\
+9 & Using Components with Known Vulnerabilities & Security Logging \& Alerting Failures\\
+10 & Insufficient Logging and Monitoring & Mishandling of Exceptional Conditions (new)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The comparison on slide~39 shows several changes, commented on by the lecturer.
+\slidefig{06-SoftwareVulnerabilities/p39}{Slide 39, Software Vulnerabilities: the trend from OWASP Top 10:2017 to
+OWASP Top 10:2025.}
+\begin{itemize}
+  \item \textbf{The first three classes of 2017 have dropped}: Injection is now fifth; Broken Authentication has become
+        Authentication Failures (seventh); Sensitive Data Exposure has been replaced by Cryptographic Failures (fourth).
+        According to the lecturer the explanation lies in the \textbf{tools}: today these weaknesses are detected very
+        easily, so their incidence decreases over time. This is why Injection is only fifth, even though SQL injection
+        is second in the CWE Top 25.
+  \item \textbf{Broken Access Control has risen to first position} (it was fifth): it is hard to detect with classic
+        static analysis tools, which do not know the access control rules and policies. The lecturer notes that the
+        situation is changing with \textbf{LLM}-assisted approaches, capable of interpreting requirements written in
+        natural language and of checking whether the application complies with them; some commercial tools
+        traditionally based on static and dynamic analysis now advertise AI-assisted versions.
+  \item \textbf{Classes that were too narrow have been absorbed}: XXE has disappeared (its CWEs are now in Security
+        Misconfiguration and in Software Supply Chain Failures) and XSS, which is a case of injection, has been merged
+        into Injection.
+  \item Three categories are \textbf{new} in 2025: Insecure Design, Software/Data Integrity Failures, Mishandling of
+        Exceptional Conditions.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Relations between the classifications}
+\label{sec:vuln-relations}
+% ---------------------------------------------------------------------
+\subsection{Seven Kingdoms and OWASP Top 10}
+Slide~40 connects the OWASP 2025 categories to the kingdoms with arrows. The mapping, as read from the diagram:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Kingdom} & \textbf{Linked OWASP Top 10:2025 categories}\\
+\midrule
+1. Input Validation and Representation & 5 Injection; 8 Software/Data Integrity Failures\\
+2. API Abuse & none\\
+3. Security Features & 1 Broken Access Control; 2 Security Misconfiguration; 4 Cryptographic Failures;
+7 Authentication Failures\\
+4. Time and State & none\\
+5. Errors & 9 Security Logging \& Alerting Failures; 10 Mishandling of Exceptional Conditions\\
+6. Code Quality & 3 Software Supply Chain Failures; 10 Mishandling of Exceptional Conditions\\
+7. Encapsulation & 1 Broken Access Control\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Insecure Design (6) is not linked to any kingdom. The slide observes that \textbf{some kingdoms are cross-cutting}. The lecturer stresses that \textbf{Time and State} and \textbf{API Abuse} have no specific OWASP
+category, even though particular cases of them are found among the weaknesses covered by other categories.
+\slidefig{06-SoftwareVulnerabilities/p40}{Slide 40, Software Vulnerabilities: relation between the Seven Kingdoms and
+the OWASP Top 10:2025.}
+
+\subsection{CWE Top 25 and the other classifications}
+Slide~41 puts the CWE Top 25 in the center, with arrows towards the Seven Kingdoms on one side and towards the OWASP
+categories on the other. The lecturer's observations:
+\begin{itemize}
+  \item all the CWEs of the Top 25 are found in some category of the OWASP Top 10;
+  \item there is no consistency between the Seven Kingdoms ranking and the others, because the former is
+        \textbf{outdated}: the kingdoms should be used not for ranking, but to obtain good \textbf{coverage} of the
+        different types of vulnerabilities.
+\end{itemize}
+\slidefig{06-SoftwareVulnerabilities/p41}{Slide 41, Software Vulnerabilities: relation between the CWE Top 25, the
+Seven Kingdoms and the OWASP Top 10:2025.}
+
+% ---------------------------------------------------------------------
+\begin{summary}
+\begin{itemize}
+  \item An attacker compromises software by interacting with it (input/output), inspecting its binaries, interacting
+        indirectly through the runtime, or compromising the supply chain. Structural vs behavior-related vulnerabilities
+        (the majority).
+  \item Functional requirements = required behaviors (violated: bug); security requirements = allowed behaviors
+        (violated: vulnerability). Possible $\not\subseteq$ allowed: C/I vulnerability; possible $\subset$ required:
+        bug, and availability vulnerability.
+  \item CIA impact: the most severe impacts are arbitrary code execution and privilege escalation in the hosting
+        system. For each class: how it materializes, how it is exploited, what impact it has.
+  \item Seven Kingdoms (Fortify, 2004/2014): Input Validation and Representation, API Abuse, Security Features, Time and
+        State (race condition, TOCTOU), Errors, Code Quality, Encapsulation; classes not disjoint, ranking outdated.
+  \item CWE Top 25 (MITRE, from NVD): score = frequency $\times$ severity $\times$ 100 over one year of CVEs; 2025: 79
+        XSS, 89 SQLi, 352 CSRF\ldots; On the Cusp = positions 26--40.
+  \item CWE Top 10 KEV: same methodology on actually exploited vulnerabilities (CISA catalog); 1st 78 OS command
+        injection; XSS tenth, SQLi absent: theoretical severity $\neq$ real exploitation.
+  \item OWASP Top 10:2025 (web): 8 categories from incidence rate on company data, 2 from a survey; 1 Broken Access
+        Control, 2 Security Misconfiguration, 3 Supply Chain, 4 Cryptographic Failures, 5 Injection, 6 Insecure Design,
+        7 Authentication Failures, 8 Sw/Data Integrity, 9 Logging \& Alerting, 10 Exceptional Conditions.
+  \item Since 2017 the classes well detected by tools (Injection) have dropped, Broken Access Control (hard for classic
+        static analysis) has risen; XXE and XSS absorbed. API Abuse and Time and State have no OWASP category of their
+        own.
+\end{itemize}
+\end{summary}
+
+\begin{tocheck}
+\begin{itemize}
+  \item CWE Top 25 formula: the slide says that frequency and severity are normalized with respect to minimum and
+        maximum; orally the lecturer said that frequency is in $[0,1]$ and that severity is ``typically from 0 to 10''
+        (a confused sentence in the transcript). The slide has been followed.
+  \item The Seven Kingdoms--OWASP table is reconstructed by reading the arrows of the diagram on slide~40; the links of
+        Code Quality (with Supply Chain and Exceptional Conditions) are the least legible. In the slide API Abuse, Time
+        and State and the label ``Code Quality'' are in blue, like the note ``some kingdoms are cross-cutting'': the
+        meaning of the color was not explained.
+  \item The diagram on slide~41 (CWE Top 25 towards kingdoms and OWASP categories) has too many arrows to reconstruct
+        the mapping of each CWE: in class it was not commented on in detail.
+  \item ``Confirmed in 2014 with minor changes'' and the remark on MISRA C come only from the spoken lecture.
+\end{itemize}
+\end{tocheck}

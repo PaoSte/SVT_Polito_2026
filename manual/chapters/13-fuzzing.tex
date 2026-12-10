@@ -1,0 +1,830 @@
+% =====================================================================
+% Course manual -- Chapter: fuzzing, concolic execution and angr (Prof. Basile)
+% Sources: lectures 24/11 (second part), 25/11 (first part);
+%          slides _05_Fuzzying_Concolic, 1--41
+% =====================================================================
+\chapter{Fuzzing, concolic execution and angr}
+\label{cap:fuzzing}
+\sources{\lec{2026-11-24}{24/11} (second part), \lec{2026-11-25}{25/11} (first part)}{\_05\_Fuzzying\_Concolic,
+slides 1--41}
+
+The deck (titled ``Other Dynamic Analysis approaches'') completes the dynamic analysis of
+Ch.~\ref{cap:dynamic-analysis} with two families of techniques (slide~2). The first is \textbf{fuzz testing}:
+automatically generating a very large number of inputs, running the program and observing what goes wrong; the
+reference tool is \textbf{AFL++}, together with coverage measurement (\textbf{gcov}, \textbf{lcov}) and, nowadays,
+LLMs. The second is \textbf{concolic analysis}, which mixes concrete and symbolic execution, with its use together
+with fuzzing (driller) and the architecture of \textbf{angr}, the framework used in the lab (Ch.~\ref{cap:lab-5}) and
+in the final part of the challenges.
+
+The theory of symbolic execution (state $(cs,\sigma,\pi)$, path predicate, SMT solver, path explosion, solver
+limitations) and of concolic execution (dynamic and selective symbolic execution, false positives and negatives) was
+explained by Prof.~Sisto and is in Ch.~\ref{cap:static-analysis}, Secs.~\ref{sec:sa-symbolic}
+and~\ref{sec:sa-concolic}: it is not repeated here; instead, this chapter shows how Prof.~Basile brings it to the
+practical level, on binaries.
+
+\begin{exam}[Prof.~Basile's guidance]
+\begin{itemize}
+  \item Fuzzing gives \textbf{no guarantee} of finding bugs, nor of having found them all; and \textbf{high coverage
+        does not guarantee the absence of bugs} (\lec{2026-11-24}{24/11}).
+  \item angr is the tool of the last lab supervised by the lecturer; the final part of the challenges is built to
+        force you to use it well: the programs are hard to analyze with the standard commands, but they are solved
+        quickly if, after studying the code, you give angr the right hints (\lec{2026-11-25}{25/11}).
+\end{itemize}
+\end{exam}
+
+% ---------------------------------------------------------------------
+\section{Fuzz testing: idea and history}
+\label{sec:fuzz-intro}
+% ---------------------------------------------------------------------
+\begin{definition}[fuzz testing (slide~3)]
+Idea: \textbf{unexpected, malformed or even valid} inputs may trigger bugs. Many iterations with different inputs
+are needed, so the test cases must be \textbf{generated automatically}. The \textbf{fuzzer} generates the inputs and
+repeatedly runs the target; some fuzzers use execution \textbf{feedback} (for example coverage) to guide the
+following tests. It is a CPU-intensive activity, often for long periods, and it must log enough data to
+\textbf{reproduce} the scenario that triggered the bug.
+\end{definition}
+
+After all this effort there is \textbf{no guarantee} that the application is bug-free; in practice, however, fuzzing
+is an effective complement to traditional testing (slide~3). The fuzzer does not just generate inputs: it ``wraps''
+the application to notice anomalous behavior (crashes, segmentation faults) and collects the evidence (the input,
+the crash location, the cause). With this information the developer reproduces the bug and fixes it; the attacker
+looks at the code around the crash for an exploitable error (\lec{2026-11-24}{24/11}).
+
+Fuzzers are in fact \textbf{dual use} tools: for years attackers ran them ``in their spare time'' to find bugs to
+turn into vulnerabilities (Sec.~\ref{sec:fuzz-evil}). According to the lecturer, analyzing code with LLMs is probably
+more effective today, which is why he sees little new investment in fuzzing (\lec{2026-11-24}{24/11},
+\lec{2026-11-25}{25/11}).
+
+\paragraph{A bit of history (slide~4).}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Year & Event \\
+\midrule
+1988 & Barton Miller creates the first fuzzer: random strings passed as input to programs \\
+1999 & PROTOS, University of Oulu: network traffic generation \\
+2002 & Microsoft funds PROTOS; Codenomicon Ltd.\ is founded, which produces \textbf{Defensics}, the first true
+       commercial fuzzer \\
+2006 & (July) ``month of browser bugs'': H.~D.~Moore publishes 31 bugs, 25 of them in Internet Explorer \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The slide's comment is that nowadays every month is even worse. Defensics, the lecturer notes, is still on the
+market and is expensive.
+
+% ---------------------------------------------------------------------
+\section{The fuzzing workflow}
+\label{sec:fuzz-workflow}
+% ---------------------------------------------------------------------
+Fuzzing is a repetitive cycle (slide~5):
+\begin{enumerate}
+  \item \textbf{study the target} and the format of its input: at least what is valid and what is not, and how
+        inputs reach the code (file, stdin, network, harness);
+  \item \textbf{collect or generate seeds}, the starting inputs, not necessarily meaningful (even random data);
+  \item \textbf{``fuzz'' the data} according to criteria, algorithms or models, and according to execution feedback;
+  \item \textbf{``send''} the data to the target and execute it;
+  \item look for \textbf{``something strange''} in the execution: crashes, hangs, sanitizer reports, wrong outputs
+        (if an oracle exists);
+  \item if an error occurred, \textbf{keep the input}, reproduce it, locate and investigate the causes
+        (\textbf{triage}) and report them so that someone can fix them;
+\end{enumerate}
+and then repeat, as long as there are time and resources.
+
+The first step is not the same for everyone (\lec{2026-11-24}{24/11}): the developer knows the APIs and the test
+cases, while the attacker must guess and do reverse engineering to reconstruct the function prototypes. The
+lecturer suggests also trying inputs completely different from the expected ones (a float where an integer is
+expected, a string where a float is expected): whoever writes the code thinks about corner cases starting from the
+inputs they expect. Triage was for a long time purely human work; today LLMs help by formulating hypotheses from
+the collected inputs.
+
+\subsection{Seed corpus, harness and oracle}
+\begin{definition}[target interface and oracle (slide~6)]
+\begin{itemize}
+  \item The fuzzer generates the inputs; a \textbf{seed corpus} (a set of inputs, valid and invalid) provides the
+        starting point.
+  \item The target must consume them: \textbf{directly} (file, stdin, network message, \ldots) or through a
+        \textbf{harness}, i.e., code that calls the component under test passing it the generated inputs.
+  \item To recognize a problem: crashes, hangs and sanitizer reports are visible by themselves; an
+        \textbf{unexpected output} requires an \textbf{oracle}, for example assertions or \term{differential
+        testing} against another implementation.
+  \item The interesting input is kept: it is reproduced, minimized, investigated, reported.
+\end{itemize}
+\end{definition}
+
+\begin{example}[corpus and oracle, \lec{2026-11-24}{24/11}]
+For a ``less than 100'' condition, a few well-chosen values are enough to cover its cases (the lecturer mentions 50,
+100 and 110), whereas trying all of the roughly 4 billion integers would be a waste: the corpus is a good starting
+point, but smart methods are needed to generate the following inputs. As an oracle, the lecturer imagines an object
+that checks whether the sum of two numbers computed by the program is correct.
+\end{example}
+
+% ---------------------------------------------------------------------
+\section{Uses, effectiveness and coverage}
+\label{sec:fuzz-uses}
+% ---------------------------------------------------------------------
+\subsection{What it is for}
+With fuzzing one can (slide~7):
+\begin{itemize}
+  \item \textbf{find bugs} observable through crashes, hangs or sanitizers:
+  \begin{itemize}
+    \item crashes and hangs;
+    \item memory errors, which are seen better with \textbf{sanitizers}, for example \textbf{ASan}: sanitizers act as
+          oracles for memory errors and \term{undefined behaviour};
+    \item race conditions, only with a suitable setup (concurrency plus ThreadSanitizer);
+    \item wrong results, which require a test oracle;
+  \end{itemize}
+  \item do \textbf{regression testing}: re-run the inputs that caused bugs in the past, and do \term{differential
+        testing} against a working copy or another implementation;
+  \item make the fuzzer interact with \textbf{other analysis tools} (debuggers, memory profilers, \ldots) to improve
+        the results: for example, opening the debugger with the breakpoint already on the crash location.
+\end{itemize}
+
+\subsection{How effective it is: coverage}
+Ideally one should send enough inputs to check \textbf{all the states} of the application, but this is extremely
+complex and unfeasible (slide~8): computational resources are limited and the number of inputs \textbf{grows
+exponentially} with their size. The lecturer draws a comparison with cryptography: 128 bits are enough to protect a
+key from brute force, and a one-megabyte input has many more (\lec{2026-11-24}{24/11}).
+
+Approximations are therefore used, the main one being \textbf{coverage feedback}: which parts of the program were
+reached? It is much easier to measure and is supported by almost all tools (slide~8):
+\begin{itemize}
+  \item \textbf{line} and \textbf{branch coverage} are useful to assess a campaign;
+  \item \textbf{AFL++} uses instrumented control-flow (\textbf{edge}) feedback to decide which inputs to retain.
+\end{itemize}
+Covering all the paths of the CFG would be ideal, but the statically derived CFG is itself approximate (pointers,
+values computed at run time), so one settles for line and branch coverage; generating many different inputs that
+always follow the same path is just a waste (\lec{2026-11-24}{24/11}).
+
+\begin{warning}[coverage is not absence of bugs (slide~8)]
+High coverage \textbf{does not guarantee} the absence of bugs: one can reach the right line without the input that
+triggers the bug. It remains a good indicator, though: a program in which the fuzzer has reached almost all the code
+inspires more confidence than one in which it has reached little.
+\end{warning}
+
+\subsection{What can be fuzzed}
+\begin{itemize}
+  \item \textbf{Files} (slide~9): textual (JSON, HTML, configuration files) and binary (images, audio and video such
+        as MP4, archives).
+  \item \textbf{Network traffic}: the fuzzer can play the role of the client or the server; easy for low-level
+        protocols (IP, TCP, UDP), more complex for L7 protocols such as HTTP or QUIC, which have semantics and
+        sequences of operations.
+  \item \textbf{Generic inputs}: strings, integers, \ldots
+\end{itemize}
+If no suitable fuzzer exists: write a \textbf{harness} that translates the generated bytes into calls to the target,
+fuzz a file and write a \textbf{converter} that sends it as input, or write your own fuzzer (an expensive case and,
+according to the lecturer, rare today).
+
+% ---------------------------------------------------------------------
+\section{Fuzzer classifications}
+\label{sec:fuzz-classes}
+% ---------------------------------------------------------------------
+The categories of slide~10 are \textbf{overlapping dimensions}, not a strict taxonomy: the same fuzzer is placed on
+all three.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+Dimension & Category & Meaning \\
+\midrule
+Information or feedback & \textbf{white box} & program semantics analyzed, for example with symbolic or
+  concolic execution \\
+from the program & \textbf{grey box} & lightweight feedback, for example coverage instrumentation (AFL++) \\
+ & \textbf{black box} & only observable inputs and outputs \\
+\midrule
+How inputs & \textbf{generation-based} & inputs generated from scratch, randomly or from a model \\
+are produced & \textbf{mutational} & start from seeds (not necessarily valid) and modify them \\
+ & \textbf{model-based} & a grammar or a protocol description guides generation \\
+\midrule
+Input awareness & \textbf{dumb} & generic transformations, unaware of the input structure \\
+(informal) & \textbf{smart} & exploit the input structure or the results of an analysis \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The lecturer completes the picture (\lec{2026-11-24}{24/11}): black box is easy to set up but not very effective and
+is often the attacker's only choice; white box is effective but very expensive to set up; grey box is the
+compromise, because the information is extracted automatically by compiling with a modified version of the
+compiler. In practice the most used fuzzers are \textbf{dumb, mutational, grey box}.
+
+\subsection{Ways of generating inputs}
+\begin{itemize}
+  \item \textbf{Generation-based, for example random} (slide~11): simple to set up and independent of the existence
+        or quality of a corpus; but random inputs rarely pass validation, so coverage often stays shallow. It can
+        still expose bugs in code that handles inputs poorly, and the lecturer recommends trying it.
+  \item \textbf{Mutational} (slide~11): start from seeds and mutate them; the \textbf{corpus} is the set of inputs
+        retained for further fuzzing (with AFL it is a folder of files, see corpus minimization). The setup depends
+        on the target interface and on the available seeds; it can reach good coverage, which depends on the quality
+        of the seeds. It is probably the most used approach.
+  \item \textbf{Model-based} (slide~12): grammar-based or protocol-based. The model may not be available
+        (proprietary or undocumented formats) and writing an accurate one can cost a lot; when it is useful and
+        accurate, however, it reaches deep states, because the inputs pass parsing and validation more often. The
+        lecturer observes that software changes continuously and keeping a formal model up to date is not
+        sustainable, so it is used on small cases (kernel modules, network stacks, drivers).
+\end{itemize}
+
+\subsection{Pros and cons}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{X X}
+\toprule
+\textbf{Advantages} & \textbf{Limitations} \\
+\midrule
+Finds bugs and improves security testing & May not give enough information to explain bugs: \textbf{triage} is
+  needed \\
+Complements the usual testing procedures & Requires significant resources and time (execution and triage) \\
+Also used by attackers (\term{evil fuzzing}), who observe crashes, memory leaks, unhandled exceptions &
+  Misses what the oracle does not observe: logic flaws, information leaks without crashes (partly mitigated by
+  sanitizers, assertions, differential testing) \\
+ & Does not reach code parts behind checksums, magic values, complex states \\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slide~13.) The lecturer adds that triage is full of false positives: many crashes do not lead to an exploitable bug
+(\lec{2026-11-24}{24/11}). The last limitation, branches protected by magic values and checksums, is what motivates
+the combination with concolic analysis (Sec.~\ref{sec:fuzz-driller}).
+
+% ---------------------------------------------------------------------
+\section{Tools and infrastructures}
+\label{sec:fuzz-tools}
+% ---------------------------------------------------------------------
+Slide~14 lists some frameworks:
+\begin{itemize}
+  \item \textbf{open source}: abnffuzzer; \textbf{AFL++} (coverage-guided, mutation-based); \textbf{libFuzzer}
+        (in-process, coverage-guided); \textbf{OSS-Fuzz} (continuous fuzzing infrastructure); fuddly; honggfuzz;
+        GitLab Protocol Fuzzer CE (ex Peach); Radamsa; Microsoft OneFuzz (archived in 2023);
+  \item \textbf{commercial}: Black Duck Defensics, Mayhem (now part of Bugcrowd), beSTORM.
+\end{itemize}
+For the lecturer, AFL++ is the most important among the open-source ones (the original AFL is no longer maintained)
+and Defensics among the commercial ones.
+
+\begin{definition}[engines and infrastructures (slide~15)]
+\begin{itemize}
+  \item \textbf{AFL++}: coverage-guided fuzzing of instrumented targets; it also works on binaries without source
+        code (QEMU, FRIDA, Unicorn).
+  \item \textbf{libFuzzer}: \textbf{in-process}, coverage-guided fuzzing, which repeatedly calls a target function
+        in the same process; the same harness can be used with other engines, for example AFL++. It is still
+        supported (bug fixes) but no longer actively developed.
+  \item \textbf{OSS-Fuzz}: infrastructure for continuous fuzzing of open-source projects; it integrates fuzzing
+        engines, builds, corpora and crash reports.
+\end{itemize}
+\end{definition}
+
+Why in-process (\lec{2026-11-24}{24/11}): classic fuzzers create a process, send it an input, terminate it and
+recreate it. The state is always clean, but many resources are wasted. Staying in the same process is much faster,
+but after thousands of inputs the state may no longer be clean, and the harness is harder to write and maintain.
+
+% ---------------------------------------------------------------------
+\section{AFL++}
+\label{sec:fuzz-afl}
+% ---------------------------------------------------------------------
+\begin{definition}[AFL and AFL++ (slide~16)]
+Zalewski's original AFL (\term{American Fuzzy Lop}) is no longer developed; the maintained fork is \textbf{AFL++},
+to which the following commands refer.
+\begin{itemize}
+  \item \textbf{Approach}: \textbf{coverage-guided}, usually \textbf{mutation-based}, \textbf{grey box}; it keeps the
+        inputs that discover new behavior (\textbf{new edges}); it provides inputs via file, stdin or harness.
+  \item \textbf{Efficient}: compile-time instrumentation (LLVM, GCC plugin); modes for targets without source code
+        (QEMU, FRIDA, Unicorn).
+  \item An \textbf{evolutionary loop} drives the search: mutations with bit flips, arithmetic on bytes, insertion and
+        deletion of bytes, splicing; for hard comparisons, dictionaries and \textbf{CmpLog} (remembers the
+        comparison values present in the program).
+  \item \textbf{Effective}: AFL and AFL++ have found bugs in many applications (Mozilla, VLC, iOS kernel, OpenSSL).
+\end{itemize}
+\end{definition}
+
+``Coverage-guided'', the lecturer explains, means that the fuzzer keeps going as long as coverage grows, and that
+its work slows down, or stops, when coverage stabilizes. The mutations are ``dumb'', yet AFL is the most used fuzzer
+because it finds many bugs with little human work. Unicorn mode allows fuzzing a single piece of the program (a
+function, a block) without running all of it, but it is more complex to set up. AFL is single-threaded: to exploit
+multiple cores, parallel fuzzing is needed (\lec{2026-11-24}{24/11}, \lec{2026-11-25}{25/11}).
+
+\subsection{Basic commands}
+\begin{lstlisting}[style=sh]
+# build the target with instrumentation (or afl-clang-fast, afl-clang-lto)
+afl-cc -o target target.c
+# fuzzing a target that reads a file: @@ = name of the test file
+afl-fuzz -i seeds -o out -- ./target @@
+# fuzzing a target that reads from stdin
+afl-fuzz -i seeds -o out -- ./target
+# crash exploration: the seeds are crashing inputs
+afl-fuzz -C ...
+\end{lstlisting}
+(Slide~17.) \code{seeds} is the folder with the initial inputs, \code{out} the output folder (state, queue, crashes,
+hangs); \code{@@} is replaced with the test-case file name and is needed only for targets that read a file. The
+\code{AFL\_CC} variable selects the downstream compiler called by the wrapper; the lecturer warns that \code{afl-cc}
+sometimes does not compile everything the way plain gcc does.
+
+\textbf{Crash exploration} (\code{-C}) mutates crashing inputs \emph{while keeping} the crash: it explores different
+paths leading to crashes, and helps triage and impact assessment.
+
+\subsection{The logs}
+The output is in \code{out/default/} for a single instance, in \code{out/<id>/} with \code{-M}/\code{-S} (slide~18):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Entry & Content \\
+\midrule
+\code{fuzzer\_stats} & statistics (AFL++ 4.x names), including: \code{cycles\_done} (completed passes over the
+  queue), \code{execs\_done} (executions), \code{corpus\_count} (inputs currently in the queue), \code{corpus\_found}
+  (inputs discovered by this instance), \code{saved\_crashes}/\code{saved\_hangs} (saved crashing or hanging
+  inputs) \\
+\code{crashes/} & inputs producing crashes \\
+\code{hangs/} & inputs producing timeouts \\
+\code{queue/} & inputs retained because they produced new coverage \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{warning}[inputs, not bugs]
+\code{saved\_crashes} and \code{saved\_hangs} count \textbf{inputs}, not distinct bugs or program paths (slide~18):
+a hundred saved crashes may correspond to a single bug. This is why triage is needed.
+\end{warning}
+
+\subsection{When to stop}
+Ideally when all the cases have been tried, which, says slide~19, may not happen before the end of the Universe. In
+practice there is no general rule; typical criteria are:
+\begin{itemize}
+  \item time or resource budget exhausted;
+  \item no new coverage or no new bugs for a long time;
+  \item interesting code areas still not reached (to be checked with coverage tools, Sec.~\ref{sec:fuzz-coverage});
+  \item completed cycles, stability, execution speed.
+\end{itemize}
+The plots produced by AFL++ help understand whether a \textbf{plateau} has been reached, i.e., whether coverage is
+by now increasing very slowly:
+\begin{lstlisting}[style=sh]
+afl-plot out/default plots   # out/default = state of one instance, plots = plot folder
+\end{lstlisting}
+Examples of the lecturer's criteria: 24 hours of execution, no bugs in two weeks, coverage stuck for a couple of
+days; in that case one can also restart from a completely different set of inputs (\lec{2026-11-24}{24/11},
+\lec{2026-11-25}{25/11}).
+
+\subsection{Corpus minimization}
+\begin{definition}[corpus and corpus minimization (slide~20)]
+The \textbf{corpus} is the set of initial inputs and of those discovered and retained by the campaign.
+\textbf{Corpus minimization} removes useless files, i.e., those that do not increase coverage and thus only slow
+down the fuzzing.
+\end{definition}
+\begin{lstlisting}[style=sh]
+# 1. build with afl-cc, as usual
+# 2. minimization: dir = corpus, min = minimized corpus
+afl-cmin -i dir -o min -- ./target @@
+# afl-tmin instead minimizes a single input (e.g., a crash)
+\end{lstlisting}
+A possible way of working: fuzz, minimize the corpus, fuzz again. AFL adds the interesting inputs to it by itself,
+and over time they become ``garbage'' (\lec{2026-11-24}{24/11}).
+
+\subsection{Parallel fuzzing}
+Each \code{afl-fuzz} instance uses one core (slide~21). Launching separate instances works, but without
+synchronization a lot of work is duplicated: this is the naive approach, splitting the inputs and hoping that the
+instances do not overlap. In \textbf{synchronized mode} the instances share the same output directory:
+\begin{lstlisting}[style=sh]
+afl-fuzz -i seeds -o out -M main -- ./target @@
+afl-fuzz -i seeds -o out -S sec1 -- ./target @@
+\end{lstlisting}
+Each instance keeps its own state in \code{out/<id>/} and the instances exchange interesting inputs; the
+deterministic stages are optional (\code{-D}), depending on the version and configuration. The status is checked
+with \code{afl-whatsup}; the instances are stopped with Ctrl-C or \code{kill}. With several instances working on
+different parts, the overall view is lost: this is why one speaks of a \textbf{campaign}, a coordinated effort that
+may involve several tools, threads and input generators (\lec{2026-11-25}{25/11}).
+
+Slide~21 closes with a historical note: \textbf{driller} (UC Santa Barbara) combined AFL with selective concolic
+execution (Sec.~\ref{sec:fuzz-driller}).
+
+\subsection{Dictionaries}
+AFL++ mutations are mostly byte-level and \textbf{format-agnostic} (slide~22): keywords and magic values of
+structured formats (HTML tags, SQL keywords, file signatures) are hard to guess. A \textbf{dictionary} is a file of
+useful tokens, in the form \code{name="value"} or just \code{"value"}, valid for binary magic values too; it is
+passed to \code{afl-fuzz} with \code{-x <dictionary>}. AFL++ can also extract tokens automatically (CmpLog, LTO
+autodictionary, \term{Link Time Optimization}). The lecturer suggests also obtaining candidates by running
+\code{strings} on the binary (\lec{2026-11-24}{24/11}).
+
+% ---------------------------------------------------------------------
+\section{Continuous fuzzing}
+\label{sec:fuzz-continuous}
+% ---------------------------------------------------------------------
+Fuzzing is not necessarily a one-off experiment (slide~23): campaigns must be repeated as the software changes,
+building the current version of the target, keeping and reusing a useful corpus, monitoring new coverage, crashes
+and regressions.
+\begin{itemize}
+  \item \textbf{Short runs} on commits and pull requests (\term{CI fuzzing}) and \textbf{long-running campaigns}
+        have different durations and goals: catching regressions early versus exploring deeply.
+  \item When a bug is fixed, its \textbf{reproducer} is kept as a regression test.
+  \item \textbf{OSS-Fuzz} is an example of infrastructure that supports this workflow; \textbf{ClusterFuzzLite}
+        brings a similar approach inside a single project's CI.
+\end{itemize}
+For the lecturer, fuzzing must become part of continuous integration: at each commit the system rebuilds for the
+fuzzer and starts a new instance without manual intervention (\lec{2026-11-24}{24/11}). A formal model of the
+program, when there is one, must also be redone at each commit: one more reason to rely on coverage
+(\lec{2026-11-25}{25/11}).
+
+% ---------------------------------------------------------------------
+\section{Measuring coverage: gcov and lcov}
+\label{sec:fuzz-coverage}
+% ---------------------------------------------------------------------
+AFL uses an \textbf{internal, estimated} coverage metric, sufficient to guide mutations and to decide when to stop.
+To know precisely what a campaign has reached, an \textbf{external} measure is needed (\lec{2026-11-25}{25/11}).
+
+\begin{definition}[gcov (slide~24)]
+Coverage tool of the gcc compiler, useful to assess how good the tests are and for profiling; in fuzzing it measures
+what a campaign has reached and what it has not. It computes \textbf{line}, \textbf{branch} and \textbf{basic block
+coverage}.
+\end{definition}
+Workflow (slide~24):
+\begin{enumerate}
+  \item compile with \code{--coverage}: the \code{*.gcno} files are generated;
+  \item run the application: the \code{*.gcda} files are generated;
+  \item run \code{gcov <file.c>}: \code{<file.c>.gcov} is produced; with \code{-b} branch coverage is produced too.
+\end{enumerate}
+The equivalent for the LLVM/Clang toolchain is \textbf{llvm-cov}; commercial tools also exist (BullseyeCoverage,
+Parasoft C/C++test).
+
+\textbf{lcov} (slide~25) is a set of command-line tools that collect gcov data; \code{genhtml} turns them into
+navigable HTML reports:
+\begin{lstlisting}[style=sh]
+# 1. compile with --coverage and run
+# 2. dir = folder with the .gcno/.gcda files, coverage.info = tracefile
+lcov --capture --directory dir --output-file coverage.info
+# 3. report = folder with the HTML report
+genhtml --output-directory report coverage.info
+\end{lstlisting}
+It is useful when the project is large, because the report is easier to navigate.
+
+\begin{warning}[it assesses the campaign, it does not guide it]
+lcov \textbf{assesses} the campaign but \textbf{does not guide} AFL++ (slide~25): for example, the AFL++ queue
+inputs are replayed on a build of the target compiled with \code{--coverage}. According to the lecturer, gcov is
+more precise than the fuzzer's internal metric but much slower, because it adds a lot of code to the executable;
+this is why it is not integrated into fuzzers and serves as external feedback, especially on large programs and more
+for the developer than for the attacker (\lec{2026-11-25}{25/11}).
+\end{warning}
+
+% ---------------------------------------------------------------------
+\section{Evil fuzzing, anti-fuzzing and LLMs}
+\label{sec:fuzz-evil}
+% ---------------------------------------------------------------------
+\subsection{Fuzzing as an attack}
+Fuzzing is also used to prepare attacks (slide~26, \term{dual use}), with the same tools and techniques as the
+defenders. The road from a bug to an attack is:
+\[
+\text{bug found}\ \rightarrow\ \text{reproduced crash}\ \rightarrow\ \text{assessed vulnerability}\ \rightarrow\
+\text{possible exploit}.
+\]
+A \textbf{DoS} is possible if the attacker can trigger the crash; actual exploitation depends on the vulnerability
+and on the context (for example memory corruption that becomes remote code execution, Ch.~\ref{cap:binary}).
+Several zero-days were found this way: the fuzzer directs attention to specific functions within millions of lines
+that nobody could review by hand (\lec{2026-11-25}{25/11}).
+
+\paragraph{Can it be prevented? Not entirely (slide~26).}
+\begin{itemize}
+  \item \textbf{Anti-fuzzing} techniques exist but are not really a solution: time-based checks, checks on processes
+        and threads, etc. The lecturer's example: a login function that is called many times per second instead of
+        once at startup is a detectable anomalous behavior. In his experience they are rarely used, because they
+        cost performance.
+  \item \textbf{Contextual controls} reduce exposure: rate limiting, firewalls that limit bandwidth, least privilege
+        (sandboxing, chroot jails, reduced process privileges); the lecturer also mentions IPSs that block the IPs
+        from which many malformed inputs arrive.
+  \item But none of these measures prevents the attacker from fuzzing \textbf{their own copy} of the program on
+        their own computer, and none \textbf{fixes the bug}: the real defense is to check the code better and leave
+        fewer bugs.
+\end{itemize}
+
+\subsection{LLM-assisted fuzzing}
+LLMs help prepare and improve a campaign (slide~27):
+\begin{itemize}
+  \item identifying poorly exercised APIs or code;
+  \item writing or revising a harness;
+  \item suggesting structured seeds or input models;
+  \item helping investigate a reported failure.
+\end{itemize}
+Example: \textbf{OSS-Fuzz-gen} generates fuzz targets, compiles them and runs them with a fuzzing engine, measuring
+new coverage and reproducible findings. The engine, however, is still what \textbf{executes the tests}: generated
+targets and findings must be validated, and LLMs \textbf{do not replace} fuzzing engines, sanitizers or solvers.
+
+The lecturer reads the novelty from the defender's side (\lec{2026-11-25}{25/11}): what kept developers from
+building a precise model of the application to fuzz was time, and LLMs lower precisely this barrier. They are useful
+above all in CI-integrated fuzzing: crash pre-processing, generation of similar inputs that reproduce the same
+crash, bug localization.
+
+% ---------------------------------------------------------------------
+\section{Concolic analysis}
+\label{sec:fuzz-concolic}
+% ---------------------------------------------------------------------
+For the lecturer, fuzzing is a ``dumb'' and somewhat boring task; the most interesting innovation in analysis is
+\textbf{concolic analysis}, born to overcome the limits of symbolic analysis. The latter is very precise but
+expensive: it turns what a function does into a logic formula, and formally modeling even a \code{printf} is ``a
+nightmare'' (think of format strings, Ch.~\ref{cap:dynamic-analysis}). The lecturer summarizes the families of
+analysis seen in the course as follows (\lec{2026-11-25}{25/11}):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Analysis & What it does \\
+\midrule
+static & reads the program before execution (Ch.~\ref{cap:static-analysis}) \\
+dynamic & runs the program and collects information during execution (Ch.~\ref{cap:dynamic-analysis}) \\
+symbolic & builds an abstract model, with formulas, of the application (Sec.~\ref{sec:sa-symbolic}) \\
+concolic & mixes concrete and symbolic execution \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{definition}[concolic analysis (slide~29)]
+A \textbf{hybrid} technique that combines:
+\begin{itemize}
+  \item \textbf{symbolic execution}: the program inputs are symbolic variables, path conditions are formulas;
+  \item \textbf{concrete execution}: the program runs on a specific input.
+\end{itemize}
+Workflow:
+\begin{enumerate}
+  \item run the program on a \textbf{concrete input}, recording, along the path actually followed, the
+        \textbf{symbolic path constraints};
+  \item \textbf{negate a branch condition} and ask an \textbf{SMT solver} for a new input, which will take the
+        alternative branch;
+  \item re-run the program with the new input, and repeat;
+  \item when the constraints become too hard, use the concrete values (\textbf{concretization}).
+\end{enumerate}
+The goal is to take the best of both worlds: \textbf{formal when possible, concrete when formalization becomes too
+hard}. Symbolic execution, instead, explores many paths at once, without a concrete run.
+\end{definition}
+
+\begin{note}[link with Prof.~Sisto's theory]
+The workflow of slide~29 is what Ch.~\ref{cap:static-analysis} calls \textbf{dynamic symbolic execution}
+(Sec.~\ref{sec:sa-concolic}): the concrete execution guarantees that the path is feasible, so the solver is not
+needed at every branch but only to negate a constraint and find the next input; and every violation found
+corresponds to a real execution. \textbf{Concretization} addresses the same limitations discussed there
+(non-linear constraints or constraints outside the decidable theories, libraries that cannot be analyzed), and
+resembles the switch from symbolic to concrete region in \textbf{selective symbolic execution}. Prof.~Basile does
+not use these names: for him ``concolic'' denotes the whole family.
+\end{note}
+
+In the lecturer's words (\lec{2026-11-25}{25/11}): at each conditional jump the condition is modeled with a formula;
+the concrete input makes the execution take one of the two branches, the negation of the formula describes the
+other, and the solver provides an input that satisfies it. When the formulas become so large that the solver would
+take years, the formulas are ``thrown away'' and execution continues with the concrete values.
+
+\subsection{One program, two strategies}
+\begin{example}[the ``PK'' input (slides~30--31)]
+\begin{lstlisting}[language={},numbers=none]
+if input[0] != 'P': return;
+if input[1] != 'K': return;
+success();
+\end{lstlisting}
+\textbf{Symbolic execution} (slide~30): the input bytes are symbolic variables; the feasible branches are explored
+(possibly many states at once); to reach \code{success()} one solves
+\code{input[0] == 'P'} $\wedge$ \code{input[1] == 'K'}.
+
+\textbf{Concolic execution} (slide~31): start from a concrete input, follow its execution recording the constraints,
+negate one condition, solve and run again.
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{c l X X}
+\toprule
+Run & Input & Observed path condition & Next step \\
+\midrule
+1 & \code{"AA"} & \code{input[0] != 'P'} & negate it, keeping \code{input[1] = 'A'} $\rightarrow$ \code{"PA"} \\
+2 & \code{"PA"} & \code{input[0] == 'P'} $\wedge$ \code{input[1] != 'K'} & negate the second condition: the solver
+  proposes \code{"PK"} \\
+3 & \code{"PK"} & \code{input[0] == 'P'} $\wedge$ \code{input[1] == 'K'} & \code{success()} is reached \\
+\bottomrule
+\end{tabularx}
+\end{center}
+One concrete execution, the symbolic constraints, a new input, and repeat. \code{"PA"} is only one of the possible
+solutions: here the second byte is deliberately kept unchanged, otherwise the solver might immediately return any
+second byte, including \code{'K'}.
+\end{example}
+\slidefig{05_Fuzzying_Concolic/p31}{Slide 31, Fuzzing \& Concolic: the concrete concolic trace for the ``PK'' example,
+run by run.}
+
+The comparison with fuzzing is immediate: a \emph{dumb} fuzzer would have to guess the byte \code{'P'} by chance and
+then the byte \code{'K'}, whereas concolic execution ``knows'' exactly which input is needed to enter the next branch
+(\lec{2026-11-25}{25/11}).
+
+\begin{note}[compound conditions, \lec{2026-11-25}{25/11}]
+To a question in class (should a condition with several AND-ed clauses be split?) the lecturer answers that one
+negates \textbf{the whole branch condition}: the only interest is to enter the other branch, and solvers handle long
+formulas made of ANDs and ORs well. If function calls appear in the condition, things get more complicated: the
+execution goes through them before evaluating the condition.
+\end{note}
+
+% ---------------------------------------------------------------------
+\section{Fuzzing and concolic: driller}
+\label{sec:fuzz-driller}
+% ---------------------------------------------------------------------
+Fuzzing and concolic execution are complementary (slide~32). A fuzzer explores many inputs efficiently and keeps
+those that reach new behavior; but an interesting branch may remain hard to take, for example a \textbf{comparison
+with a magic value or a checksum}. This is where \textbf{selective concolic execution} comes in:
+\begin{enumerate}
+  \item take an input that reaches the branch;
+  \item follow its concrete execution, collecting the constraints;
+  \item solve to obtain a new input that takes the alternative branch;
+  \item the new input enters the fuzzer's corpus, and the fuzzer continues the exploration.
+\end{enumerate}
+\textbf{driller} (NDSS 2016) is the historical example of this combination; modern fuzzers also have their own
+techniques, for example CmpLog in AFL++ (Sec.~\ref{sec:fuzz-afl}).
+
+\begin{warning}[where concolic execution stops too, \lec{2026-11-25}{25/11}]
+The classic case in the literature, according to the lecturer: the branch is entered only if the \textbf{hash} of a
+value equals a fixed string. Negating the condition would require inverting the hash function, which is designed
+precisely not to be invertible (otherwise one would already know how to build collisions and preimages). There, one
+falls back on concrete values instead of modeling the function. The same idea will come back in software protection:
+constraints that are hard for the solver, such as hashes and cryptographic checks, are a defense against symbolic
+analysis (Ch.~\ref{cap:protection}).
+\end{warning}
+
+% ---------------------------------------------------------------------
+\section{angr}
+\label{sec:fuzz-angr}
+% ---------------------------------------------------------------------
+\begin{definition}[angr (slide~33)]
+A binary analysis framework in \textbf{Python}, developed at UC Santa Barbara, that performs:
+binary loading; static analysis (CFG, BinDiff, disassembly, backward slice, data-flow analysis, value-set analysis,
+\ldots); binary rewriting; type inference; \textbf{symbolic execution}; symbolically-assisted fuzzing
+(\textbf{driller}); automatic exploit generation.
+\end{definition}
+
+The entry point for loading and analysis is the \textbf{Project}, which gives access to the loader, architecture,
+factory (states and simulation managers) and analyses (slide~33):
+\begin{lstlisting}[style=py]
+p = angr.Project('./crackme2', load_options={"auto_load_libs": False})
+\end{lstlisting}
+angr was used by the \textbf{Shellphish} team, which came third in the \textbf{DARPA Cyber Grand Challenge}
+(slide~33). The lecturer describes it as a sort of attack-defense CTF among autonomous machines, which had to find
+vulnerabilities, patch their own system and attack the opponents, at a time when LLMs did not exist; the top two
+teams were defense-related companies, with much higher budgets (\lec{2026-11-25}{25/11}).
+
+\paragraph{How the lecturer presents it (\lec{2026-11-25}{25/11}).} Concolic tools are not easy to build and few
+exist: angr is in practice the only one to practice with. Instead of reading thousands of lines, one asks the tool
+``find an input that reaches this branch'', and sometimes the answer comes in a few seconds; on large programs and
+without hints it can take days or weeks, but with the right hints and a bit of instrumentation one gets there right
+away. The lecturer admits he is ``doing marketing'' for angr because he likes it a lot, but acknowledges that it is
+not a mainstream tool: a solver can take days, while a static analysis answers in seconds. He recommends working
+interactively with \textbf{IPython} and then writing a script, which makes the exploit reproducible.
+
+\subsection{Architecture}
+Slide~34 shows the diagram of angr's architecture and workflow (below); slides~35--40 describe its components, in
+the order in which a binary goes through them.
+\slidefig{05_Fuzzying_Concolic/p34}{Slide 34, Fuzzing \& Concolic: angr architecture and workflow (CLE, archinfo,
+PyVEX, SimEngine, SimOS, Claripy).}
+
+\paragraph{CLE: loading (slide~35).} \textbf{CLE} (\term{CLE Loads Everything}) turns an executable and its
+libraries into a usable address space: it extracts code and data from whatever format, guesses the architecture and
+models the memory layout like the operating system loader, without being an exact replica of it. Building a generic
+loader is very complicated; CLE supports ELF, PE, Mach-O, CGC binaries, raw blobs. It produces the \code{p.loader}
+object, with the memory of the main program (\code{p.loader.main\_object}) and of the libraries.
+
+The lecturer recalls the real loader (Ch.~\ref{cap:binary}): it reads the executable, prepares the memory layout and
+passes control to the entry point. CLE simulates its result but \textbf{neither executes nor allocates anything}: it
+produces an equivalent abstract representation, on which symbolic and concolic execution can work. This is the
+difference with respect to the debugger, which actually runs the program under \code{ptrace}.
+
+\paragraph{archinfo (slide~36).} A collection of classes with the architecture-specific information, useful for
+cross-architecture tools: register file map, bit width, endianness, etc. After guessing the architecture, angr reads
+an \code{Arch} object from the archinfo package and builds the execution engine accordingly; in the lab the object is
+\code{p.arch} (with \code{name}, \code{bits}, \code{memory\_endness}, \ldots). The lecturer recalls the endianness
+that forced reversing the bytes of addresses in the attacks of the binary exploitation lab (Ch.~\ref{cap:lab-3}).
+
+\paragraph{PyVEX (slide~38).} angr simulates execution on an \textbf{abstraction of the instruction sets}: one engine
+instead of one simulator per architecture. \textbf{VEX} is the intermediate representation (IR) of
+\textbf{Valgrind}, architecture-independent; \textbf{PyVEX} is the Python binding of the VEX \term{lifter}. angr
+translates machine code into VEX IR with PyVEX, so the same analyses work on x86, ARM, MIPS, \ldots{} The lecturer's
+intuition: all CPUs, ultimately, move data between registers and memory and perform arithmetic operations; what
+changes is the syntax (operand order, opcode format), not the meaning.
+
+\paragraph{SimEngine (slide~37).} It interprets the code and \textbf{simulates its execution}: it computes the
+successors of a state from the instructions of a \textbf{basic block}. The \textbf{program state} comprises
+registers, memory, I/O and the accumulated path constraints; it is created by the factory
+(\code{p.factory.entry\_state()}, \code{blank\_state()}, \ldots). SimEngine generates the set of successor states
+and, at branches, collects the constraints needed to take each branch. The \textbf{SimulationManager} organizes and
+explores the states, grouping them into \term{stashes}: \code{active}, \code{found}, \code{avoid},
+\code{deadended}; the typical search is \code{sm.explore(find=..., avoid=...)}.
+
+Three points stressed orally (\lec{2026-11-25}{25/11}):
+\begin{itemize}
+  \item registers and memory are \textbf{objects} of the state representation: ``copying a register'' means
+        updating the abstract state, with the same effect it would have on the real CPU;
+  \item no real CPU is needed, so several branches can be explored ``in parallel'';
+  \item one is not forced to start from the entry point: one can start from any instruction, setting registers and
+        memory by hand first, or stop the simulation, modify the state and restart. This is what makes it possible
+        to ``guide'' angr towards a specific branch. The simulation proceeds by basic block, not by single
+        instruction, and is therefore much faster.
+\end{itemize}
+
+\paragraph{SimOS (slide~39).} It maps program states to ``real things'', i.e., it \textbf{models the operating
+system}: files (including stdin, stdout, stderr), network objects, system calls, libraries. angr provides
+\textbf{SimLinux}, which defines the Linux-specific objects mapped onto the symbolic objects: the symbolic results of
+syscalls and the symbolic representation of library functions (\textbf{SimProcedures}), so there is no need to
+symbolically simulate the code of libraries and system calls every time. In the lab:
+\code{found.posix.dumps(0)} and \code{dumps(1)} read stdin and stdout of the found state.
+
+\begin{warning}[they are models (slide~39)]
+Not all the behavior of the real operating system is reproduced: an inaccurate model can \textbf{hide paths} or
+\textbf{create spurious ones}. It is the same choice between under- and over-approximation discussed for external
+libraries in symbolic execution (Sec.~\ref{sec:sa-symbolic}).
+\end{warning}
+
+\paragraph{Claripy (slide~40).} It represents \textbf{symbolic expressions and constraints}: it manages concrete
+values and symbolic bit-vectors (\code{claripy.BVS}), builds trees (ASTs) of expressions over the variables and
+allows adding constraints. It acts as the interface to the solvers: it solves expressions with an SMT solver
+(\textbf{Z3} by default), composes and simplifies expressions; for example, it passes the constraints of a path to
+the solver and obtains the inputs that allow reaching that state, with \code{found.solver.eval(argv1,
+cast\_to=bytes)}. It is distinct from the engine that executes the blocks.
+
+\subsection{angr objects at a glance}
+The table collects the objects and calls mentioned in the slides; their concrete use, with complete scripts, is in
+the lab (Ch.~\ref{cap:lab-5}).
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+Component & Object or call & Role \\
+\midrule
+Project & \code{angr.Project(...)} & entry point: loads the binary (slide~33) \\
+CLE & \code{p.loader}, \code{p.loader.main\_object} & abstract address space (slide~35) \\
+archinfo & \code{p.arch} & name, bits, endianness of the architecture (slide~36) \\
+SimEngine & \code{p.factory.entry\_state()}, \code{blank\_state()} & initial state of the simulation
+  (slide~37) \\
+SimulationManager & \code{sm.explore(find=..., avoid=...)} & explores the states in the stashes \code{active},
+  \code{found}, \code{avoid}, \code{deadended} (slide~37) \\
+SimOS & \code{found.posix.dumps(0)}/\code{dumps(1)} & stdin/stdout of the found state (slide~39) \\
+Claripy & \code{claripy.BVS}, \code{found.solver.eval(argv1, cast\_to=bytes)} & symbolic variables and
+  constraint solving (slide~40) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ---------------------------------------------------------------------
+\section{Z3 and SMT solvers}
+\label{sec:fuzz-z3}
+% ---------------------------------------------------------------------
+\begin{definition}[Z3 (slide~41)]
+One of the best-known \textbf{SMT} (\term{Satisfiability Modulo Theories}) solvers: open source, from Microsoft
+Research, very well engineered, with excellent performance.
+\begin{itemize}
+  \item A \textbf{SAT} problem asks whether a system of Boolean formulas has a solution.
+  \item \textbf{SMT} checks the satisfiability of logical constraints over \textbf{theories}: bit-vectors, arrays,
+        arithmetic, uninterpreted functions, algebraic data types.
+  \item angr mostly needs \textbf{bit-vectors and arrays}, i.e., machine integers and memory;
+  \item extension: \textbf{MaxSMT}/optimization, to find solutions that maximize user-specified objective
+        functions.
+\end{itemize}
+\end{definition}
+
+The lecturer stresses the advantage of SMT over SAT for binary analysis: it reasons directly on registers, integers
+and operations such as additions and shifts, instead of breaking everything down into bits. Solving can still take a
+long time (\lec{2026-11-25}{25/11}). Z3 is the same solver used by Prof.~Sisto in the symbolic execution demo
+(Sec.~\ref{sec:sa-symbolic}); the decidable theories and their complexity are summarized in the table of SMT solver
+limitations in the same section. In software protection the same tools (Claripy and Z3) are used to attack opaque
+predicates and MBA expressions (Ch.~\ref{cap:protection}).
+
+% ---------------------------------------------------------------------
+\section{Open questions}
+% ---------------------------------------------------------------------
+\begin{tocheck}
+\begin{itemize}
+  \item Slide~28 is only the title of the angr section and slide~34 is a graphical diagram (angr architecture and
+        workflow) that the extracted text does not include: the chapter describes its components from
+        slides~35--40 and from the comments in class.
+  \item Data given only orally: Cyber Grand Challenge in 2015 (the slide only says ``3rd place''); the values 50,
+        100, 110 for the ``less than 100'' condition; the lecturer's stopping criteria (24 hours, two weeks, a couple
+        of days).
+  \item The \code{afl-tmin} command appears on slide~20 without arguments: the complete syntax was not shown; the
+        same holds for \code{afl-fuzz -C}.
+  \item The note linking the workflow of slide~29 to the dynamic and selective symbolic execution of
+        Ch.~\ref{cap:static-analysis} is a link between the two parts of the course made in the manual:
+        Prof.~Basile does not use those terms. According to Prof.~Sisto, dynamic symbolic execution is the technique
+        used by angr (\lec{2026-11-11}{11/11}); Prof.~Basile's slides present angr as a tool for symbolic execution
+        and symbolically-assisted fuzzing.
+  \item The lecturer says that SMT ``is known to be fast'' and right after that it ``is not exactly fast'': the
+        meaning is that Z3 is excellent but solving can take a long time.
+\end{itemize}
+\end{tocheck}
+
+% ---------------------------------------------------------------------
+\begin{summary}
+\begin{itemize}[nosep]
+  \item \textbf{Fuzzing}: automatic generation of very many inputs, repeated execution, observation of crashes,
+        hangs, sanitizer reports or wrong outputs (with an \textbf{oracle}); no guarantee of absence of bugs.
+  \item Workflow: study of the target $\to$ seeds $\to$ mutation/generation $\to$ execution $\to$ observation
+        $\to$ triage; the target receives the inputs directly or through a \textbf{harness}.
+  \item Effectiveness approximated by \textbf{coverage} (line, branch, edge for AFL++); high coverage $\neq$ absence
+        of bugs.
+  \item Overlapping classifications: white/grey/black box; generation-based/mutational/model-based; dumb/smart. Most
+        used in practice: dumb, mutational, grey box.
+  \item \textbf{AFL++}: coverage-guided, mutation-based, grey box; \code{afl-cc}, \code{afl-fuzz -i -o -- ./target @@},
+        \code{-C}, logs in \code{out/default/}, \code{afl-plot}, \code{afl-cmin}/\code{afl-tmin}, \code{-M}/\code{-S},
+        dictionaries with \code{-x}. libFuzzer is in-process; OSS-Fuzz and ClusterFuzzLite for continuous fuzzing.
+  \item \textbf{gcov}/\textbf{lcov}/\code{genhtml}: external coverage, more precise and slower; it assesses the
+        campaign, it does not guide it.
+  \item Evil fuzzing: anti-fuzzing and contextual controls are not enough, the attacker fuzzes their own copy; LLMs
+        help prepare campaigns but do not replace engines, sanitizers and solvers.
+  \item \textbf{Concolic}: concrete execution + symbolic path constraints; a branch is negated and the SMT solver
+        gives the new input; concretization when the constraints are too hard (``PK'' example). Theory in
+        Secs.~\ref{sec:sa-symbolic}--\ref{sec:sa-concolic}.
+  \item \textbf{driller}: selective concolic execution to get past magic values and checksums; hashes remain a limit.
+  \item \textbf{angr}: Project; CLE (loader), archinfo (architecture), PyVEX (Valgrind's VEX IR), SimEngine and
+        SimulationManager (states, stashes, \code{explore}), SimOS/SimProcedures (operating system models),
+        Claripy (constraints) and \textbf{Z3} (SMT over bit-vectors and arrays).
+\end{itemize}
+\end{summary}

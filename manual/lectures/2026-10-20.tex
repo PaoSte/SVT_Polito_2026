@@ -1,0 +1,75 @@
+% =====================================================================
+\lecture{20/10/2026}{After vulnerability assessment: vulnerability and patch management}
+  {Prof.~Cataldo Basile}
+  {decisions after a VA; CVE, NVD, CWE; vulnerabilities without CVE; technical severity and CVSS; EPSS and
+   prioritization; choosing the response; vulnerability management (NIST IR 8011); SWFM and PatMan; enterprise
+   patch management}
+\label{lec:2026-10-20}
+% =====================================================================
+
+\begin{note}[Source]
+Reviewed automatic transcript of the recording. Slides: \emph{\_02\_VA\_PartII}, slides~1--28 (PDF page numbering,
+which does not always match the number printed in the footer). The date is inferred from the recording's file name
+(\code{20261020\_lecture\_11}) and confirmed by the date on the slides. It continues Prof.~Basile's part started on
+\lec{2026-09-30}{30/09} (deck \emph{\_01\_VA\_PartI}).
+\end{note}
+
+\section{Summary}
+Prof.~Basile starts from the results of the first lab (nmap, GVM, Metasploit) and asks what an organization should
+do with them: what to investigate, fix now, postpone, and which risk to accept. He presents the supporting
+ecosystem (\textbf{CVE}/NVD, \textbf{CWE}, \textbf{CVSS}, \textbf{EPSS}), then \textbf{vulnerability management}
+according to NIST IR 8011 (actual vs desired state, vulnerability categories, SWFM and PatMan roles), and closes with
+\textbf{enterprise patch management}: patch problems, phased deployment and the risks of automated tools.
+
+\section{Practical notices}
+\begin{itemize}
+  \item The virtual classroom is active only for recording: the lecture is not streamed live. The recording is
+        usually published the same day, in any case within 24 hours; if it is late, the lecturer asks to be reminded.
+  \item The lecture did not cover the whole deck: risk assessment and information sources (CAPEC, ATT\&CK, D3FEND,
+        SCAP) are postponed to the following week (\lec{2026-10-27}{27/10}).
+  \item Schedule announced for next week: lectures on Tuesday and Wednesday, lab on Thursday.
+\end{itemize}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{From the lab to decisions.} The decisions to take after a VA, consequences of acting and of waiting,
+        the role of organizational policies (medical-equipment example); what nmap, GVM and Metasploit each tell
+        (a failed exploit does not prove the system is safe). The lecturer noted that the company's best hackers
+        are usually not assigned to VA (Sec.~\ref{sec:va-decisions}).
+  \item \textbf{CVE, NVD and CWE.} CVE Records, CNAs, MITRE and NVD; the Meltdown example; why a vulnerability may have
+        no CVE, and non-CVE findings (configurations, exposed services, weak credentials); CWE as types of weakness,
+        with the ``cracks in the foundations'' analogy (Sec.~\ref{sec:va-ecosystem}).
+  \item \textbf{Technical severity and CVSS.} Severity assessment of each finding, CVSS~4.0 metric groups; attacker
+        profile matters (an SME fears competitors and organized crime, not nation states) (Sec.~\ref{sec:va-cvss4}).
+  \item \textbf{EPSS and prioritization.} Probability of exploitation in the next 30 days; combining CVSS and EPSS,
+        other evidence and organizational context; no scores for a non-CVE finding means computing them, not low
+        risk (Sec.~\ref{sec:va-epss}).
+  \item \textbf{Choosing the response.} Urgent action, planned remediation, further investigation, temporary risk
+        acceptance; the lecturer insists that risk acceptance be documented in writing (Sec.~\ref{sec:va-ecosystem}).
+  \item \textbf{Vulnerability management.} NIST IR 8011 and ISCM, actual vs desired state, vulnerability categories,
+        CONOPS cycle; the lecturer's anecdote of AI agents in a CTF-style test that compromised the organizer's
+        server to read the flag (Sec.~\ref{sec:va-management}).
+  \item \textbf{Roles.} Software Flaw Manager (vendor side) and Patch Manager (deployer side) (Sec.~\ref{sec:va-management}).
+  \item \textbf{Enterprise patch management.} Why patches are not harmless, phased deployment, standard systems
+        first, risks of automated tools treated as critical assets (Sec.~\ref{sec:va-patch}).
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item On Meltdown the lecturer speaks of physical presence on the board and of branch prediction; the CVE
+        description on slide~7 instead speaks of an attacker with local user access and of a data-cache side
+        channel. Follow the slide.
+  \item Figures said only orally, not on the slides: about 35\,000 CVEs per year, a 6--9 month wait for a CVE to be
+        assigned, a zero-click sold for ``4 million'', a Google bug bounty transcribed as ``350 euros'' (probably
+        mistranscribed), a performance drop of at least 30\% for the Meltdown patch, the CVSS threshold ``below 3 or
+        4'' for less urgent vulnerabilities, the EPSS example at 99.8\%, the share ``from 80 to 99\%'' of standard
+        machines in a company.
+  \item The lecturer's remarks on MITRE's difficulties and the AI-agents case (``agging phase'' in the transcript)
+        are anecdotes from speech, not verified.
+  \item The lecturer speaks of ``first lab on Thursday'' for the following week: presumably the reverse engineering
+        and binary exploitation lab on 29/10.
+  \item The lecture stops at slide~28 (risks of patch management tools); slide~29 (completing the risk assessment)
+        is the starting point of \lec{2026-10-27}{27/10}.
+\end{itemize}
+\end{tocheck}

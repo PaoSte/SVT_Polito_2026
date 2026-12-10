@@ -1,0 +1,74 @@
+% =====================================================================
+\lecture{24/09/2026}{VA, penetration testing, software techniques and state-transition models}
+  {Prof.~Riccardo Sisto}
+  {vulnerability assessment; penetration testing; VA vs PT; static code analysis and software security testing;
+   SAST, DAST, IAST; formal specification; computational and reactive systems; transition systems; model of a
+   sequential program; concurrent programs (outline)}
+\label{lec:2026-09-24}
+% =====================================================================
+
+\begin{note}[Source]
+Reviewed automatic transcript of the recording (about 143 minutes). Extra lecture in \textbf{virtual classroom},
+in the lab slot. Slides: \emph{02-SecurityAssessmentIntro}, slides~35--53 (slide~54 on tool benchmarking was not
+discussed: instead the lecturer showed the OWASP pages listing tools), then \emph{03-FormalSpecification},
+slides~1--16 (slide~16 only in outline).
+\end{note}
+
+\section{Summary}
+The lecture closes the overview of security assessment techniques and opens the part on formal methods. In the
+first part the lecturer describes and compares \textbf{vulnerability assessment} and \textbf{penetration testing},
+then moves to software-specific techniques and the SAST/DAST/IAST terminology. In the second part he introduces
+\textbf{formal specification} and shows how to build the \textbf{transition system} of a sequential program from its
+control flow graph, using non-determinism for inputs. Message: no technique is enough on its own, static and dynamic
+are complementary; formal models make a program's behavior explorable.
+
+\section{Practical notices}
+\begin{itemize}
+  \item The teaching portal has the \textbf{full course calendar} (lectures, labs, rooms, lecturer of each lecture)
+        and a file with all the \textbf{study references} cited in the slides, also for Prof.~Basile's part.
+  \item Next week: on Tuesday Prof.~Sisto continues with specification techniques; then a lecture split between
+        Sisto and Basile, who will present the scanning tools used in the first lab (held on Wednesday 30/09,
+        \lec{2026-09-30}{30/09}); on Thursday there is the \textbf{first group's lab}, where a vulnerability
+        scanner will be tried.
+\end{itemize}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Vulnerability assessment.} Network scanner flow, host assessment, white-box (insider) vs black-box
+        (outsider) views, aggressive tools, false positives and false negatives (Ch.~\ref{cap:assessment}).
+  \item \textbf{Penetration testing.} Exploiting vulnerabilities to see what an attacker gains; PTES phases from
+        pre-engagement to reporting, exploit chains; comparison with VA. The lecturer noted that AI tools are
+        starting to automate part of exploitation, up to creating and running an exploit (Ch.~\ref{cap:assessment},
+        Ch.~\ref{cap:va}).
+  \item \textbf{Software techniques.} Static code analysis (white box on source, black box on binaries; type and style
+        checking, navigation, automated formal verification, symbolic execution) and software security testing
+        (fuzzing, proxies, debuggers, concolic execution) (Ch.~\ref{cap:assessment}).
+  \item \textbf{SAST, DAST, IAST.} Terminology, trade-offs (SAST more findings and more false positives, shows the
+        cause; DAST language-independent, shows the symptom), DevSecOps pipelines, IAST agents via code
+        instrumentation (Ch.~\ref{cap:assessment}).
+  \item \textbf{Formal specification.} Formal specification and verification, required properties (unambiguous,
+        consistent, complete), operational vs descriptive style; computational vs reactive systems, including the
+        question from the class (a computational system is a special case of a reactive one)
+        (Ch.~\ref{cap:formal-spec}).
+  \item \textbf{Transition systems.} TS and LTS; model of a sequential program from its CFG (control state = CFG
+        edge, plus variable values), the run with inputs 0, 1 that loops forever, non-determinism for inputs, and
+        the product TS of concurrent programs (Ch.~\ref{cap:formal-spec}).
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item Host assessment tools: the slide cites COPS; in class one hears ``Cox'' and ``Tiger'' (the latter is not in
+        the slides).
+  \item Besides Nessus the lecturer cites a scanner transcribed as ``OpenBus'' (maybe OpenVAS), not in the slides.
+  \item In the DAST definition the ASR says ``black box static analysis'': slide~50 was followed (black-box
+        \emph{dynamic} analysis).
+  \item Slide~54 (benchmarking: OWASP Benchmark Project, WAVSEP): not explicitly discussed.
+  \item Slides~10 and~13: the mapping between edge names ($s_0,\ldots,s_8$) and positions in the CFG should be
+        checked on the PDF, the extracted text does not render it.
+  \item The reference to ``Prof.~Masine'' in the transcript was interpreted as Prof.~Basile.
+  \item In class the lecturer places the lecture shared with Prof.~Basile on ``Thursday''; the recording is
+        instead from Wednesday 30/09.
+  \item The lab ``of the first group on Thursday'' should be group A on 01/10 (\lec{2026-09-22}{22/09}).
+\end{itemize}
+\end{tocheck}

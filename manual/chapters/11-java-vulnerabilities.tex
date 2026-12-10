@@ -1,0 +1,453 @@
+% =====================================================================
+% Course manual -- Chapter: vulnerabilities in high-level languages (Java)
+% Sources: lecture 01/12 (transcript); no Java deck available.
+%          Links: 08-StaticAnalysis slides 22--24, 56, 59; 09-CVulnerabilities slides 3--4, 40--41
+% =====================================================================
+\chapter{Vulnerabilities in high-level languages: Java}
+\label{cap:vuln-java}
+\sources{\lec{2026-12-01}{01/12}}{no Java deck available; links to 08-StaticAnalysis, slides 22--24, 56 and 59, and
+  to 09-CVulnerabilities, slides 3--4 and 40--41}
+
+After C (Chapter~\ref{cap:vuln-c}) Prof.~Sisto moves on to high-level languages, taking Java as the reference. He
+warns that the discussion largely applies to other high-level languages too, such as Python and JavaScript. The
+guiding question is: \textbf{what changes} when the language stops trusting the programmer and imposes limits on
+them? Many vulnerabilities typical of C disappear, but not all of them. What remains are mostly those described by the
+\term{source}--\term{sink} model of taint analysis (Section~\ref{sec:sa-taint}): untrusted data that enter the program
+and reach, unfiltered, an instruction that interprets or writes them. The chapter follows the lecture: language
+protections, threat model, sources of tainted data, sink categories, SQL injection and finally the SpotBugs tool with
+the FindSecBugs plugin.
+
+\begin{note}[Sources of this chapter]
+Among the slides we have \textbf{there is no deck on Java vulnerabilities}. In class the lecturer projected slides and
+code in Eclipse that we do not have, so the chapter is based on the \textbf{transcript} of the lecture of
+\lec{2026-12-01}{01/12}. Names of Java classes, methods and annotations, and the details of the demo, are reported
+``according to the lecturer''. For the same reason the chapter \textbf{contains no code listings}: the examples are
+described in words, as the lecturer commented on them. Links to the existing slides are given case by case:
+\emph{09-CVulnerabilities} (slides~3--4 and~40--41) for the comparison with C, \emph{08-StaticAnalysis}
+(slides~22--24 for taint analysis, slide~56 for the OWASP Benchmark, slide~59 for SpotBugs/FindSecBugs).
+\end{note}
+
+% ---------------------------------------------------------------------
+\section{From C to Java: a different deal with the programmer}
+\label{sec:vj-c-java}
+% ---------------------------------------------------------------------
+C is \term{flexible} and \term{lightweight}: low-level access to resources through pointers, few built-in protections
+and little type checking, because it \textbf{trusts the programmer}; it also leaves compilers freedom of choice, with
+possible unintended behavior (\emph{09-CVulnerabilities}, slides~3--4). In Java the situation is the opposite: the
+programmer is \textbf{not trusted} and the language sets boundaries on what they can do.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Aspect} & \textbf{C} (slides~3--4 of 09) & \textbf{Java} (according to the lecturer) \\
+\midrule
+Trust & the programmer is trusted & the programmer is not trusted: the language imposes limits \\
+Memory & low-level access (pointers), manual management of dynamic memory & memory safety, garbage
+  collector; no access to arbitrary locations \\
+Types & limited type checking & stricter type checking, at compile time and at runtime \\
+Semantics & \term{unspecified}, \term{implementation-defined}, \term{undefined} behavior & the JVM has a
+  well-defined semantics \\
+Runtime errors & no systematic checks & disallowed operations raise an exception \\
+Priority & performance & safety, security and productivity (very rich class library) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The trade-off is explicit: performance is no longer the priority and is traded for more safety and security, as well
+as more productivity, thanks to a class library that lets you do complex things with little code (the C library is
+very limited).
+
+\subsection{The protection mechanisms}
+\label{sec:vj-protections}
+The lecturer lists five mechanisms, which together make whole classes of C vulnerabilities disappear.
+
+\begin{description}
+  \item[Memory safety.] Arbitrary memory locations cannot be accessed: \textbf{buffer overflows are not
+        possible}, and with them a large number of errors. Erroneous conditions, such as dereferencing a null
+        reference, raise an \textbf{exception} that the program can catch. Errors in allocating and releasing
+        dynamic memory, which are the programmer's burden in C, are avoided by the \textbf{garbage collector}.
+  \item[Typing.] Type checking is stricter, both by the compiler and at runtime.
+  \item[Well-defined semantics.] The Java Virtual Machine is a machine with a defined semantics: there is no
+        ambiguity about what it will do, so there are none of the \term{undefined} or \term{unspecified} behaviors
+        that C leaves to the compilers' choices.
+  \item[Bytecode verifier.] The source is compiled into bytecode, a sort of machine code that the JVM interprets.
+        At load time the JVM performs a \textbf{static analysis of the bytecode}: wrong opcodes or inconsistencies
+        that could crash the machine are detected before execution, so in most cases tampering with the bytecode
+        is discovered.
+  \item[Security manager.] It is configurable, with more or less restrictive policies, and controls \textbf{what
+        programs can do}. The lecturer's examples: forbidding socket operations, i.e., network access, or allowing
+        them only to signed, hence trusted, code. It does not act on the code itself but on the program's actions.
+\end{description}
+
+\begin{warning}[uncaught exceptions are an availability problem]
+In Java an uncaught exception propagates up to \code{main} and terminates the program. Many programs must run
+forever, for example a server: if they do not catch exceptions, they can stop when they should not. The mechanism
+that protects memory therefore introduces a different risk, on \textbf{availability}.
+\end{warning}
+
+The lecturer's message is that these protections make a high-level language look immune to vulnerabilities, but
+\textbf{this is not the case}: subtler problems remain, and they are the subject of the rest of the chapter.
+
+% ---------------------------------------------------------------------
+\section{The threat model of a Java program}
+\label{sec:vj-threat}
+% ---------------------------------------------------------------------
+The Java program runs on the JVM, which in turn sits on top of the operating system and the hardware. Like any
+program it has access to I/O devices, the network and the local file system. The lecturer distinguishes three kinds
+of threat.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Threat} & \textbf{Description} \\
+\midrule
+Untrusted data & they come from the network, I/O devices, the file system: they must be considered \term{tainted}
+  because they can corrupt execution \textbf{despite} the language protections \\
+Untrusted code & thanks to \textbf{dynamic loading} in Java, code too can arrive from the network; moreover, an
+  unchecked and unreliable \textbf{library} can be included in the application \\
+Untrusted local applications & other applications on the same operating system interact with the program:
+  the case is analogous to that of remote applications, except that the interaction goes through the operating
+  system instead of the network \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The code we write ourselves and libraries known to be reliable (for example the Java standard libraries) are
+\textbf{trusted}. Running untrusted code \textbf{does not automatically compromise} the whole program: there is the
+security manager, and trusted code can \textbf{protect itself at the boundary} with untrusted code, i.e., on the
+interfaces through which the two exchange data. In all cases the pattern is the same: an attacker tries to inject
+tainted data to obtain something.
+
+% ---------------------------------------------------------------------
+\section{Sources of tainted data}
+\label{sec:vj-sources}
+% ---------------------------------------------------------------------
+As for C, in principle any input can be tainted and the choice depends on the program's threat model
+(\emph{09-CVulnerabilities}, slide~40). Comparison of the two lists:
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X l}
+\toprule
+\textbf{C} (slide~40 of 09) & \textbf{Java} (according to the lecturer) & \textbf{Vector} \\
+\midrule
+input from the network or other interfaces; arguments of functions exposed via RPC & servlets, sockets and similar
+  interfaces & remote \\
+stdin, command-line arguments & command line and standard input (the \term{console}) & local \\
+-- & JVM \term{properties} (name-value pairs) & local \\
+files, environment variables & files, environment variables & local \\
+-- & arguments coming from untrusted code & local \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The network is the \textbf{most serious} source, because it corresponds to a remote attack vector. Command line,
+standard input and properties are relevant if the application's user or the local system is not trusted. The last
+entry has no counterpart in the C list: it concerns the boundary between trusted and untrusted code seen in the
+threat model. The three network sources discussed in class follow.
+
+\subsection{Sockets}
+In C sockets are read and written with \code{read}/\code{write}, \code{recv}/\code{send},
+\code{recvfrom}/\code{sendto} (\emph{09-CVulnerabilities}, slide~41). In Java, according to the lecturer, there are
+two kinds of socket:
+\begin{itemize}
+  \item \textbf{connected} sockets, based on TCP: one reads from an input stream obtained from the socket with
+        \code{getInputStream} and writes, symmetrically, to an output stream;
+  \item \textbf{datagram sockets}, based on UDP (class \code{DatagramSocket}): whole packets are read and written.
+        The \code{receive} operation takes an empty \code{DatagramPacket} as argument and fills it with the data
+        arrived from the network; for writing there is \code{send}.
+\end{itemize}
+
+\begin{warning}[the source is not always a return value]
+With \code{receive} the tainted data is not the returned value but the \textbf{argument}: after the call the packet
+passed in must be considered tainted. An analysis that only looks for assignments from input functions is not enough.
+\end{warning}
+
+\subsection{Servlets}
+Servlets are Java applications activated by messages arriving from the network, and they work with a
+\textbf{request-response} protocol. According to the lecturer, when implementing the servlet interface one writes the
+\code{service} method: the server (for HTTP, the HTTP server that receives the request and dispatches it) calls it
+passing a \term{servlet request} and an initially empty \term{servlet response}, which the method fills.
+\begin{itemize}
+  \item The \textbf{request is tainted}: it contains data arrived from the network.
+  \item Everything written into the \textbf{response} is output towards the network (a potential sink, see
+        Section~\ref{sec:vj-sink}).
+\end{itemize}
+For HTTP servlets there are methods corresponding to the HTTP methods (GET, POST, PUT\ldots), for example \code{doGet}
+for GET, with the request as first argument and the response as second. It is the same case cited in the taint
+analysis slides: \code{doPost(req,resp)} is a function ``called by the environment'' that taints \code{req}
+(\emph{08-StaticAnalysis}, slide~23).
+
+\subsection{Spring and annotations}
+To implement REST APIs in Java it is common to use a framework, in particular \textbf{Spring Boot}. The servlet is
+still there, but it is \textbf{hidden} from the programmer: instead of implementing the servlet interface one writes
+classes with methods decorated by \textbf{annotations}. In Java any code element can be annotated (classes, fields,
+methods, arguments, variables) and annotations start with \code{@}. Sources of tainted data must therefore be
+recognized \textbf{from the annotations}, not from explicit input calls. According to the lecturer:
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Annotation} & \textbf{Applies to} & \textbf{Meaning} \\
+\midrule
+\code{@RestController} (or similar) & class & its operations are activated by network events \\
+\code{@RequestMapping}, \code{@GetMapping}, \code{@PostMapping} & method & implements a generic request, a
+  GET, a POST \\
+\code{@PathVariable} & argument & initialized with a part of the URL path: \textbf{tainted} \\
+\code{@RequestParam} & argument & initialized with a request parameter: \textbf{tainted} \\
+\code{@RequestHeader} & argument & initialized with a request header: \textbf{tainted} \\
+\code{@RequestBody} & argument & initialized with the request body: \textbf{tainted} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The lecturer also mentions annotations that bind a variable or a return value to the response, without naming them.
+
+\begin{example}[a REST controller for employees]
+The lecturer shows a class \code{EmployeeController} annotated as a REST controller:
+\begin{itemize}
+  \item a method with a GET mapping on the \term{employees} path returns the list of employees;
+  \item a method with a POST mapping receives the new employee as \term{request body} and saves it in a repository;
+  \item a GET mapping on a path that contains a variable \code{id} receives the \code{id} as a \term{path variable};
+  \item a PUT mapping receives both the \code{id} and a request body.
+\end{itemize}
+The new employee (body) and the \code{id} (part of the URL) are tainted inputs, even though no instruction reading
+from the network appears in the code.
+\end{example}
+
+% ---------------------------------------------------------------------
+\section{Sink categories}
+\label{sec:vj-sink}
+% ---------------------------------------------------------------------
+The lecturer gives a first classification of sinks, to be refined for each type of vulnerability.
+
+\begin{description}
+  \item[Execution or interpretation of commands.] If they receive untrusted data, the attacker controls the command
+        executed. It can be an operating system command (according to the lecturer, the \code{exec} method of the
+        \code{Runtime} class) or an SQL query (SQL injection).
+  \item[Output instructions.] If something tainted is written, the attacker controls what is written. The damage
+        depends on the destination:
+        \begin{itemize}
+          \item a system file with security configurations;
+          \item the \textbf{logs}: the attacker can insert fake log entries to obtain something or to hide something
+                else;
+          \item the output of a servlet, which makes \textbf{cross-site scripting} possible: without tainted output
+                XSS is not possible;
+          \item even a non-sensitive local file: another application may read it later, and the dangerous data
+                \textbf{propagates} through the system.
+        \end{itemize}
+  \item[Object deserialization.] Java, like other high-level languages (the lecturer mentions JavaScript), allows
+        serializing an in-memory object and writing it to a file or sending it over the network. Reading back a
+        tainted serialized object means incorporating into the application an object \textbf{chosen by the
+        attacker}. According to the lecturer it is a very serious vulnerability, which will be treated separately.
+\end{description}
+
+% ---------------------------------------------------------------------
+\section{Injection vulnerabilities and SQL injection}
+\label{sec:vj-sqli}
+% ---------------------------------------------------------------------
+Injections are the vulnerabilities that are \textbf{definitely} detected with taint analysis: a tainted piece of
+data is injected and then interpreted by a command execution mechanism. This is exactly the use of taint analysis
+presented in the static analysis slides (\emph{08-StaticAnalysis}, slides~22--24; Section~\ref{sec:sa-taint}), where
+\code{Statement.executeQuery(str)} is the example sink for SQL injection. The lecturer mentions three kinds:
+\begin{itemize}
+  \item \textbf{SQL injection}: execution of an SQL query;
+  \item \textbf{XML injection}: execution or interpretation of code contained in an XML document;
+  \item \textbf{OS command injection}: execution of an operating system command.
+\end{itemize}
+There are others more tied to the web, such as XSS, which the lecturer postpones to later. In the lecture of
+\lec{2026-12-01}{01/12} only SQL injection was covered. To place it in the classifications: it is CWE-89, second in
+the CWE Top 25 (Section~\ref{sec:vuln-top25}), and it belongs to the Injection category of the OWASP Top 10
+(Section~\ref{sec:vuln-owasp}).
+
+\begin{definition}[SQL injection]
+Tainted data become part of an SQL query, allowing the attacker to influence the query executed on the database. The
+sinks are the functions with which an SQL query is defined.
+\end{definition}
+
+\subsection{The sinks in Java}
+According to the lecturer, the sinks are in the classes \code{Statement} (which represents a single SQL statement) and
+\code{Connection}:
+\begin{itemize}
+  \item \code{execute} (with one or more arguments), \code{addBatch} and similar: the string passed is interpreted as
+        an SQL statement; \code{executeUpdate} is specific to update operations;
+  \item the methods that \textbf{create prepared statements}: \code{prepareStatement} and a ``prepare call''
+        mentioned orally.
+\end{itemize}
+That the prepared statement methods appear among the sinks looks like a paradox, since they are the main defense.
+The reason becomes clear after the example.
+
+\subsection{An example: the vulnerable login}
+\begin{example}[authentication query built by concatenation]
+To check a username/password pair, a select is built by concatenating into the SQL string the two values received
+from the user: if the query returns a result the pair is valid, otherwise it is not. Username and password are
+\textbf{tainted}, so an attacker can enter, in place of the username, a name followed by an \code{or} with an
+always-true condition. The meaning of the query changes, the password is no longer checked and the attacker gets in
+without knowing it.
+\end{example}
+
+\subsection{The defenses}
+\label{sec:vj-sqli-defenses}
+\paragraph{Prepared statements.} This is the main defense, also suggested by the students in class. The SQL string is
+\textbf{constant} and contains placeholders in place of username and password; the prepared statement is created from
+that string and, before executing it, the parameters are set. The values are automatically \term{escaped} and treated
+\textbf{as data}, not as part of the command: if the attacker writes a name followed by \code{or}, everything is
+considered part of the username. The data remain tainted, but become harmless.
+
+\paragraph{Validation and sanitization.} Possible alternatives are:
+\begin{itemize}
+  \item \textbf{validating} the parameters with a \term{whitelisting} check, for example allowing only alphabetic
+        characters and no spaces;
+  \item \textbf{sanitizing} them with libraries that make data harmless for various known vulnerabilities, including
+        SQL injection.
+\end{itemize}
+Since escaping is already offered by SQL interpreters, the main approach remains the prepared statement. In taint
+analysis terms, validation and sanitization are statements that \textbf{clean} the taint status
+(\emph{08-StaticAnalysis}, slide~24).
+
+\begin{warning}[the prepared statement must be used the right way]
+Creating the prepared statement is a \textbf{sink} too: the string passed must represent exactly the intended
+command and \textbf{must not be tainted}. If it is, the attacker again controls what the statement does and SQL
+injection is still possible. Using prepared statements is not enough: they must be built from a constant string, and
+untrusted data must be passed only as parameters.
+\end{warning}
+
+\subsection{A case from the OWASP Benchmark}
+\label{sec:vj-benchmark}
+The OWASP Benchmark is a benchmark for Java, with a scoring system, used to measure the accuracy of tools
+(\emph{08-StaticAnalysis}, slide~56; Section~\ref{sec:sa-tool}). Its programs are not real: they are built on purpose
+to contain (or not contain) vulnerabilities. The lecturer analyzes one by hand, going back from the sink to the origin
+of the data: this is the manual taint analysis needed for the code review of the results (Section~\ref{sec:sa-use}).
+
+\begin{example}[SQL injection through a map]
+\begin{enumerate}
+  \item The class is a servlet: it extends the HTTP servlet and implements \code{doGet} and \code{doPost}.
+  \item In \code{doPost} an SQL string is passed to \code{addBatch}, which is a sink.
+  \item The string is \textbf{not constant}: it contains a variable \code{bar}.
+  \item \code{bar} is the value returned by a method \code{doSomething}, which receives two tainted arguments: the
+        HTTP request and a parameter read from a request header.
+  \item Without knowing \code{doSomething} one cannot say whether the taint reaches the return value. Reading its
+        code, one sees that the parameter is inserted into a map with a certain key and then read back with the
+        \textbf{same key}, so it reaches \code{bar}.
+\end{enumerate}
+Conclusion: it is a real SQL injection.
+\end{example}
+
+The case shows that, to decide, one must follow the data \textbf{inside the called methods} and also through
+structures such as maps: whether the vulnerability exists depends on which key is read back.
+
+% ---------------------------------------------------------------------
+\section{The tool: SpotBugs with FindSecBugs}
+\label{sec:vj-spotbugs}
+% ---------------------------------------------------------------------
+\textbf{SpotBugs} is an open-source tool for Java, integrated in the Eclipse IDE, which performs structural and
+data/control flow analyses (\emph{08-StaticAnalysis}, slide~59; Section~\ref{sec:sa-tool}). SpotBugs does not look
+only for security problems but for many kinds of bugs; the \textbf{FindSecBugs} plugin extends its capabilities for
+security problems.
+
+\slidefig[0.6]{08-StaticAnalysis/p59}{Slide 59, Static Analysis: open-source tool examples, with SpotBugs/FindSecBugs
+for Java.}
+
+\subsection{The demo on the benchmark case}
+The lecturer installs the tool in Eclipse and runs the analysis on the previous case. According to the lecturer:
+\begin{itemize}
+  \item two warnings are reported, exactly on the line of the vulnerable statement;
+  \item the bug information panel says it is an SQL injection and shows the \textbf{path} of the tainted data, line
+        by line.
+\end{itemize}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{c >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Step} & \textbf{Code location} & \textbf{Role in taint analysis} \\
+\midrule
+1 & the parameter is initialized from a request header & source \\
+2 & a decoding operation on the parameter & pass-through: does not remove the taint \\
+3 & call to \code{doSomething}; inside it, insertion into the map and extraction & propagation \\
+4 & the SQL statement containing \code{bar}, passed to \code{addBatch} & sink \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The path helps the analyst decide whether the warning corresponds to a real bug: this is the \term{review code}
+phase of the process for using static analysis tools (Section~\ref{sec:sa-use}).
+
+\subsection{A false positive}
+\begin{example}[the wrong key]
+The lecturer modifies \code{doSomething} so that a \textbf{different} key, associated with a constant string, is read
+from the map. The parameter no longer propagates, \code{bar} is no longer tainted and the vulnerability is not
+exploitable. Re-running the analysis, the warning \textbf{remains}: only its color changes, i.e., the estimated
+severity or probability. The tool keeps reporting the problem because the SQL statement is still \textbf{not
+constant}.
+\end{example}
+
+It is a concrete example of over-approximation (Section~\ref{sec:sa-taint}): the tool does not miss the dangerous flow
+but also reports a harmless case. This is why tool output must always be \textbf{analyzed}. According to the lecturer
+SpotBugs, although open source, works rather well: good coverage of Java vulnerabilities without too many false
+positives, which nonetheless remain possible.
+
+\subsection{Configuration}
+From the SpotBugs preferences, according to the lecturer, one can choose:
+\begin{itemize}
+  \item the \textbf{bug categories} to look for (in the demo only \term{security} and \term{malicious code
+        vulnerability}, ignoring the others);
+  \item a filter on the \textbf{severity} of the warnings (not active in the demo);
+  \item a filter on the \textbf{confidence level}: some warnings are given with high confidence, others with low.
+\end{itemize}
+The preferences also show the list of detectable vulnerability types and, for each one, whether the analysis is
+provided by SpotBugs itself or by FindSecBugs. The lab on static analysis of Java code is scheduled later
+(\lec{2026-12-01}{01/12}).
+
+% ---------------------------------------------------------------------
+\section{Points to check}
+% ---------------------------------------------------------------------
+\begin{tocheck}
+\begin{itemize}
+  \item The Java deck is missing: all the names of classes, methods and annotations (\code{getInputStream},
+        \code{DatagramSocket}, \code{DatagramPacket}, \code{receive}/\code{send}, \code{service},
+        \code{doGet}/\code{doPost}, \code{Runtime.exec}, \code{Statement}, \code{Connection}, \code{execute},
+        \code{addBatch}, \code{executeUpdate}, \code{prepareStatement}, Spring annotations) come from the
+        transcript and must be checked against the slides as soon as they are available. Only \code{doPost(req,resp)}
+        and \code{Statement.executeQuery(str)} appear in the slides (08-StaticAnalysis, slides~23--24).
+  \item The ``prepare call'' mentioned orally among the sinks is perhaps \code{prepareCall}; it is not clear whether the
+        lecturer attributed the methods to the \code{Statement} class or to \code{Connection}.
+  \item Login example: the exact injection string (a name followed by \code{or} and an always-true condition) is
+        reconstructed from the spoken lecture.
+  \item The description of the threat model figure (00:14:30--00:15:30 of the recording) is largely
+        unintelligible in the transcript: the table in Section~\ref{sec:vj-threat} reconstructs the threats from what
+        was said afterwards.
+  \item Demo: the number of warnings (two) and the meaning of the color change (severity or confidence) must be
+        checked with the SpotBugs lab. The name of the ``malicious code vulnerability'' category is from the
+        transcript.
+\end{itemize}
+\end{tocheck}
+
+\begin{summary}
+\begin{itemize}
+  \item In Java the programmer is \textbf{not trusted}: memory safety (no buffer overflows, garbage collector),
+        strict typing, well-defined JVM semantics, bytecode verifier, security manager. Many C vulnerabilities
+        disappear, but \textbf{not all}.
+  \item Uncaught exceptions stop the program: for a server it is an \textbf{availability} problem.
+  \item Threat model: untrusted data (network, I/O, file system), untrusted code (dynamic loading, libraries),
+        untrusted local applications. Trusted code protects itself at the boundary with untrusted code.
+  \item Sources: network (servlets, sockets; the most serious, remote vector), console, properties, files,
+        environment variables, arguments from untrusted code. With Spring, sources are recognized from the
+        \textbf{annotations} (\code{@PathVariable}, \code{@RequestParam}, \code{@RequestHeader}, \code{@RequestBody}).
+  \item Sinks: command execution (OS, SQL), output (files, logs, response with XSS), deserialization.
+  \item SQL injection: tainted data in the query. Main defense: \textbf{prepared statements} with a constant string
+        and parameters; alternatives: whitelist validation, sanitization. Creating the prepared statement is a sink
+        too: the string must not be tainted.
+  \item SpotBugs + FindSecBugs (Eclipse): shows the source--sink path, but can give \textbf{false positives}
+        (it reports every non-constant SQL statement): the output must be analyzed.
+\end{itemize}
+\end{summary}
+
+\begin{note}[Chapter coverage]
+The chapter covers only the \textbf{first lecture} on Java (\lec{2026-12-01}{01/12}). Of the injections, only SQL
+injection was covered; XML injection and OS command injection were only named, and XSS and deserialization were
+announced for the following lectures. The course continues with Java vulnerabilities after 01/12: the chapter will
+need to be extended when the recordings (and possibly the deck) of the following lectures are available.
+\end{note}

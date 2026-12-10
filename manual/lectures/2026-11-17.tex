@@ -1,0 +1,89 @@
+% =====================================================================
+\lecture{17/11/2026}{C vulnerabilities: wraparound, overflow and how to prevent them}
+  {Prof.~Riccardo Sisto}
+  {project application deadline; integer wraparound, overflow and type conversions; three demos; prevention
+   techniques; checks for unsigned subtraction/addition and signed addition; safe arithmetic libraries;
+   fixing the demos}
+\label{lec:2026-11-17}
+% =====================================================================
+
+\begin{note}[Source]
+Automatic transcript of the recording, revised (a little over one hour). Slides: \emph{09-CVulnerabilities},
+slides~29--33 (slide~29 only recalled). About half of the lecture is devoted to three demo programs run in class
+and discussed with the students: their code is not on the slides and is described in words. The short ``Thank
+you'' at the start of the transcript (00:00:00) is an ASR hallucination and was ignored.
+\end{note}
+
+\section{Summary}
+The C vulnerabilities deck (Ch.~\ref{cap:vuln-c}) continues from \lec{2026-11-12}{12/11} with integer errors.
+Three demos show a \textbf{wraparound in a \code{malloc} size} leading to a heap overflow, a wraparound that makes
+a sum check accept too large values (\textbf{altered behavior}), and an \textbf{implicit signed/unsigned
+conversion} that defeats an offset check and yields a write-what-where. The lecturer then presents the prevention
+techniques (\textbf{larger types}, \textbf{input validation}, \textbf{checking the operation} before or after)
+with slides~30--33 and applies them to the demos, showing that none works in every case.
+
+\section{Practical notices}
+\begin{itemize}
+  \item \textbf{Projects}: applications for the lecturer's projects must be completed \textbf{by the end of this
+        week}; the following week the lecturer will decide the assignments so that projects can start
+        immediately. He will also send a message to everyone, since few students are in class.
+  \item The next lecture (the following day) will complete the C vulnerabilities and introduce some static
+        analysis tools used in the labs (Ch.~\ref{cap:static-analysis}).
+\end{itemize}
+
+\begin{exam}[stressed in class]
+\begin{itemize}
+  \item An overflow or wraparound check must not itself contain operations that can overflow or wrap around;
+        unsigned wraparound also happens ``downward'', below zero.
+  \item \textbf{Implicit type conversions} (e.g.\ between \code{int} and \code{size\_t} in a subtraction) can make a
+        check that looks correct wrong.
+  \item No prevention technique is always valid: it must be chosen for the program. In general input validation
+        is preferable to checking right before the operation.
+\end{itemize}
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Recap of wraparound, overflow and type conversions} (Sec.~\ref{sec:vc-integers}).
+  \item \textbf{Three demos}: \code{malloc(sizeof(user) * n)} wraparound; sum check on \code{unsigned short};
+        offset check \code{n - sizeof(user)} with implicit conversion to unsigned (Sec.~\ref{sec:vc-integers}).
+  \item \textbf{Prevention techniques} and the correct/useless checks of slides~29--33 (unsigned subtraction and
+        addition, check after the operation, signed addition), safe arithmetic libraries
+        (Sec.~\ref{sec:vc-integers}).
+  \item \textbf{Fixing the demos}: a larger type does not fix demo~1 (validation against
+        \code{ULONG\_MAX/sizeof(user)} does), but it fixes demo~2 (Sec.~\ref{sec:vc-integers}).
+\end{itemize}
+
+\section{Remarks from class}
+\begin{itemize}
+  \item Q\&A: why check after the operation? Sometimes it is simpler and cheaper (only a comparison, and the
+        operation had to be done anyway).
+  \item The validation check for demo~1 was proposed by a student.
+  \item Safe arithmetic libraries have an overhead: the lecturer suggests using them only on operations involving
+        tainted data.
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item The lecture stops at slide~33 (signed addition check). Slide~34 (more examples:
+        \code{calloc(sizeof(element\_t), count)} and the check \code{off > len - sizeof(element\_t)} with signed
+        \code{off} and \code{len}) was not discussed, although demo~3 takes up its second case; the deck will
+        resume in the next lecture (announced for the next day) from slide~34 or~35 (format string, CWE-134).
+  \item The fix for demo~3 was not discussed in class.
+  \item Slide~30: in the first block the \code{else} branch executes \code{sum -= i} instead of \code{sum -= j}; on
+        slide~33 the second condition is missing a closing parenthesis. (The listings were dropped from this
+        entry; see Sec.~\ref{sec:vc-integers}.)
+  \item The code of the three demos is not on the slides: types, names (\code{getNext}, \code{user}), sizes (64
+        bytes for the structure, maximum 32, maximum 1000 bytes, offset 100, \code{n} equal to 32, \code{int} 4
+        bytes and \code{size\_t} 8) come from the transcript only. The transcript says $64\cdot 2$ ``is 108'' (ASR
+        error or slip) and in demo~1 cites unclear test values (``46'', ``45'').
+  \item Demo~1: the proposed validation check is reconstructed from a very noisy passage of the transcript (about
+        00:57--00:59); the meaning (``n less than the maximum unsigned long divided by \code{sizeof(user)}'') is
+        confirmed by the lecturer.
+  \item Demo~2 with a larger type: the transcript (about 01:01--01:06) is fragmentary; it is unclear which type was
+        used exactly (``long'', ``unsigned long'') and the outcome of all the tests; the lecturer concludes anyway
+        that the technique works.
+  \item Meaningless ASR passages (about 00:14, 00:25, 00:34, 00:57) were ignored.
+\end{itemize}
+\end{tocheck}

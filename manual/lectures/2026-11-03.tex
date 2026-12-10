@@ -1,0 +1,66 @@
+% =====================================================================
+\lecture{03/11/2026}{End of the Common Criteria and introduction to static analysis}
+  {Prof.~Riccardo Sisto}
+  {Tests and Vulnerability Assessment classes; EAL1--EAL7; real certifications and attack potential;
+   sector standards (ISO-SAE 21434); static vs.\ dynamic analysis; formal and AI-based approaches; model
+   extraction; token scanners and structural checkers}
+\label{lec:2026-11-03}
+% =====================================================================
+
+\begin{note}[Source]
+Automatic transcript of the recording (\code{20261103\_lecture\_15}), revised. Slides:
+\emph{07-SecurityCertification}, slides~31--48, and \emph{08-StaticAnalysis}, slides~1--10. The first minutes
+of the recording are empty and some sentences around 00:39--00:40 are ASR noise.
+\end{note}
+
+\section{Summary}
+Prof.~Sisto completes the Common Criteria (Ch.~\ref{cap:certification}), interrupted on 21/10 in the middle of
+the assurance requirements: the \textbf{Tests} and \textbf{Vulnerability Assessment} classes, the
+\textbf{Evaluation Assurance Levels} EAL1--EAL7, real certifications on the Common Criteria website and sector
+standards such as ISO-SAE 21434. In the last half hour \textbf{static analysis} starts
+(Ch.~\ref{cap:static-analysis}): comparison with testing, formal and AI-based approaches, model extraction and
+the first ``structural'' models.
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Tests (ATE\_COV, DPT, FUN, IND) and Vulnerability Assessment (AVA\_VAN)} classes
+        (Sec.~\ref{sec:cert-sar}).
+  \item \textbf{EAL}: discrete, ordered levels built from component sets; the seven levels and the component
+        table of slide~35 (Sec.~\ref{sec:cert-eal}).
+  \item \textbf{Real certifications}: certificate and certification report on the CC website, costs, and when a
+        vulnerability found in the PT blocks certification (Sec.~\ref{sec:cert-practice}).
+  \item \textbf{Sector standards}, ISO-SAE 21434 and the V model (Sec.~\ref{sec:cert-sectors}).
+  \item \textbf{Static vs.\ dynamic analysis}, white-box and black-box, formal and AI-based approaches
+        (Sec.~\ref{sec:sa-intro}).
+  \item \textbf{Static analysis as formal verification}: model extractor, knowledge base, informal semantics
+        handled with non-determinism (Sec.~\ref{sec:sa-formal-verification}).
+  \item \textbf{Model extraction, token scanners and structural checkers} (Sec.~\ref{sec:sa-structural}).
+\end{itemize}
+
+\section{Remarks from class}
+\begin{itemize}
+  \item Q\&A: a vulnerability found during the PT of a product submitted for EAL4+ does not ``lower'' the level;
+        the certificate is denied only if the vulnerability is exploitable with the attack potential of the
+        requested level.
+  \item The lecturer notes that part of static analysis was already seen in practice with Prof.~Basile; here the
+        focus is how the tools work and what to expect from them.
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item The exact point where the 21/10 lecture on 07-SecurityCertification stopped (presumably after the
+        Development class, slide~30) is to be checked against that lecture's entry.
+  \item ``The three highest levels require formal methods'' and ``EAL5 is the first level with formal methods''
+        are the lecturer's statements: the slides say \term{semiformally} for EAL5 and EAL6 and \term{formally}
+        only for EAL7. Check the correct wording.
+  \item Operating systems ``typically at EAL4 or EAL5'', the Ubuntu and Red Hat versions cited and the number of
+        certified products shown in the website demo are only in the spoken lecture (not on the slides).
+  \item In the table of slide~35 the assignment of cells to EAL columns is reconstructed from the alignment of
+        the extracted text: check on the PDF.
+  \item Around 00:39--00:40 the transcript contains noise and part of the explanation of the ISO-SAE 21434
+        lifecycle phases (slides~46--47) is lost.
+  \item The lecture stops at slide~10 of 08-StaticAnalysis; the next one resumes from control flow graphs and
+        call graphs (slide~11).
+\end{itemize}
+\end{tocheck}

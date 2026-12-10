@@ -1,0 +1,1046 @@
+% =====================================================================
+% Course manual -- Chapter: reverse engineering, static and
+% dynamic analysis of binaries (Prof. Basile)
+% Sources: lectures 28/10 (second part), 24/11 (first part);
+%          slides _04_StaticAndDynamicAnalysis, 1--51
+% =====================================================================
+\chapter{Reverse engineering: static and dynamic analysis of binaries}
+\label{cap:dynamic-analysis}
+\sources{\lec{2026-10-28}{28/10} (second part), \lec{2026-11-24}{24/11} (first part)}{\_04\_StaticAndDynamicAnalysis,
+slides 1--51}
+
+Chapter~\ref{cap:binary} showed \emph{what} an attacker can do with a vulnerable binary. Here we see \emph{how} it is
+studied when, as almost always happens, the source is not available: the deck \emph{\_04} (titled ``Reverse
+Engineering and Analysis tools'') starts from the format of Linux executables (\textbf{ELF}) and from the dynamic
+linking mechanism (\textbf{GOT/PLT}, with the \textbf{RELRO} protection), presents \textbf{format strings} as an
+example of an attack that exploits knowledge of the stack and of the GOT, and then moves on to the tools. On one side
+the \textbf{static analysis} tools, which read the binary without running it: disassemblers, reconstruction of the
+\textbf{control flow graph}, radare2, decompilers and Ghidra. On the other side the \textbf{dynamic analysis} tools,
+which run it and observe its behavior: \textbf{debuggers} and \textbf{tracers} (ptrace, strace, ltrace, Ftrace).
+
+The material was explained in two sessions: the second half of the lecture of \lec{2026-10-28}{28/10} (slides~1--43),
+in preparation for the first binary exploitation lab (Chapter~\ref{cap:lab-3}), and the beginning of the lecture of
+\lec{2026-11-24}{24/11} (slides~44--51), which closes the deck before moving on to fuzzing (Chapter~\ref{cap:fuzzing}).
+The control flow graph and static analysis \emph{of source code} are covered by Prof.~Sisto in
+Chapter~\ref{cap:static-analysis}; format strings seen from the programmer's side (CWE-134) are in
+Chapter~\ref{cap:vuln-c}.
+
+\begin{exam}[Prof.~Basile's guidance]
+\begin{itemize}
+  \item For format strings the most important thing is to have the \textbf{stack layout} in mind: if it changes even
+        slightly the attack no longer works. Once the layout is understood, mounting the attack can even be
+        automated (\lec{2026-10-28}{28/10}).
+  \item There is no need to know how to use kernel tracers (Ftrace, trace-cmd): it is enough to know that to analyze
+        the kernel one does not use gdb or similar tools, but a different family of tools, because the kernel is
+        executed differently from a normal executable (\lec{2026-11-24}{24/11}).
+\end{itemize}
+\end{exam}
+
+\begin{note}[tools and LLMs]
+For almost every tool the deck points out the LLM-assisted analysis extensions (r2ai, decai, AI Assist, Sidekick,
+GhidrAssist, ReVa). The lecturer mentions them but asks students to first learn the task themselves: command options
+can be asked to an LLM, but to verify what it proposes one has to understand what one is doing
+(\lec{2026-10-28}{28/10}).
+\end{note}
+
+% ---------------------------------------------------------------------
+\section{Reverse engineering}
+\label{sec:ad-re}
+% ---------------------------------------------------------------------
+\begin{definition}[reverse engineering, slide~2]
+Any activity done to determine \textbf{how a product works} and which ideas and technologies were used to develop
+it; the process of extracting knowledge or designs from anything man-made. The knowledge is meant in a
+\textbf{human-understandable format}: the information is already all there, it only has to be made usable.
+\end{definition}
+
+The lecturer contrasts reverse engineering with the usual engineering path, in which one controls the whole chain:
+requirements, design, implementation, validation. Here instead one starts from a product built by others and tries to
+understand what it does and what its main parts are. The code ``already does everything'': the task is to obtain a
+representation of it that a person can understand. Slide~2 also lists the legitimate uses: documentation and
+maintenance, bridging the gap between problem and solution domain (concrete versus abstract), migration to another
+hardware or software platform, software reuse.
+
+\subsection{Who does it and why}
+Defenders do it, to see what an attacker would see and fix vulnerabilities before they are exploited; attackers, to
+find vulnerabilities; but also the military and companies. The lecturer's example is a US drone that crashed in China
+and was returned months later, completely disassembled and analyzed; in the commercial domain, a competitor's
+smartphone or CPU studied to learn its secrets. The purposes listed in slide~3:
+\begin{itemize}[nosep]
+  \item gather information on the source architecture, on the business model, on the high-level description of the
+        system;
+  \item reconstruct the source code and identify reusable components;
+  \item fix or adapt binaries to one's needs or, for an attacker, tamper with them: mount attacks, build cracks and
+        patches;
+  \item understand the behavior of \term{Proprietary Information} (usually hidden or protected): steal it, check that
+        software protections work, check that a program one wants to buy is secure enough.
+\end{itemize}
+
+\subsection{Levels of abstraction}
+Reconstruction can happen at different levels (slide~4):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Level} & \textbf{What is reconstructed}\\
+\midrule
+application & application concepts, business rules, policies\\
+function & logical and functional specification, non-functional requirements\\
+structure & data and control flows, dependency graphs, structure and subsystem diagrams, architectures\\
+implementation & symbol table, source text\\
+\bottomrule
+\end{tabularx}
+\end{center}
+In the course the lower levels matter: the applications to tamper with in the labs are very simple and the
+architecture matters little; one works on symbols, assembly and control flows.
+
+% ---------------------------------------------------------------------
+\section{The ELF format and the tools to read it}
+\label{sec:ad-elf}
+% ---------------------------------------------------------------------
+As seen in Chapter~\ref{cap:binary} (Section~\ref{sec:bin-recap}), an executable contains not only code but a set of
+segments and memory areas. On Linux the format is \textbf{ELF}; its main components (slide~5):
+\begin{itemize}
+  \item the \textbf{program header table}, which describes how to create the memory image, i.e., the
+        \textbf{segments};
+  \item the \textbf{symbol table}, which describes symbols such as functions and variables, one entry per element;
+        source-level debugging information is stored separately, for example in the DWARF sections;
+  \item the information for \textbf{dynamic linking} and relocation.
+\end{itemize}
+Dynamic linking requires information to load shared libraries at runtime and has more overhead than static linking;
+function symbols may be resolved at startup or on first use (Section~\ref{sec:ad-got}). Sections are of different
+types: read-only, writable or executable, data or code (this is the basis of DEP, Section~\ref{sec:bin-mitigations}).
+
+\subsection{objdump and readelf}
+To read ELF and assembly one uses \code{objdump} and \code{readelf}; to modify ELF files \code{elfedit} and
+\code{objcopy}. The lecturer does not see many reasons to modify an ELF by hand without more sophisticated tools, but
+notes that it is possible. Both programs show sections and structure of object files; \code{objdump} can also
+\textbf{disassemble} executable code, while \code{readelf} shows headers, sections, symbols and other metadata.
+According to the lecturer \code{objdump} is better suited to static information and \code{readelf} to dynamic
+sections. Correspondence of the options (slide~6):
+\begin{center}
+\small
+\begin{tabular}{l l l}
+\toprule
+\textbf{objdump} & \textbf{readelf} & \textbf{Description}\\
+\midrule
+\code{-p} & \code{-e} & header info\\
+\code{-h} & \code{-S} & section headers\\
+\code{-x} & -- & all headers (with the symbol table)\\
+\code{-t} & \code{-s} & symbol table\\
+\code{-d} & -- & assembly of the binary\\
+\code{-g} & -- & debug symbols\\
+-- & \code{-n} & notes\\
+-- & \code{-d} & dynamic sections\\
+\code{-M intel|att} & -- & assembly syntax (Intel or AT\&T)\\
+\bottomrule
+\end{tabular}
+\end{center}
+Beware of the same letter with different meanings: \code{objdump -d} disassembles, \code{readelf -d} shows the
+dynamic section. The \code{readelf} commands suggested by the slide to inspect an ELF:
+\begin{lstlisting}[style=sh]
+readelf -h file   # ELF header
+readelf -l file   # program headers (segments)
+readelf -S file   # section headers (sections)
+readelf -s file   # symbol table
+readelf -r file   # relocations
+readelf -d file   # dynamic section
+\end{lstlisting}
+\slidefig[0.6]{04_StaticAndDynamicAnalysis/p06}{Slide 6, Static and Dynamic Analysis: objdump and readelf options, and
+the readelf commands to inspect an ELF file.}
+
+The lecturer observes that questions like ``which program to use for this operation on Linux x86'' are exactly the
+ones an LLM answers well: what matters is knowing what one is looking for.
+
+\subsection{DWARF}
+\begin{definition}[DWARF, slide~7]
+\textbf{Debug information} format used by compilers, debuggers and reverse engineering tools with ELF binaries on
+Linux. It is generated by the compiler (for example with \code{-g}) and contains: source files and line numbers mapped
+to machine code addresses; names of functions and variables; data types and structure layouts; location of variables
+in registers or in memory. It lives in the \code{.debug\_*} sections or in separate debug files and is
+\textbf{distinct from the symbol table}. Without this information tools must reconstruct much of it from the binary.
+\end{definition}
+The name is a pun (ELF, DWARF: ``computer scientists are very funny people''). Compared with the symbol table, DWARF
+repeats names and line numbers and adds, for example, C structures with all their fields. It is extremely useful to
+whoever debugs their own code, but just as useful to the attacker.
+
+\begin{warning}[strip symbols and DWARF]
+Before distributing an application, symbols and DWARF information must be removed: understanding code whose
+variables are called \code{\_001}, \code{\_002} is much harder than understanding code with \code{secret\_key} and
+\code{public\_key}. The same holds for decompilers (Section~\ref{sec:ad-decompiler}), which use debug information to
+reconstruct names and line numbers.
+\end{warning}
+
+% ---------------------------------------------------------------------
+\section{Dynamic linking: GOT, PLT and RELRO}
+\label{sec:ad-got}
+% ---------------------------------------------------------------------
+Today libraries are almost always used in \textbf{shared} form: replicating libc in every executable would waste
+memory, so there is a single copy (or a few versions) in memory, used by all processes. Each program ``believes'' it
+owns all the memory and does not know where, for example, \code{printf} really is: a mechanism is needed, involving
+compiler, operating system and loader, to link the program's calls to the absolute addresses of the library
+functions.
+
+\begin{definition}[GOT and PLT, slide~8]
+The \code{.got}, \code{.plt} and \code{.got.plt} sections are used for dynamic linking: they allow \textbf{lazy
+binding} and support position-independent executables (PIE). The entities involved:
+\begin{itemize}[nosep]
+  \item a \textbf{Global Offset Table} (GOT) entry gives direct access to the \textbf{absolute address} in memory of
+        a symbol;
+  \item the \textbf{Procedure Linkage Table} (PLT) redirects position-independent function calls to absolute
+        locations;
+  \item the \textbf{dynamic linker} determines the absolute addresses of the destinations and stores them in the GOT.
+\end{itemize}
+\end{definition}
+
+\subsection{Calling a shared function}
+Sequence from slide~8 when the program calls a shared function for the first time:
+\begin{enumerate}[nosep]
+  \item the code executes \code{call shared\_func};
+  \item the call reaches the symbol \code{shared\_func@plt} in the PLT, which contains an indirect jump (\code{JMP})
+        to the GOT entry where the absolute address of the function is stored;
+  \item the first time, that GOT entry \textbf{points back into the PLT}: the PLT transfers control to the dynamic
+        linker for symbol resolution, and the linker finds the address and saves it in the GOT;
+  \item from then on the GOT entry contains the absolute address of \code{shared\_func}, and subsequent calls go
+        directly to the function.
+\end{enumerate}
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, font=\scriptsize, align=center, minimum height=8mm, text width=2.9cm},
+  lab/.style={font=\scriptsize\itshape, align=center},
+  >={Stealth}, node distance=6mm and 10mm]
+  \node[box, fill=polblu!8] (code) {program code\\\code{call shared\_func}};
+  \node[box, fill=defcol!10, right=of code] (plt) {PLT\\\code{shared\_func@plt}:\\\code{jmp *GOT[n]}};
+  \node[box, fill=esecol!10, right=of plt] (got) {GOT\\entry \code{n}};
+  \node[box, fill=gray!12, below=12mm of plt] (ld) {dynamic linker\\(symbol resolution)};
+  \node[box, fill=red!8, right=of ld] (lib) {shared library\\\code{shared\_func}};
+  \draw[->] (code) -- node[lab, above]{1} (plt);
+  \draw[->] (plt) -- node[lab, above]{2} (got);
+  \draw[->, dashed] ([yshift=-2mm]got.west) -- node[lab, below]{3a} ([yshift=-2mm]plt.east);
+  \draw[->, dashed] (plt) -- node[lab, left]{3b} (ld);
+  \draw[->, dashed] (ld.north east) -- node[lab, right, pos=0.6]{3c} (got.south);
+  \draw[->, thick] (got.east) -- ++(4mm,0) |- node[lab, right, pos=0.25]{4: subsequent\\calls} (lib.east);
+\end{tikzpicture}
+
+{\scriptsize Dashed arrows: first call only (3a: the GOT entry points back into the PLT; 3b: the PLT invokes the
+dynamic linker; 3c: the linker writes the resolved address into the GOT).}
+\end{center}
+
+The lecturer insists on why there are two tables and a double level of indirection: they make \textbf{lazy binding}
+possible. If all the addresses of dynamically linked functions were looked up at startup, loading time would grow a
+lot, even for functions that will never be called in that run. With lazy binding the program starts almost
+immediately and the cost of resolution is paid only when the code actually reaches the call. Lazy binding can be
+disabled, at the cost of a slower startup. The mechanism looks complicated, but it has been optimized over the years by
+kernel experts and has also been adapted to PIE, where there are only offsets and no explicit reference to the start
+of the segments.
+
+\subsection{Attacks on the GOT}
+The GOT contains \textbf{absolute addresses}, which makes it an interesting target in two ways (slide~9):
+\begin{itemize}
+  \item \textbf{reading} it reveals the address of a libc function and hence the base address of the library: this
+        is what is needed to bypass ASLR in a return-to-libc (Section~\ref{sec:bin-reuse});
+  \item \textbf{writing} it allows controlling execution, by putting in the GOT the addresses of the functions one
+        wants to call instead of the original ones. The lecturer's example: \code{printf} looks harmless, but if its
+        GOT entry is replaced with the address of \code{system}, a call that was supposed to print a few characters
+        can open a shell.
+\end{itemize}
+Format strings (Section~\ref{sec:ad-format}) are one of the methods to overwrite the GOT.
+
+\begin{warning}[the GOT and W\^{}X]
+DEP prevents executing code from areas the user can write to. The GOT, which must remain writable at runtime for lazy
+binding and contains addresses execution jumps to, in practice violates the spirit of this rule: whoever can write it
+decides where execution will go.
+\end{warning}
+
+\subsection{RELRO}
+\begin{definition}[RELRO, slide~9]
+\textbf{Relocation Read-Only}: a protection that mitigates attacks on the GOT, in two variants.
+\begin{itemize}[nosep]
+  \item \textbf{Partial RELRO}: sections are organized to minimize the risk of overwriting the \code{.got}; the
+        non-PLT part of the GOT is made read-only after relocation; the entries used for lazy binding remain
+        writable.
+  \item \textbf{Full RELRO}: all symbols are resolved at program startup and the entire GOT is made read-only;
+        \code{.got.plt} may be merged into \code{.got} (for example by gcc); here too sections are organized to
+        minimize the risk of overwriting.
+\end{itemize}
+\end{definition}
+The trade-off is that of lazy binding: Full RELRO gives up lazy binding, so it \textbf{slows down startup}, but it
+prevents every exploit that requires overwriting the table. The idea of the ``section layout'' in the partial variant
+is, according to the lecturer, to place the GOT where it is not easy to reach with a contiguous write starting from
+the stack; he admitted, however, that it is not clear how this interacts with ASLR, which moves the segments.
+
+% ---------------------------------------------------------------------
+\section{Format string attack}
+\label{sec:ad-format}
+% ---------------------------------------------------------------------
+The format string attack was proposed, the lecturer recalls, precisely to overwrite GOT entries, and it is still
+applicable today. It exploits a seemingly harmless function, \code{printf}. The slide examples are for 32-bit x86, but
+the attack also works on 64 bit. Here the mechanism is explained at a conceptual level, as in the slides: how format
+specifiers make it possible to \textbf{read} and \textbf{write} the stack and memory. The rules to avoid the
+vulnerability in code are in Chapter~\ref{cap:vuln-c} (Section~\ref{sec:vc-format}).
+
+\subsection{How printf finds its arguments}
+In \code{printf("\%d \%c \%s", num, c, buf)} each conversion (\code{\%} followed by a letter) says how to interpret
+the corresponding data: \code{d} a signed decimal integer, \code{c} a character, \code{s} a string, i.e., the address
+of the first byte of a sequence terminated by \code{\textbackslash 0}. The first conversion uses the first argument
+after the format string, the second the second, and so on. On 32 bit the compiler prepares the stack like this
+(slide~10): right after the return address there is the address of the format string (which lives somewhere in a
+data segment), then \code{num}, then \code{c} (extended to a full word), then \code{buf} (the address of the first
+byte of the buffer).
+
+\begin{center}
+\begin{tikzpicture}[
+  cell/.style={draw, minimum width=3.3cm, minimum height=5mm, font=\scriptsize},
+  lab/.style={font=\scriptsize}, >={Stealth}]
+  % correct call
+  \node[cell, fill=red!12] (r1) {RET (IP)};
+  \node[cell, below=0pt of r1] (f1) {addr(\code{"\%d \%c \%s"})};
+  \node[cell, fill=esecol!10, below=0pt of f1] (n1) {\code{num}};
+  \node[cell, fill=esecol!10, below=0pt of n1] (c1) {(int) \code{c}};
+  \node[cell, fill=esecol!10, below=0pt of c1] (b1) {\code{buf}};
+  \node[cell, below=0pt of b1] (d1) {\ldots};
+  \node[cell, dashed, below=0pt of d1] (p1) {previous frame};
+  \node[lab, left=2mm of r1] {SP $\rightarrow$};
+  \node[lab, above=1mm of r1, align=center] {\code{printf("\%d \%c \%s", num, c, buf)}\\correct use};
+  % attack
+  \node[cell, fill=red!12, right=3.2cm of r1] (r2) {RET (IP)};
+  \node[cell, below=0pt of r2] (f2) {addr(format string)};
+  \node[cell, fill=orange!15, below=0pt of f2] (w1) {word 1 (\code{\%x})};
+  \node[cell, fill=orange!15, below=0pt of w1] (w2) {word 2 (\code{\%x})};
+  \node[cell, fill=orange!15, below=0pt of w2] (w3) {\ldots};
+  \node[cell, fill=esecol!10, below=0pt of w3] (aa) {\code{AAAA}\ldots{} (input)};
+  \node[cell, dashed, below=0pt of aa] (p2) {previous frame};
+  \node[lab, above=1mm of r2, align=center] {\code{printf(buffer)}\\with attacker input};
+  \draw[->, thick] ([xshift=6mm]p2.east) -- node[lab, right, align=left]{stack\\growth} ([xshift=6mm]r2.east);
+  \draw ([xshift=1mm]w1.north west) -- ++(-2mm,0) |- node[lab, left, pos=0.25, align=right]{\code{y} words\\up to the\\marker} ([xshift=1mm]aa.north west);
+\end{tikzpicture}
+\end{center}
+\slidefig{04_StaticAndDynamicAnalysis/p10}{Slide 10, Static and Dynamic Analysis: correct use of printf, with the
+parameters just after the return address on the 32-bit stack.}
+
+What happens if the number of conversions does not match the number of arguments?
+\begin{itemize}
+  \item \textbf{Fewer conversions than arguments} (\code{printf("\%d \%c", num, c, buf)}, slide~11): the extra
+        argument stays unused. No problem, only a bit of stack is wasted.
+  \item \textbf{More conversions than arguments} (\code{printf("\%d \%c \%s", num, c)}, slide~12): the behavior is
+        \textbf{undefined}. \code{printf} has a variable number of arguments (the ellipsis in the prototype) and does
+        not know how many were actually passed: for the third conversion it simply reads the next word on the stack
+        and interprets it as the address of a string. If that value points to unreadable memory the program crashes;
+        otherwise one \textbf{reads the stack}.
+\end{itemize}
+\slidefig{04_StaticAndDynamicAnalysis/p12}{Slide 12, Static and Dynamic Analysis: more conversions than supplied
+arguments, undefined behavior that crashes or reads the stack.}
+
+\begin{definition}[the \code{\%x} conversion, slide~13]
+In \code{printf("\%x \%x \%x")} each \code{\%x} fetches a word from the position where it expects its own argument
+(starting right after the return address) and prints it as an unsigned hexadecimal integer: the next three words of
+the stack are read. It is the most convenient conversion for the attacker because it \textbf{imposes no constraints}
+on the content: it need not be a valid address or a number in a particular format.
+\end{definition}
+\slidefig{04_StaticAndDynamicAnalysis/p13}{Slide 13, Static and Dynamic Analysis: each \%x fetches the word in the
+expected argument position and prints it in hexadecimal.}
+
+\subsection{The vulnerability}
+The problem arises when user input reaches \code{printf} \textbf{directly} as the format string (slide~14):
+\begin{lstlisting}[style=c]
+fgets(buffer, sizeof(buffer), stdin);
+printf(buffer);
+\end{lstlisting}
+A normal user writes their name; an attacker writes format specifiers, and \code{printf} executes them using as
+``arguments'' the words it finds on the stack. Moreover, the \code{buffer} itself, which contains the input, is also on
+the stack, a few words further on: the attacker therefore also controls some of the words that \code{printf} will use
+as arguments.
+\slidefig{04_StaticAndDynamicAnalysis/p14}{Slide 14, Static and Dynamic Analysis: user input used as format string;
+128 \%x conversions locate the AAAA marker at argument index y.}
+
+\subsection{Reading: the marker and direct argument access}
+Slides~14--17 describe reading in three steps; \code{y} denotes a number (the argument index), not the character.
+\begin{lstlisting}[language={},numbers=none]
+python -c 'print("AAAA"+".%x"*128)'   # 1. print 128 words: where does 41414141 appear?
+python -c 'print("AAAA"+".%y$x")'     # 2. check the index y found
+python -c 'print("addr"+".%y$s")'     # 3. read the string at address addr
+\end{lstlisting}
+\begin{enumerate}
+  \item \textbf{Find the offset.} The input starts with a recognizable \textbf{marker}, \code{AAAA}, which in
+        hexadecimal is \code{41414141} (ASCII code of \code{A}). It is followed by \code{.\%x} repeated 128 times:
+        \code{printf} prints 128 successive words in hexadecimal, separated by dots. Counting the values printed
+        before \code{41414141} gives the index \code{y}: how many words separate the area of \code{printf}'s
+        arguments from the start of the buffer.
+  \item \textbf{Verify.} The syntax \code{\%y\$x} accesses the \code{y}-th argument after the format string
+        \textbf{directly}, without consuming the previous ones. It was born for legitimate purposes: reordering and
+        aligning output (the lecturer gives the example of \code{\%2\$d}, which prints the second argument). With
+        the right index the output must be \code{41414141}: at that point one is sure to have located the start of
+        the buffer.
+  \item \textbf{Read an arbitrary address.} In place of the marker one writes the address of interest (four bytes in
+        little endian; it must be \textbf{readable}) and uses \code{\%y\$s}: \code{printf} selects the \code{y}-th
+        word, which now contains that address, reads from there and interprets the bytes as characters up to the
+        first \code{\textbackslash 0}. Other conversions are possible too.
+\end{enumerate}
+\slidefig{04_StaticAndDynamicAnalysis/p15}{Slide 15, Static and Dynamic Analysis: testing the offset with \%y\$x, which
+must print the marker as 41414141.}
+\slidefig{04_StaticAndDynamicAnalysis/p16}{Slide 16, Static and Dynamic Analysis: reading a string at an arbitrary
+readable address with \%y\$s.}
+
+Uses pointed out by the lecturer: reading a password that, from the analysis of a copy of the program, is known to be
+at a known position; reading the GOT entry of \code{printf} to obtain its address and hence the libc base, the
+prerequisite of a return-to-libc. To read arbitrary bytes \code{\%x} is more reliable than \code{\%s}, which often
+fails because a terminator is missing.
+
+\subsection{Writing: the \code{\%n} conversion}
+\begin{definition}[\code{\%n}, slide~18]
+\code{\%n} \textbf{prints nothing}: it stores, in the variable whose address is the corresponding argument, the
+\textbf{number of characters printed up to that point}. In \code{printf("Hello \%n and bye \%n", \&ctr1, \&ctr2)} one
+gets \code{ctr1 == 6} (the characters of ``\code{Hello }'') and \code{ctr2 == 15} (6 plus the 9 of
+``\code{ and bye }'').
+\end{definition}
+\slidefig{04_StaticAndDynamicAnalysis/p18}{Slide 18, Static and Dynamic Analysis: \%n saves the number of printed
+characters into ctr1 and ctr2.}
+
+The mechanism was meant for output layout (knowing how many characters have been printed to center or align text).
+The lecturer observes that today it is largely disabled in recent libc versions. In an attack the principle is the
+same as for reading (slide~19): at the start of the buffer one puts the address \textbf{where} one wants to write
+(which must be \textbf{writable}, for example a GOT entry), uses a conversion with a field width to make \code{printf}
+``print'' a chosen number of characters, and ends with \code{\%y\$n}, which writes that count at the address contained
+in the \code{y}-th word. The slide's pattern is \code{"addr"+"\%numx"+"\%y\$n"}. In this way the address of a function
+in the GOT can be replaced with that of another one, for example \code{system}.
+
+The difficulties pointed out in the slides and in class:
+\begin{itemize}
+  \item the \textbf{four bytes of the address} also count among the printed characters: the padding must take them
+        into account, so that the value written is exactly the intended one;
+  \item to write a \textbf{large number} (an address) \code{printf} must process a huge number of characters; to
+        write a number \textbf{smaller than 4} the counter must even be made to overflow, which on 32 bit requires
+        processing billions of characters and hence a lot of time;
+  \item there are more advanced and optimized methods that write \textbf{one byte or two bytes at a time}; for this,
+        slide~19 refers to a page from Ca' Foscari University of Venice, which the lecturer recommends as a
+        step-by-step explanation.
+\end{itemize}
+\slidefig{04_StaticAndDynamicAnalysis/p19}{Slide 19, Static and Dynamic Analysis: writing to a writable address with
+padding and \%y\$n; the four address bytes count towards num.}
+
+\begin{warning}[the stack layout is everything]
+Format strings are not as easy as they seem: they require trial and error and a good understanding of the stack
+layout. The lecturer recommends building a mental picture of it: every time the layout changes even slightly the
+attack stops working. In the lab only the basic versions (reading) are seen; writing to the GOT, which is more
+complicated, is not addressed (Chapter~\ref{cap:lab-3}).
+\end{warning}
+
+% ---------------------------------------------------------------------
+\section{Disassemblers}
+\label{sec:ad-disasm}
+% ---------------------------------------------------------------------
+Serious programs are distributed as executable binaries, without source (that would be too much information given
+away to attackers) and, ideally, without debug symbols. The first step of reverse engineering is therefore
+\textbf{disassembly}: going from machine code, a sequence of opcodes meant for the CPU, to assembly, a representation
+better suited to the human brain (even though a thousand assembly instructions in a row are still hard to
+understand).
+
+\begin{definition}[disassembler, slide~20]
+A tool that generates, from an executable binary, an assembly language listing such that a given assembler, encoding
+it again, produces an executable \textbf{syntactically equivalent} to the original. It translates machine code into
+mnemonics using lookup tables and follows the control flow to decode sequences and jumps. Equivalence is \textbf{not
+guaranteed}.
+\end{definition}
+It would seem the simple inverse of what the assembler does, but it is not. Identifying code, instruction boundaries
+and jump targets can be ambiguous: overlapping instructions and the undecidability of separating data from code can
+produce pseudo-instructions that will never be executed. Disassembly relies on \textbf{heuristics} and can give
+incomplete or wrong results; some strategies may even introduce non-deterministic behavior. It is a \textbf{best
+effort} approach: decode as many bytes as possible into instructions.
+
+\subsection{Why disassembling is hard}
+The state of the art of binaries presents many difficulties (slides~21--23):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Problem} & \textbf{Description}\\
+\midrule
+variable-sized instruction sets & on x86 (CISC), in a stripped binary instruction boundaries are unknown; one error
+desynchronizes decoding\\
+dense instruction sets & almost all bytes are valid opcodes: a misalignment still produces ``plausible'' but wrong
+instructions\\
+overlapping instructions & the same bytes are executed multiple times, each time as part of a different instruction,
+because interpretation starts at different places (for example after a \code{JMP})\\
+data in code & separating data and code is \textbf{undecidable}; a typical example is jump tables in the code section;
+obfuscators use this extensively\\
+indirect jumps and calls & \code{jmp [ebp]}, \code{call eax}: function pointers, dynamic linking, jump tables;
+the flow is not known in advance and must be reconstructed as well\\
+missing information & names, data types, aggregations (macros), comments: they are not available to the disassembler
+(and should not be)\\
+functions and prototypes & it is not clear where they start and end, nor which data on the stack or in registers are
+parameters (passed according to the calling convention) and which are something else\\
+pointer aliasing & two pointers to the same memory area create uncertainty in the flow, for reads and writes;
+wrong assumptions about aliasing can cause unexpected behavior in optimized code\\
+self-modifying code & malware, super-optimized programs or protected software\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{example}[overlapping instructions, slide~21]
+On the left the bytes as they are stored and as a sequential decoding reads them; on the right what the CPU actually
+executes.
+\begin{lstlisting}[language={},numbers=none,basicstyle=\ttfamily\scriptsize]
+stored binary code                        executed binary code
+0000: B8 00 03 C1 BB  mov eax,0xBBC10300   0000: B8 00 03 C1 BB  mov eax,0xBBC10300
+0005: B9 00 00 00 05  mov ecx,0x05000000   0005: B9 00 00 00 05  mov ecx,0x05000000
+000A: 03 C1           add eax,ecx          000A: 03 C1           add eax,ecx
+000C: EB F4           jmp 0x0004           000C: EB F4           jmp 0x0004
+000E: 03 C3           add eax,ebx          0004: BB B9 00 00 00  mov ebx,0xB9
+0010: C3              ret                  0009: 05 03 C1 EB F4  add eax,0xF4EBC103
+                                           000E: 03 C3           add eax,ebx
+                                           0010: C3              ret
+\end{lstlisting}
+The jump to \code{0x0004} lands in the middle of the first instruction: from there the bytes \code{BB B9 00 00 00}
+form a \code{mov ebx}, and the rest realigns differently, also reusing the bytes of \code{add eax,ecx} and of the
+\code{jmp}. A linear reading never sees the instructions at \code{0x0004} and \code{0x0009}. According to the lecturer,
+it is compilers themselves that compact overlappable pieces of code this way, to save space.
+\end{example}
+\slidefig{04_StaticAndDynamicAnalysis/p21}{Slide 21, Static and Dynamic Analysis: binaries state of the art, with the
+stored versus executed code of the overlapping-instructions example.}
+
+\begin{example}[pointer aliasing, slide~23]
+\begin{lstlisting}[style=c]
+*p = 0;
+*q = 1;
+if (*p == 0)
+    sensitive_operation();
+\end{lstlisting}
+If \code{p} and \code{q} point to the same cell, the condition is false; otherwise it is true. It cannot be decided
+statically, and the same holds for everything that depends on aliasing.
+\end{example}
+
+Despite all this, the lecturer reassures: normally compiled code disassembles well, and disassemblers are, in the
+vast majority of cases, reliable tools. They fail mostly with \textbf{protected} code, for example obfuscated code,
+which is designed on purpose to fool them (Chapter~\ref{cap:protection}).
+
+\subsection{Linear sweep and recursive traversal}
+There are two families of disassemblers (slides~24--26).
+
+\begin{definition}[linear sweep, slide~24]
+Assumes that instructions are stored in adjacent positions: it decodes bytes sequentially, from the beginning of the
+first section of the executable until the end of the section or of the program, or until an illegal instruction.
+Example: \code{objdump}.
+\end{definition}
+
+\begin{definition}[recursive traversal, slide~25]
+Disassembles instructions following the (expected, reconstructed during disassembly) execution flow: it starts at the
+entry point, interprets branch instructions and decodes the program with a \textbf{depth-first} search, translating
+only the bytes actually reached by the control flow. Examples: IDA Pro, radare2; almost all ``serious'' disassemblers
+are of this kind.
+\end{definition}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+& \textbf{Linear sweep} & \textbf{Recursive traversal}\\
+\midrule
+advantages & simple and easy to implement & not confused by data in code sections: it skips them because the
+traversal never reaches them; it follows jumps, so it handles overlapping instructions\\
+disadvantages & easily desynchronizes, especially with dense instruction sets; confused if data and code are
+mixed; makes mistakes with overlapping instructions & may not process all bytes: code reachable only through
+indirect jumps (function pointers, callbacks) is not connected to the entry point by direct jumps and stays hidden
+from a purely syntactic traversal\\
+when it works & on small pieces of code, rarely on real non-toy binaries & almost always, with the help of
+heuristics\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The underlying problem of recursive traversal (slide~26) is that determining the execution flow statically is hard,
+because of indirect jumps and all the information available only at runtime. The solutions are heuristics to detect
+potential pieces of code: exploiting known compiler idioms, recurring procedure prologues, typical patterns of jump
+tables. The lecturer notes the paradox: in this case the ``dumb'' linear sweep, by going on sequentially anyway, can
+find pieces of code that recursive traversal does not reach. There nevertheless remains a \textbf{gap between the
+navigable graph shown by the GUI and the ground truth}: for example the CFG initially generated by IDA Pro.
+
+% ---------------------------------------------------------------------
+\section{Control flow graph}
+\label{sec:ad-cfg}
+% ---------------------------------------------------------------------
+Recursive traversal disassemblers also reconstruct the control flow, i.e., the directions execution can take depending
+on the conditions.
+
+\begin{definition}[control flow reconstruction and CFG, slide~27]
+\textbf{Control flow reconstruction} is the problem of determining an \textbf{over-approximation} of all possible
+sequences of program locations (addresses) that a given program will execute. This over-approximation is the
+\textbf{Control Flow Graph} (CFG), one of the most important software abstractions: a directed graph whose nodes are
+\textbf{basic blocks} and whose edges are execution flows. In the \textbf{call graph}, instead, nodes are functions
+and edges are calls between functions.
+\end{definition}
+A \textbf{basic block} is a sequence of consecutive instructions without jumps inside it: according to the program
+logic, if the first is executed, all the others are executed in order, without any doubt. Blocks are delimited by the
+points where the flow branches or merges: in the graph these are the nodes with out-degree or in-degree greater than 1
+(or both). It is the same notion used in source code static analysis (Chapter~\ref{cap:static-analysis},
+Section~\ref{sec:sa-cfg}), where it is noted that decompilers are the meeting point between source and binary
+analysis.
+
+\subsection{Construction and limits}
+The CFG is built by parsing the listing and looking up the targets of jumps and procedure calls (slide~28). The one
+produced by a heuristics-driven recursive traversal disassembler suffers from the same problems as the disassembler:
+\begin{itemize}[nosep]
+  \item it may have many \textbf{disconnected components}, with blocks that appear not to be referenced from
+        anywhere;
+  \item unresolved indirect jumps leave \textbf{missing edges} (for example IDA Pro may generate a CFG without edges
+        for indirect jumps or calls);
+  \item procedures that never return may end up linked to the calls;
+  \item blocks may appear that are never executed or belong to another procedure.
+\end{itemize}
+
+\begin{warning}[incomplete CFG, unsound analysis]
+Treating an incomplete CFG as complete can make a static analysis \textbf{unsound}: the properties proven on the graph
+may not hold for the real executions that go through the missing edges.
+\end{warning}
+
+\begin{example}[two CFGs, slide~29]
+The slide shows two graphs of a different nature. The first is the CFG of a binary search, built on the source by
+numbering the blocks:
+\begin{center}
+\begin{minipage}{0.54\textwidth}
+\begin{lstlisting}[style=c,basicstyle=\ttfamily\scriptsize]
+int binsearch(int x, int v[], int n)
+{
+  int low, high, mid;
+  low = 0;                        /* 1 */
+  high = n - 1;
+  while (low <= high)             /* 2 */
+  {
+    mid = (low + high)/2;         /* 3 */
+    if (x < v[mid])
+      high = mid - 1;             /* 4 */
+    else if (x > v[mid])          /* 5 */
+      low = mid + 1;              /* 6 */
+    else return mid;              /* 7 */
+  }
+  return -1;                      /* 8 */
+}                                 /* 9 */
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}{0.38\textwidth}
+\centering
+\begin{tikzpicture}[
+  bb/.style={draw, circle, minimum size=6mm, font=\scriptsize, fill=defcol!8},
+  >={Stealth}, node distance=6mm and 4mm]
+  \node[bb] (n1) {1};
+  \node[bb, below=of n1] (n2) {2};
+  \node[bb, below right=of n2] (n3) {3};
+  \node[bb, below left=of n3] (n4) {4};
+  \node[bb, below right=of n3] (n5) {5};
+  \node[bb, below left=of n5] (n7) {7};
+  \node[bb, below right=of n5] (n6) {6};
+  \node[bb, below left=16mm and 6mm of n2] (n8) {8};
+  \node[bb, below=24mm of n8] (n9) {9};
+  \draw[->] (n1) -- (n2);
+  \draw[->] (n2) -- (n3);
+  \draw[->] (n2) -- (n8);
+  \draw[->] (n3) -- (n4);
+  \draw[->] (n3) -- (n5);
+  \draw[->] (n4) -- (n2);
+  \draw[->] (n5) -- (n7);
+  \draw[->] (n5) -- (n6);
+  \draw[->] (n6) to[out=60, in=0] (n2);
+  \draw[->] (n7) -- (n9);
+  \draw[->] (n8) -- (n9);
+\end{tikzpicture}
+\end{minipage}
+\end{center}
+The second is a CFG reconstructed by an interactive disassembler from the assembly: nodes are blocks of instructions,
+and the edges leaving conditional jumps are colored differently for the true and the false branch. The lecturer uses
+it to stress the point of the operation: reverse engineering serves to ease the work of the human brain, and a
+structured graph is much more readable than thousands of instructions in a row.
+\end{example}
+\slidefig{04_StaticAndDynamicAnalysis/p29}{Slide 29, Static and Dynamic Analysis: two different CFG examples, binsearch
+built on the source and a CFG generated by a disassembler.}
+
+% ---------------------------------------------------------------------
+\section{Interactive disassemblers and radare2}
+\label{sec:ad-radare2}
+% ---------------------------------------------------------------------
+\subsection{Interactive disassemblers}
+\textbf{Interactive disassemblers} (slide~30) are meant to be used by a person: the human in the loop resolves
+misinterpretations of data as code and provides additional entry points. They are slow and time-consuming, but they
+complement automatic analysis by asking for the analyst's attention only in case of ambiguity; they are useful
+especially when code is obfuscated and the disassembly is really bad.
+
+According to the lecturer they were not much appreciated because with an automatic tool ``you press a button and
+after three seconds everything is mapped''. They become interesting again with LLMs: assistants can propose
+interpretations and guide exploration, and a person steps in only when needed. It is not the same as a human expert,
+and the analyst must still \textbf{verify the hypotheses} against the instructions, the references and the runtime
+behavior.
+
+\subsection{The tools}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Tool} & \textbf{License} & \textbf{Notes (slide~31)}\\
+\midrule
+radare2 & free & LLM-assisted analysis with r2ai and decai; according to the lecturer the best open-source
+disassembler\\
+ollydbg & free & --\\
+IDA Pro & commercial & AI Assist integrates an assistant into the analysis environment; for the lecturer the best
+overall, but expensive\\
+Binary Ninja & commercial & free web version, effective; Sidekick for code understanding, name and structure
+recovery, agent-guided analysis\\
+CodeSurfer & commercial & ``old-style'': very powerful in the past, now outdated\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Radare2}
+\textbf{Radare2} (r2) is the tool used in the labs. Its features (slide~32):
+\begin{itemize}[nosep]
+  \item \textbf{static analysis}: assembles and disassembles a large number of instruction sets;
+  \item \textbf{dynamic analysis}: native debugger and integration with GDB, WinDbg, QNX and Frida; code analysis and
+        emulation with \textbf{ESIL} (\term{Evaluable Strings Intermediate Language});
+  \item \textbf{patching}: modifying code or data in binaries;
+  \item \textbf{advanced search}: patterns, magic headers, function signatures;
+  \item full \textbf{scripting}: command line, C API, \code{r2pipe} to write scripts in any language;
+  \item \textbf{r2ai and decai}: questions about functions, explanations, name suggestions; agents that invoke the
+        analysis commands and use their results to guide exploration;
+  \item \textbf{extensible} framework: new plugins, changes to the architecture.
+\end{itemize}
+
+\paragraph{A bit of history (slide~33).} The author had written a small hexadecimal editor, with very basic
+features, for a forensic analysis: recovering a deleted file from an HFS+ partition. He then extended it with a
+debugger, support for multiple architectures and code analysis, until it became a complete but monolithic framework
+without scripting. Radare2 (2009) is the rewrite that added flexibility and dynamic features and made it possible to
+integrate the work of the developers who joined the project, today a large community project. Every year in Barcelona
+\textbf{r2con} takes place, a conference (almost) only about radare2. The lecturer places it roughly at the level of
+IDA Pro, at zero cost and included in Linux distributions; it is designed for the command line, with a steep learning
+curve but very fast for those who master it. The official GUI is \textbf{iaito}, easier to use (right click and
+options menu).
+
+\paragraph{The tool family (slides~34--35).} The slides list the framework's utilities; in class they were only
+mentioned.
+\begin{itemize}[nosep]
+  \item \code{rabin2}: information about the binary (sections, headers, imports, strings, entry points\ldots), with
+        output in several formats; supports ELF, PE, Mach-O and Java CLASS. \code{-I} shows operating system,
+        language, endianness, architecture and \textbf{mitigations} (canary, pic, nx); \code{-z} the strings, with
+        better organized output than \code{strings}.
+  \item \code{r2pipe} (scripting of commands), \code{radiff2} (byte-level or delta diffing, and code diffing to find
+        changes in basic blocks), \code{rafind2} (search for byte patterns), \code{ragg2} (compiles programs written
+        in a simple high-level language into tiny binaries for x86, x86-64 and ARM), \code{rasm2} (command-line
+        assembler and disassembler for many architectures).
+  \item \textbf{iaito} is the official GUI; \textbf{Cutter} uses Rizin as its analysis backend.
+\end{itemize}
+\begin{lstlisting}[style=sh]
+rabin2 -I prog   # binary info and active mitigations
+rabin2 -z prog   # strings
+\end{lstlisting}
+
+\subsection{Radare2 commands}
+Commands are built starting from a letter that indicates the family; subsequent letters specialize the command, and
+adding \code{?} gives the list of variants (for example \code{i?}). Radare2 works like a \textbf{cursor}: with
+\code{s} (seek) one moves to an address, and analyses and writes start from there. To modify a byte one must first
+move to it and then use the write command \code{w}. Useful commands (slides~36--38):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Family} & \textbf{Command} & \textbf{Effect}\\
+\midrule
+\code{i} info & \code{ie} & information about the entry point\\
+ & \code{iz} / \code{izz} & strings in data sections / everywhere\\
+ & \code{il}, \code{is} & libraries; symbols\\
+\midrule
+\code{a} analysis & \code{aa}, \code{aaa}, \code{aaaa} & basic analysis of symbols and entry points; additional
+automatic passes; more extensive analysis\\
+ & \code{af}, \code{afi}, \code{afl} & analyze functions; information on analyzed functions; list of functions\\
+ & \code{aai} & analysis statistics\\
+ & \code{agr}, \code{agf}, \code{agc} & reference graph; function graph; call graph\\
+ & \code{ax} & cross-references: references to an address\\
+\midrule
+\code{p} print & \code{pdf}, \code{pda} & disassemble the current function; all possible code\\
+ & \code{pdc} & primitive decompiler\\
+\midrule
+\code{f} flag & \code{fs} & strings\\
+\midrule
+\code{s} seek & \code{s}, \code{s addr} & print the current address; move to the address\\
+ & \code{sf name}, \code{sl} & move to the function; to the line\\
+\midrule
+\code{V} visual & \code{VV} & graphical visual mode\\
+ & \code{p}/\code{P}, \code{q} & change view; exit visual mode\\
+ & \code{:cmd}, \code{h/j/k/l} & run a command; move the screen (also with the arrow keys)\\
+\midrule
+scripting & \code{@@} & ``for each'' operator (e.g.\ \code{@@f} over functions, \code{@@b} over blocks)\\
+ & \code{\textasciitilde} & grep, e.g.\ \code{afi @@f \textasciitilde name}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Visual mode is a text-based GUI, ``better than nothing'', whose merit is showing the control flow graph; slide~38
+explains how to enable graphics with \code{e scr.utf8=true} and \code{e scr.utf8.curvy=true}. The lecturer recalls
+that the version with four \code{a}s also included experimental AI-based analyses.
+
+Startup options (slide~39):
+\begin{lstlisting}[language={},numbers=none]
+-A    analyze the binary at startup (aaa)
+-AA   analyze the binary at startup (aaaa)
+-d    debug an executable or attach to a running process
+-w    allow writing to the binary
+\end{lstlisting}
+
+\begin{warning}[patching with \code{-w}]
+Without \code{-w} radare2 opens the binary read-only. To patch (for example in a crack-me) one must close radare2 and
+reopen it with \code{-w}. The lecturer advises working on a \textbf{copy} of the file: with this approach mistakes are
+easy.
+\end{warning}
+
+% ---------------------------------------------------------------------
+\section{Decompilers and Ghidra}
+\label{sec:ad-decompiler}
+% ---------------------------------------------------------------------
+Assembly is better than machine code, but it is still hard to understand. One step further is the decompiler.
+
+\begin{definition}[decompiler, slide~40]
+A tool that reconstructs a \textbf{high-level representation} of a compiled program: ideally, the inverse of a
+compiler.
+\end{definition}
+Decompilation is a \textbf{very hard} problem, harder than disassembly: even the best decompilers usually do not
+perfectly reconstruct the original source and often produce pieces of code not much better than assembly. Where and
+when they work, however, they give much better results than a disassembler, and they are an important reverse
+engineering tool. With debug data the original names of variables and structures and even line numbers can be
+reproduced: once again, they must be removed.
+
+Originally the result was required to be recompilable, a practically impossible condition. Today the goal is to
+understand the code, and C-like code is enough: a function call that in assembly takes dozens of instructions (loading
+the arguments on the stack, cleaning it up) becomes one line, and known patterns are recognized. Instead of a thousand
+assembly instructions one reads fifty lines of pseudo-C. The lecturer's assessments:
+\begin{itemize}[nosep]
+  \item the radare2 decompiler (\code{pdc}) is of little use;
+  \item the Binary Ninja one gives better descriptions;
+  \item the IDA Pro one is considered the best overall, but must be bought separately; companies buy it because a
+        license costs less than months of a person's work.
+\end{itemize}
+
+\subsection{Ghidra}
+\textbf{Ghidra} (slide~41) is a suite of tools developed by the \textbf{NSA}'s Research Directorate to analyze
+malicious code and understand potential vulnerabilities in networks and systems:
+\begin{itemize}[nosep]
+  \item disassembly, assembly, \textbf{decompilation}, graphing and scripting;
+  \item many instruction sets and executable formats;
+  \item interactive and automated modes;
+  \item LLM-assisted analysis with extensions such as \textbf{GhidrAssist} (uses assembly and pseudocode to explain
+        functions and suggest names and types) and MCP integrations such as \textbf{ReVa}, which let external
+        assistants query the program and guide the analysis;
+  \item extensible with plugins and scripts through the exposed API.
+\end{itemize}
+For the lecturer it is an excellent decompiler, free, and the \textbf{reference tool} for decompilation; its flaw is
+slowness (it is written in Java). In the past an additional plugin was needed to patch binaries; the lecturer
+believes this is no longer necessary in recent versions.
+
+% ---------------------------------------------------------------------
+\section{Dynamic analysis: debuggers and breakpoints}
+\label{sec:ad-debugger}
+% ---------------------------------------------------------------------
+Disassemblers and decompilers are \textbf{static analysis} tools: they read the binary, produce a more
+understandable representation of it and stop there, without running it or feeding it input. Debuggers are
+\textbf{dynamic analysis} tools: they load the program into memory and run it one instruction at a time, a whole
+function or stepping into a function, showing the real state of memory. The lecturer presents them as complementary:
+static analysis gives a first snapshot, dynamic analysis shows the actual memory layout.
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+& \textbf{Static analysis} (disassemblers, decompilers) & \textbf{Dynamic analysis} (debuggers)\\
+\midrule
+execution & none & the program is run\\
+what it shows & all the code, as a reconstructed representation & the behavior for the chosen inputs: real values,
+stack and heap layout, registers and flags\\
+cost & fast, automatic & slower, requires interaction: choosing where to stop and above all which inputs to
+pass\\
+limits & best effort, incomplete on what depends on runtime & sees only some behaviors, not all possible ones\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{definition}[debugger, slide~42]
+A tool that allows the \textbf{controlled execution} of an application: it mediates interactions with the execution
+environment (file system, network, system call debugging); it interrupts execution (breakpoints and watchpoints); it
+allows examining the CPU state, the value of memory locations (following references) and the stack; writing values to
+memory; executing conditionally (checking assertions, detecting conditions).
+\end{definition}
+Debuggers were born to help programmers find errors, but the same function serves attackers: with a debugger one can
+inspect and modify registers, CPU flags and memory.
+
+\subsection{Software and hardware breakpoints}
+The debugger's behavior, i.e., where it stops, depends on breakpoints (slide~43).
+\begin{itemize}
+  \item \textbf{Software breakpoints}: the debugger replaces the instruction bytes with a trap instruction (on x86
+        usually \code{int3}, which on Linux causes a stop with \code{SIGTRAP}); it saves the original instruction
+        elsewhere and, when the trap is executed, intercepts the signal, stops the program and shows the state.
+        Drawbacks: they are \textbf{invasive and not stealthy} (the program is altered), they may \textbf{change the
+        address space} of the process, so an attack tuned under a debugger may need changes to work on the
+        non-debugged binary as well; software watchpoints can be very slow.
+  \item \textbf{Hardware breakpoints}: they use dedicated CPU registers, so they are \textbf{limited in number}. On
+        Intel x86 they are \code{DR0}--\code{DR7}: \code{DR0}--\code{DR3} hold the (virtual) addresses of the
+        breakpoints, \code{DR4} and \code{DR5} are reserved, \code{DR6} is the status register and \code{DR7} the
+        control register. They are efficient and \textbf{do not modify the instruction bytes}. According to the
+        lecturer one has up to four of them, eight in the best cases, unless one uses dedicated debugging tools such
+        as JTAG.
+\end{itemize}
+
+\begin{note}[gdb]
+Slide~44 points to two \textbf{gdb} cheatsheets available online and was not discussed in class: when resuming on
+\lec{2026-11-24}{24/11} the lecturer recalled debuggers orally, as they had already been used in the lab exercises
+(Chapter~\ref{cap:lab-3}).
+\end{note}
+
+% ---------------------------------------------------------------------
+\section{Tracing}
+\label{sec:ad-tracing}
+% ---------------------------------------------------------------------
+Even in the best case the debugger remains an \textbf{invasive} tool: it attaches to the binary and may change its
+memory layout, so an exploit built with the data observed under the debugger may not work when the program is run
+directly by the operating system (shifts, different offsets; adapting it is usually easy anyway). It also requires a
+lot of manual work: understanding the code, choosing where to put breakpoints.
+
+\begin{definition}[tracing, slide~45]
+A dynamic analysis technique that aims at a better understanding of the behavior of a system or program in the
+\textbf{least intrusive way possible}, also by collecting statistical data. It is different from debugging.
+\end{definition}
+Tracing captures the application's behavior during execution \textbf{without having to read the code}: it gives a
+less complete view than the debugger, but with a much smaller time investment (even none), and for some tasks it is
+enough, for example knowing which functions or system calls are invoked. Tools mentioned in slide~45:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Tool} & \textbf{Use}\\
+\midrule
+\code{ptrace} & system call that supports tracing and debugging of processes\\
+SystemTap & observing the kernel and the transitions between user space and kernel\\
+trace-cmd & non-intrusive observation of the kernel\\
+bpftrace & aggregation of data at kernel level\\
+\code{strace}, \code{ltrace} & user-friendly tracing of system calls and library calls\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{ptrace}
+On Linux, user-space tracing is possible thanks to a dedicated system call.
+\begin{definition}[ptrace, slide~46]
+\code{ptrace()} (\term{process trace}) is a system call that allows one process, the \textbf{tracer}, to observe and
+control the execution of another process, the \textbf{tracee}; it also works with threads. In practice it
+\term{attaches} one process to another. Its arguments are: \code{request}, the type of requested action; \code{pid},
+the target process; \code{addr}, the user-space address to read from or write to; a \code{data} buffer, whose exact
+type depends on the request.
+\end{definition}
+The control over the target is extensive: the tracer can write into its memory and change data in the data
+segments, write into the code segments, hence install breakpoints and patch the running code. It is used by
+\textbf{gdb} and is the basis of most existing tracing tools, including \code{strace} and \code{ltrace}.
+
+Main limitation: each tracee thread can have \textbf{only one tracer at a time}. The lecturer anticipates that this
+comes back in software protection (Chapter~\ref{cap:protection}): there are protections that attach a
+\code{ptrace}-based process to the application precisely to prevent the attacker from using a debugger. They must be
+designed carefully, because otherwise it is enough to kill that process and attach one's own tracer, unless pieces of
+code are moved inside the tracer itself.
+
+\begin{warning}[malicious use of ptrace, slide~47]
+An attacker can exploit the features of \code{ptrace}, for example to \textbf{dynamically inject arbitrary code} into
+a running process. This has happened in real attacks: the OpenSSH \code{ssh-keysign} vulnerability (CVE-2011-4327),
+which allowed local users to obtain sensitive information about keys, and the remote access trojan \textbf{Pupy}. The
+slide's recommendation: in production \code{ptrace} must be \textbf{disabled or restricted}, using the \code{prctl()}
+system call to make the process non-\term{dumpable}, or a security module (such as \textbf{YAMA}) to restrict the
+users who can use it. The lecturer insists: if it is used for debugging, it must not be left enabled in production.
+\end{warning}
+
+\subsection{strace}
+\code{strace} (slide~48) is the best-known \textbf{system call} tracer, based on \code{ptrace}. It reports both the
+system calls and the parameters with which they are invoked, signals, and it can also trace child processes. It
+normally stops the target at the entry and exit of every traced system call, so tracing is \textbf{slow and very
+intrusive}: it is not suitable for verifying program correctness nor for general-purpose debugging, but it is useful
+for diagnosing failures at the system-call boundary and for tampering with system calls (delays, fault injection).
+Its reporting is very good. For the lecturer it serves mostly to get an idea of the program: which files it reads or
+writes, what could be modified for an attack. Useful parameters (slide~49):
+\begin{center}
+\small
+\begin{tabular}{l l}
+\toprule
+\textbf{Parameter} & \textbf{Effect}\\
+\midrule
+\code{-e trace=filename} & trace system calls that take a file name as argument\\
+\code{-k} & stack trace at each system call\\
+\code{-y} / \code{-yy} & files / network protocols associated with file descriptors\\
+\code{-P path} & only the system calls that access \code{path}\\
+\code{-C} & individual calls plus summary statistics\\
+\code{-s n} & maximum length of displayed strings\\
+\code{-f} & also follows child processes\\
+\code{-i} & address of the instruction that invokes the system call\\
+\bottomrule
+\end{tabular}
+\end{center}
+Exploiting system calls (techniques to regain control after a system call and bypass other mitigations) is too
+advanced and is not covered in the course (\lec{2026-11-24}{24/11}).
+
+\subsection{ltrace}
+\code{ltrace} (slide~50) traces \textbf{calls to library functions}. It is based on \code{ptrace}: it sets breakpoints
+on the function symbols and intercepts the calls that go through the \textbf{PLT} entries (Section~\ref{sec:ad-got}).
+It is useful for diagnosing interactions with shared libraries, but it can slow execution down considerably. Options:
+\code{-e} followed by the library name to trace only the functions implemented by the matching libraries; \code{-c}
+for aggregated statistics and invocation counts.
+
+For an attacker, the lecturer says, \code{ltrace} is more interesting than \code{strace}: with a single command and no
+effort it shows which libc functions the program calls, i.e., which GOT entries are candidates for an attack
+(Section~\ref{sec:ad-got}) and which functions to use to obtain the libc base address and bypass ASLR.
+
+\subsection{Kernel tracing}
+Kernel modules and components are executed differently from normal executables, so a completely different family of
+tracers is needed. The best known is \textbf{Ftrace}, a tracer internal to the kernel.
+\begin{definition}[trace-cmd, slide~51]
+Interface to configure the \textbf{Ftrace} tracer, built into the kernel and designed to monitor what happens inside
+it, for debugging and for performance analysis of computations that happen outside user space. It writes files in
+\code{/sys/kernel/debug/tracing}, where the \code{tracefs} filesystem is mounted, and works in two phases: collecting
+records of the selected events (predefined trace points, function tracing) and post-processing the data in the
+tracing buffers, prepared and stored in a \code{trace.dat} file.
+\end{definition}
+As already said in the exam box, there is no need to master these tools, but one should know that gdb and the like are
+not used for the kernel. The lecturer comments that getting one's hands into the kernel is a job few people want to do
+(many CTF players are not interested) and that with AI the interest in doing it by hand has decreased: he mentions,
+orally, about 900 bugs found in the kernel with a spend on the order of 1.5 million. This closes the deck; dynamic
+analysis continues with fuzzing (Chapter~\ref{cap:fuzzing}).
+
+% ---------------------------------------------------------------------
+\begin{summary}
+\begin{itemize}[nosep]
+  \item \textbf{Reverse engineering} extracts from a finished product a human-understandable representation; in the
+        course the implementation level matters: symbols, assembly, control flows.
+  \item An ELF contains the program header table, the symbol table and dynamic linking information; \code{objdump}
+        and \code{readelf} inspect it. Symbols and \textbf{DWARF} help the attacker and must be removed.
+  \item \textbf{PLT} and \textbf{GOT} implement \textbf{lazy binding}: the GOT contains absolute addresses, so reading
+        it reveals the libc base and writing it hijacks execution. \textbf{Full RELRO} makes it read-only at the cost
+        of a slower startup; Partial RELRO leaves the lazy binding entries writable.
+  \item In \textbf{format strings} input used as the format makes \code{printf} read the stack words (\code{\%x});
+        with a marker and direct access \code{\%y\$x} one finds one's own buffer, with \code{\%y\$s} one reads an
+        arbitrary address, with \code{\%n} one writes the number of printed characters.
+  \item \textbf{Disassemblers} are best effort: dense and overlapping instructions, data in code, indirect jumps.
+        \textbf{Linear sweep} is simple but desynchronizes; \textbf{recursive traversal} follows the flow but may
+        miss code reached only indirectly.
+  \item The \textbf{CFG} is an over-approximation of the flows, with basic blocks as nodes; an incomplete CFG treated
+        as complete makes the analysis unsound.
+  \item Tools: \textbf{radare2} (command line, cursor with seek, \code{-w} for patches), IDA Pro, Binary Ninja;
+        decompilers: \textbf{Ghidra} as the free reference.
+  \item Dynamic analysis: the \textbf{debugger} shows the real memory but is invasive (software breakpoints with
+        \code{int3}, hardware breakpoints limited to a few registers); \textbf{tracing} (\code{ptrace},
+        \code{strace}, \code{ltrace}) is less intrusive and less costly; for the kernel Ftrace and trace-cmd are used.
+\end{itemize}
+\end{summary}
+
+\begin{tocheck}
+\begin{itemize}
+  \item \code{\%n} example: in the transcript the lecturer says 14 for \code{ctr2}, slide~18 says 15 (6 + 9
+        characters of ``\code{ and bye }''): the slide is followed.
+  \item On Partial RELRO the lecturer himself said it is unclear how the section layout ``to minimize the risk of
+        overwriting'' interacts with ASLR.
+  \item In the oral explanation of the PLT the lecturer says that the dynamic linker, besides writing the GOT, also
+        ``overwrites'' the corresponding part of the PLT; slide~8 only mentions updating the GOT entry. The chapter
+        follows the slide.
+  \item The claim that compilers themselves generate overlapping instructions to save space, the number of available
+        hardware breakpoints (``up to four, eight in the best cases''), and the figure of about 900 kernel bugs found
+        with about 1.5 million spent come only from the spoken lecture.
+  \item Slides~34--35 (\code{rabin2} and utilities), the graphics options of slide~38 and slide~44 (gdb cheatsheet)
+        were not discussed in detail: the content is taken from the slides.
+  \item In slide~29 the second CFG (generated by a disassembler) is only an image; the description is based on the
+        oral commentary (true/false branches colored). The \code{binsearch} CFG was redrawn from the slide image.
+\end{itemize}
+\end{tocheck}

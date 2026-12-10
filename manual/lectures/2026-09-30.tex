@@ -1,0 +1,94 @@
+% =====================================================================
+\lecture{30/09/2026}{LTL, specification patterns, introduction to formal verification; vulnerability assessment}
+  {Prof.~Riccardo Sisto (first part), Prof.~Cataldo Basile (second part)}
+  {LTL; specification patterns and scopes; goals and limits of formal verification; model checking and theorem
+   proving; NIST risk management; VA phases; nmap; GVM/OpenVAS; Metasploit}
+\label{lec:2026-09-30}
+% =====================================================================
+
+\begin{note}[Source]
+Reviewed automatic transcripts of two recordings of the same slot.
+\textbf{First part} (Prof.~Sisto, \texttt{20260930\_lecture\_05}): \emph{03-FormalSpecification}, slides~42--53, and
+\emph{04-FormalVerification}, slides~1--11 (slide~12 was not covered).
+\textbf{Second part} (Prof.~Basile, \texttt{20260930\_lecture\_06}): \emph{\_01\_VA\_PartI}, slides~1--37 (PDF page
+numbering; the slide footer shows different numbers and the date 30/9/2025, i.e.\ the previous edition).
+\end{note}
+
+\section{Summary}
+In the first part Prof.~Sisto completes temporal properties with \textbf{Linear Temporal Logic} and shows how
+\textbf{specification patterns} make it easier to write correct formulas; he then opens formal verification: goals,
+obstacles (undecidability, complexity) and the two approaches, \textbf{model checking} and \textbf{theorem proving}.
+In the second part Prof.~Basile places \textbf{vulnerability assessment} within risk management and presents the
+tools of the first lab: \textbf{nmap}, \textbf{GVM/OpenVAS} and \textbf{Metasploit}.
+
+\section{Practical notices}
+\begin{itemize}
+  \item \textbf{Slack}: the workspace link published on the portal was wrong; the lecturer corrected it and
+        recommends joining.
+  \item \textbf{Lab on Thursday 01/10} (first lab): vulnerability assessment. It starts with \textbf{nmap}; for
+        \textbf{GVM} only the report the lecturer generated on the target machines will be shown; then
+        \textbf{Metasploit} is used to confirm that the vulnerabilities are not false positives, attacking the
+        \textbf{Metasploitable~2} machine (old and deliberately vulnerable). A discussion of the results follows the lab.
+  \item GVM cannot be used in LABINF: the free version allows only one feed download per IP address (and the lab
+        exits through a single IP), downloading and processing the database takes hours and a full UDP scan many
+        more. A \textbf{virtual machine with GVM installed} will be provided for those who want to try it at home.
+  \item \textbf{Course CTF}: it will be published after the next lab, of which it will be an extension; challenges
+        somewhat more complex than the attacks seen in the labs.
+  \item After risk analysis and VA the course moves to introductory \textbf{binary exploitation} exercises (buffer
+        overflow, format string) and to static, dynamic and concolic analysis tools; the advanced offensive part
+        is in the Offensive Security course in the second semester.
+\end{itemize}
+
+\begin{exam}[CTF: rules announced by Prof.~Basile]
+\begin{itemize}
+  \item Extra exam points for those who solve a certain number of challenges.
+  \item \textbf{Subsequent check} in virtual classroom: the solution must be shown and explained. The score ranges
+        from \textbf{$-5$ to $+3.5$}: submitting a solution (even one obtained with an LLM) without understanding it
+        gives a penalty, valid for a whole year. Using an LLM to understand the challenge is fine, as long as in
+        the end the problem and the solution are understood.
+\end{itemize}
+\end{exam}
+
+\begin{exam}[points stressed by Prof.~Sisto]
+\begin{itemize}
+  \item If the model checker answers FALSE it provides a \textbf{counterexample}; a theorem prover that does not find
+        the proof answers ``proof not found'', \textbf{not} ``false''.
+  \item With specification patterns the only remaining source of error is recognizing the wrong pattern or scope.
+\end{itemize}
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Temporal logic and LTL.} Classification axes of temporal logics (linear vs branching\ldots), LTL
+        operators, minimal syntax, semantics over the paths of a Kripke structure, ATM examples
+        (Ch.~\ref{cap:formal-spec}).
+  \item \textbf{Specification patterns.} Occurrence and order patterns, scopes, the ``response between $Q$ and $R$''
+        example taken from the patterns website (Ch.~\ref{cap:formal-spec}).
+  \item \textbf{Goals and limits of formal verification.} Self-consistency, equivalence, refinement; undecidability
+        and complexity; semi-decision procedures, abstraction, approximate analyses (Ch.~\ref{cap:formal-verif}).
+  \item \textbf{Model checking and theorem proving.} $M \models f$ with counterexample (ATM run violating
+        $\Box(CR_3 \Rightarrow C_2)$) vs search for a proof of $\vdash f$ (Ch.~\ref{cap:formal-verif}).
+  \item \textbf{Risk management (Basile).} Why VA, the WannaCry example, the cost and benefits of risk management,
+        the four-phase NIST process (Sec.~\ref{sec:va-risk}).
+  \item \textbf{Vulnerability assessment.} From vulnerability to risk; VA phases (planning, information gathering,
+        scanning, report); warning about sending a client's data to an LLM to write the report
+        (Sec.~\ref{sec:va-phases}).
+  \item \textbf{nmap.} Ecosystem, host discovery, port states, SYN/connect/Null/FIN/Xmas/ACK/UDP scans, version and OS
+        detection, NSE (Sec.~\ref{sec:va-nmap}).
+  \item \textbf{GVM and Metasploit.} GVM architecture, targets, tasks and reports (Sec.~\ref{sec:va-gvm}); Metasploit
+        payloads, shell vs reverse shell, main commands, Meterpreter, and the warning not to trust exploits from
+        untrusted sources (Sec.~\ref{sec:va-metasploit}).
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item In the formula of slide~53 the precedence between $\Rightarrow$ and the outer $\mathcal{U}$ is not explicit:
+        compare it with the ``response, between Q and R'' formula on the patterns website.
+  \item In the second part the transcript has a gap (about 58'--61'), where version/OS detection and the Nmap
+        Scripting Engine are discussed: the details of these slides (25--26) are taken from the slides only.
+  \item The lecturer also describes Meterpreter as a translator of Linux commands into Windows instructions: not in
+        the slides, to be checked.
+  \item The figures on the number of Metasploit exploits and on GDPR fines were said orally, not on the slides.
+\end{itemize}
+\end{tocheck}

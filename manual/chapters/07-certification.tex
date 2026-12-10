@@ -1,0 +1,902 @@
+% =====================================================================
+% Course manual -- Chapter: security assurance and Common Criteria
+% Sources: lectures 21/10 (second part, slides 1--30), 03/11 (first part,
+%          slides 31--48); slides 07-SecurityCertification, 1--48
+% =====================================================================
+\chapter[Security assurance and Common Criteria]{Security assurance and certification: the Common Criteria}
+\label{cap:certification}
+\sources{\lec{2026-10-21}{21/10} (second part), \lec{2026-11-03}{03/11} (first part)}{07-SecurityCertification, slides 1--48}
+
+In Chapter~\ref{cap:assessment} security certification was defined as a formal attestation produced by an independent
+and accredited third party, based on evidence and on recognized criteria. This chapter explains how those criteria are
+built. The underlying problem is twofold: how to \textbf{measure} the security achieved and how a user can \textbf{trust}
+the security of a product. The answer goes through the concept of \textbf{security assurance} and a standard that makes
+it measurable and comparable: the \textbf{Common Criteria} (CC, ISO 15408), with functional and assurance requirements,
+the EAL levels and the evaluation and certification framework. At the end we briefly touch on sector standards, in
+particular ISO-SAE 21434 for automotive.
+
+% ---------------------------------------------------------------------
+\section{Security assurance}
+\label{sec:cert-assurance}
+% ---------------------------------------------------------------------
+\subsection{Why standards are needed}
+To certify the security of a product one needs an accredited and trusted third party, but also \textbf{common rules}:
+without a standard each laboratory would issue certificates based on its own criteria, not comparable with those of the
+others. A user who must choose between two products certified with totally different criteria would gain little from
+them. The starting questions (slide~2) are:
+\begin{itemize}
+  \item security can be evaluated, but \textbf{how is the achieved security measured}? To give an evaluation, the
+        level of security must be quantified;
+  \item \textbf{how can a user trust} the security of a product?
+\end{itemize}
+Hence we need \textbf{metrics} for security assurance and \textbf{ways to certify} security, i.e., to provide credible
+evidence that a certain level of assurance has been reached, checked by independent and trusted third parties.
+
+\begin{definition}[security assurance, slide~2]
+The \textbf{confidence} that an entity meets its security requirements. The higher the confidence, the higher the
+assurance: measuring security ultimately means measuring this confidence.
+\end{definition}
+
+\subsection{Assurance techniques}
+To measure assurance one must start from \textbf{how it is obtained}, i.e., from the \textbf{assurance techniques}
+(slide~3):
+\begin{itemize}
+  \item use of \textbf{security controls and mechanisms};
+  \item use of \textbf{development methodologies} (for example starting from formally defined requirements);
+  \item use of \textbf{security assessment techniques} (testing, verification\ldots);
+  \item and others.
+\end{itemize}
+A product to which certain techniques have been applied has a higher assurance level than one to which they have not
+been applied: the mere use of the techniques already makes it possible to \textbf{compare} products, and it is the basis
+for reaching a \textbf{quantitative} measure, not just a qualitative one.
+
+\begin{note}[discussion in class, \lec{2026-10-21}{21/10}]
+Asked how the security of two applications could be measured, the students proposed to subject them to vulnerability
+assessment and penetration testing and to consider the severity of the vulnerabilities found. The lecturer observed that
+this is indeed one of the techniques used: in practice a certificate combines the \textbf{evaluation of the techniques
+already applied during development} with the \textbf{independent application of other techniques}, typically assessment
+ones. Some techniques (development methodologies, security controls) can only be applied during development, not in the
+evaluation phase; assessment, instead, can be done in both phases.
+\end{note}
+
+Assurance techniques are not all equivalent (slide~4). They are classified:
+\begin{itemize}
+  \item by \textbf{rigor}: \textbf{formal} (based on mathematical models), \textbf{semi-formal}, \textbf{informal}.
+        Other conditions being equal, a product developed with a formal approach has higher assurance;
+  \item by the \textbf{development phase} to which they apply: \term{policy assurance} (requirements definition),
+        \term{design assurance}, \term{implementation assurance}, \term{operational assurance}.
+\end{itemize}
+
+\subsection{Assurance evaluation and certification}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Activity} & \textbf{What it is based on (slide~5)}\\
+\midrule
+Evaluation & \textbf{which} assurance techniques have been employed (the \term{assurance effort}) and \textbf{with what
+results}: a powerful technique with a negative outcome does not count\\
+Certification & \textbf{evidence} of the techniques employed and of their results; evidence of the \textbf{evaluation
+methodology}; \textbf{independence and accreditation} of the evaluators\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The evidence must make it possible to \textbf{re-check}: if the manufacturer declares that the product has undergone
+vulnerability assessment with certain results, it must be possible to verify it, for example by repeating some tests.
+This approach is common to all evaluation standards; each one defines precisely how a score is derived in the end.
+
+\subsection{Evaluation standards}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Object} & \textbf{Standards (slide~6)}\\
+\midrule
+\textbf{Product} (also used for certification) & Common Criteria and predecessors; sector standards and regulations that
+refer to the CC (for automotive ISO 21434); NIST SP 800-115 ``Technical Guide to Information Security Testing and
+Assessment''\\
+\textbf{Process} & Systems Security Engineering Capability Maturity Model (SSE-CMM): evaluates the quality of the process
+that produces a product\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The course focuses on product evaluation and on the Common Criteria, which were designed from the beginning for
+certification as well.
+
+% ---------------------------------------------------------------------
+\section{Common Criteria: origin, goals, approach}
+\label{sec:cert-cc}
+% ---------------------------------------------------------------------
+\subsection{What they are and where they come from}
+The \textbf{Common Criteria} are an IT security evaluation standard (slide~7). They are called ``common'' because they
+originate from the \textbf{merging of similar national standards} (Canada, France, Germany, the Netherlands, Great
+Britain, United States); they are also standardized by ISO as \textbf{ISO 15408}. The documents can be downloaded from
+\code{commoncriteriaportal.org}.
+
+The history (slide~8):
+\begin{center}
+\begin{tikzpicture}[
+  bx/.style={draw, rounded corners=2pt, fill=polblu!8, font=\scriptsize, align=center, minimum height=6mm},
+  >={Stealth}, node distance=3mm]
+  \node[bx] (ob) at (0,0) {Orange Book\\(TCSEC, 1985)};
+  \node[bx] (uk) at (0,-1.3) {UK Conf. Levels};
+  \node[bx] (de) at (0,-2.0) {German Criteria};
+  \node[bx] (fr) at (0,-2.7) {French Criteria};
+  \node[bx] (ca) at (3.4,1.9) {Canadian Criteria\\1993};
+  \node[bx] (fe) at (3.4,0.85) {Federal Criteria\\1993};
+  \node[bx] (it) at (3.4,-1.6) {ITSEC\\1991};
+  \node[bx] (c1) at (7.0,0) {CC v1.0\\(1996)};
+  \node[bx, right=of c1] (c2) {CC v2.0\\(1998)};
+  \node[bx, below=of c2] (c21) {CC v2.1\\(ISO 15408)};
+  \node[bx, below=of c21] (c3) {CC v3.1 rev.~5\\(2017)};
+  \node[bx, below=of c3] (c22) {CC:2022\\Release 1 (2022)};
+  \draw[->] (ob) -- (ca); \draw[->] (ob) -- (fe); \draw[->] (ob) -- (c1); \draw[->] (ob) -- (it);
+  \draw[->] (uk) -- (it); \draw[->] (de) -- (it); \draw[->] (fr) -- (it);
+  \draw[->] (it) -- (fe);
+  \draw[->] (ca) -- (c1); \draw[->] (fe) -- (c1); \draw[->] (it) -- (c1);
+  \draw[->] (c1) -- (c2); \draw[->] (c2) -- (c21); \draw[->] (c21) -- (c3); \draw[->] (c3) -- (c22);
+\end{tikzpicture}
+\end{center}
+From the US Orange Book and the European national criteria we move to ITSEC (1991), a common European standard not
+adopted by the United States and Canada, which had their own criteria; the first version of the CC unites all the main
+existing criteria. Several versions follow, up to CC:2022.
+
+\subsection{Goals}
+\begin{itemize}
+  \item Provide a \textbf{common reference} for evaluating and certifying the security of IT systems (slide~9).
+  \item The keyword is \textbf{confidence}. The CC User Guide describes it as ``a state of mind'' that the CC help build
+        by providing a way to \textbf{quantify or measure} how much security has been evaluated.
+  \item Enable \textbf{comparability} between the results of independent evaluations (slide~10), carried out by
+        different laboratories. This is achieved by standardizing:
+  \begin{itemize}
+    \item the \textbf{approach} to evaluation and certification;
+    \item the \textbf{way of expressing security requirements} and assurance levels: requirements written in a totally
+          free form would not be comparable with each other;
+    \item a set of \textbf{constraints on the evaluation methodology}.
+  \end{itemize}
+\end{itemize}
+
+\subsection{Approach: the CC are only criteria}
+The CC do \textbf{not} define (slide~11):
+\begin{itemize}
+  \item a particular \textbf{development process}: they refer to the typical phases present in every process, but any
+        process is fine for submitting a product to evaluation;
+  \item a particular \textbf{evaluation methodology}: it is free but constrained. According to the lecturer the choice
+        stems from the merging of different national criteria: each nation can adopt its own methodology, provided it
+        respects common constraints that guarantee the comparability of the results;
+  \item a particular \textbf{regulatory framework}: laws and regulations differ in each nation, which decides for
+        example which authority accredits the laboratories.
+\end{itemize}
+Alongside the CC there are (slide~12):
+\begin{itemize}
+  \item a companion standard, the \textbf{CEM} (\term{Common Methodology for Information Technology Security
+        Evaluation}), which defines a common reference methodology with the \textbf{minimum actions} that evaluators
+        must perform. Following it to the letter is not mandatory;
+  \item for each nation its own regulatory framework, called the \textbf{evaluation scheme}.
+\end{itemize}
+
+\subsection{Structure of the document}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Part} & \textbf{Content (slide~13)}\\
+\midrule
+1 & introduction and general model: concepts and principles of evaluation, general model, constructs for high-level
+specifications\\
+2 & \textbf{security functional requirements}: standard way of expressing security functional requirements\\
+3 & \textbf{security assurance requirements}: standard way of expressing assurance requirements\\
+4 & framework for specifying evaluation methods and activities\\
+5 & predefined packages of security requirements\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Each \textbf{functional requirement} (what the system must do from the security point of view, for example allowing
+access to certain data only to a class of users) must be accompanied by an \textbf{assurance requirement} (with what
+level of confidence it must be satisfied), expressed with the metrics of the standard. The \textbf{packages} of Part~5
+collect the typical requirements of classes of products (according to the lecturer, for example operating systems or
+smart cards), to be used as a starting point to be specialized, modified or extended.
+
+% ---------------------------------------------------------------------
+\section{Key concepts: TOE, TSF, PP, ST}
+\label{sec:cert-concepts}
+% ---------------------------------------------------------------------
+\begin{definition}[Target of Evaluation (TOE), slide~14]
+The system or component under evaluation: software, hardware, firmware, \textbf{plus its guidance} (operating
+instructions, documentation). Examples: an operating system, an application, an application running on a specific
+operating system (constraints can be placed on the environment). A TOE has \textbf{Security Functional Requirements}
+(SFR) and \textbf{Security Assurance Requirements} (SAR): TOE and requirements are the minimum input of an evaluation.
+\end{definition}
+
+\begin{definition}[TOE Security Functionality (TSF), slide~14]
+The parts of the TOE that must be relied upon for the \textbf{correct enforcement of the SFRs}. Not only the security
+mechanisms in the strict sense (for example authentication), but everything that must work correctly for the SFRs to be
+respected. The concept is needed because not all parts of a piece of software are critical: some, if wrong, do not
+affect security; others, if they contain bugs, compromise it.
+\end{definition}
+
+\begin{definition}[Protection Profile (PP) and Security Target (ST), slide~15]
+A \textbf{Protection Profile} is an \textbf{implementation-independent} set of security requirements (functional and
+assurance) for a \textbf{category} of TOEs that meets specific consumer needs. A \textbf{Security Target} is the set
+of requirements and specifications used as the basis for the evaluation of a \textbf{specific TOE}.
+\end{definition}
+\begin{itemize}
+  \item Some PPs are included in the standard as requirement packages; others can be freely defined following specific
+        guidelines. Usually an ST is built starting from a PP and \textbf{enriching} it with additional requirements or
+        \textbf{specializing} some of them.
+  \item One can evaluate a \textbf{PP} (for example a new PP, for its internal consistency) or, the main case, a
+        \textbf{TOE with its ST}.
+\end{itemize}
+
+\paragraph{Purpose of the TOE+ST evaluation (slide~16).} Evaluate the \textbf{sufficiency} and the
+\textbf{correctness} of the TSF adopted to meet the requirements, two aspects that can be evaluated fairly
+independently:
+\begin{itemize}
+  \item \textbf{sufficiency}: the confidence that the TSF, \emph{if assumed correct}, is enough to meet the
+        requirements;
+  \item \textbf{correctness}: the confidence that the TSF is correct, which means not only free of bugs but also that
+        vulnerabilities are \textbf{absent, minimized or monitored}.
+\end{itemize}
+We always speak of \emph{confidence} because security is not an on/off, true-or-false property: a level of it is
+measured.
+
+% ---------------------------------------------------------------------
+\section{The evaluation and certification process}
+\label{sec:cert-process}
+% ---------------------------------------------------------------------
+\subsection{The context of a TOE+ST evaluation}
+\begin{center}
+\begin{tikzpicture}[
+  bx/.style={draw, fill=polblu!10, font=\scriptsize, align=center, minimum height=8mm, text width=2.9cm},
+  ov/.style={draw, ellipse, fill=defcol!10, font=\scriptsize, align=center, minimum height=7mm},
+  >={Stealth}]
+  \node[ov] (dev) at (0,2.2) {develop};
+  \node[bx] (in) at (0,0.6) {PP + ST + TOE +\\evaluation evidence};
+  \node[ov] (ev) at (2.6,-1.0) {evaluate};
+  \node[bx] (cc) at (4.6,3.9) {Evaluation Criteria\\(the CC)};
+  \node[bx] (cem) at (4.6,2.55) {CEM-compliant\\evaluation\\methodology};
+  \node[bx] (sch) at (4.6,1.2) {Evaluation Scheme};
+  \node[bx] (res) at (5.4,-1.0) {Evaluation\\results};
+  \node[ov] (cert) at (8.2,-1.0) {approve/\\certify};
+  \node[bx] (reg) at (11.0,-1.0) {Registry of\\certificates};
+  \node[font=\scriptsize\itshape, align=center] at (10.6,1.6) {administrative and\\regulatory framework};
+  \draw[->] (dev) -- (in);
+  \draw[->] (in) |- (ev);
+  \draw[->] (cc.west) -| (ev.north);
+  \draw[->] (cem.west) -| (ev.north);
+  \draw[->] (sch.west) -| (ev.north);
+  \draw[->] (cc.east) -| (cert.north);
+  \draw[->] (sch.east) -| (cert.north);
+  \draw[->] (ev) -- (res);
+  \draw[->] (res) -- (cert);
+  \draw[->] (cert) -- (reg);
+  \node[font=\scriptsize\bfseries, red!60!black] at (8.2,-1.9) {certification is optional};
+\end{tikzpicture}
+\end{center}
+The diagram on slide~17 describes the roles.
+\begin{enumerate}
+  \item \textbf{Development} produces the TOE, its ST (and possibly a PP) and the \textbf{evaluation evidence}: for
+        example the tests performed, with their results. This package must be delivered to the evaluation laboratory.
+  \item \textbf{Evaluation} uses this input together with the \textbf{criteria} (the CC), a \textbf{CEM-compliant
+        methodology} and the national \textbf{evaluation scheme} (the administrative and regulatory framework), and
+        produces the \textbf{evaluation results}. Whoever asks only for evaluation stops here.
+  \item \textbf{Certification}, which is \textbf{optional}, is a more \textbf{administrative} than technical phase: one
+        checks that all the necessary documents are there and that the evaluation respected the rules and the
+        methodology; if the outcome is positive the certificate is issued, and it enters the \textbf{registry of
+        certificates}.
+\end{enumerate}
+CC certificates are normally \textbf{public}: whoever wants to buy a product declared as certified can check its
+certificate.
+
+\begin{example}[the Common Criteria portal, shown in class on \lec{2026-10-21}{21/10}]
+On the website one can download the standard and, in the certified products section, the list of certificates (also in
+CSV). Only non-expired ones are visible, divided by product category (access control devices, biometric
+systems\ldots). For each product one finds: issue and expiry date; the assurance level (for example EAL3, EAL2+) or
+``PP compliant'', when the level is the one indicated in the reference protection profile; the nation, hence the
+evaluation scheme; the \textbf{certification report}, with the details of how the evaluation was carried out and of the
+results; the \textbf{Security Target}, i.e., the precise definition of all the certified functional and assurance
+requirements.
+\end{example}
+
+\subsection{Mutual recognition: CCRA}
+Not all nations recognize the standard, but most of those technologically active in IT do. The \textbf{CC Recognition
+Arrangement} (CCRA) is the agreement signed by the nations that recognize it (slide~18):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Type of nation} & \textbf{Role}\\
+\midrule
+\textbf{Authorizing} (\term{certificate producing}) & they have developed their own evaluation scheme to
+\textbf{accredit laboratories} that perform CC evaluations: they can produce certificates\\
+\textbf{Consuming} (\term{certificate consuming}) & they do not have an evaluation scheme, but want to recognize the
+evaluations performed by others\\
+\bottomrule
+\end{tabularx}
+\end{center}
+All CCRA signatories recognize the results of the evaluations carried out by the authorizing nations.
+
+\paragraph{The Italian case (slide~19).} Italy is one of the authorizing nations. The national scheme is managed by
+\textbf{OCSI} (Organismo di Certificazione della Sicurezza Informatica); in 2022 its functions were transferred to the
+National Cybersecurity Agency (\textbf{ACN}). According to the lecturer there was then another change: the European
+authorizing nations adopted a common scheme, \textbf{EUCC}, so new certificates refer to the European scheme and no
+longer to the Italian one, while those already issued remain valid under the scheme with which they were issued.
+
+% ---------------------------------------------------------------------
+\section{Security Functional Requirements}
+\label{sec:cert-sfr}
+% ---------------------------------------------------------------------
+To have a product certified one must express its security requirements in the standard way: one looks in the CC
+hierarchy for the requirements that correspond to what is wanted and collects them in an ST (or PP). The hierarchy is
+very general, because it must cover the requirements of any product (slide~20).
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Level} & \textbf{Meaning}\\
+\midrule
+Class & groups requirements with the \textbf{same} general \textbf{goal}\\
+Family & subdivision of a class, with a more specific goal\\
+Component & a \textbf{single requirement}: it is the unit that is inserted in a PP or in an ST and cannot be divided
+into sub-components\\
+Functional element & part of a component that can be evaluated separately: the \textbf{smallest unit to be
+evaluated}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\slidefig{07-SecurityCertification/p20}{Slide 20, Security Certification: classification of functional security
+requirements (class, family, component, functional element).}
+
+\begin{example}[class FIA, family UAU, slide~21]
+In the class ``Identification and Authentication'' (\textbf{FIA}), the family ``User authentication'' (\textbf{UAU})
+contains, among others, the components:
+\begin{itemize}
+  \item \code{FIA\_UAU.1} \emph{Timing of authentication}: the user can perform certain actions \textbf{before} their
+        identity is authenticated. It is the typical case of a web application that allows something even to
+        unauthenticated users; the requirement must be completed by specifying which actions;
+  \item \code{FIA\_UAU.2} \emph{User authentication before any action}: users must authenticate before any action
+        allowed by the TSF. It is \textbf{incompatible} with the previous one;
+  \item \code{FIA\_UAU.3} \emph{Unforgeable authentication}: the authentication mechanism must detect and prevent the
+        use of forged or copied authentication data.
+\end{itemize}
+\code{FIA\_UAU.3} is a single requirement but has two \textbf{functional elements}, which can be evaluated separately
+(resistance to forgery and resistance to copying, i.e., to replay):
+\begin{lstlisting}[language={},numbers=none]
+FIA_UAU.3.1 The TSF shall [detect/prevent] use of authentication data
+            that has been forged by any user of the TSF
+FIA_UAU.3.2 The TSF shall [detect/prevent] use of authentication data
+            that has been copied from any user of the TSF
+\end{lstlisting}
+\end{example}
+\slidefig{07-SecurityCertification/p21}{Slide 21, Security Certification: example of class FIA, family UAU, with its
+components and functional elements.}
+
+\paragraph{The functional classes (slide~22).}
+\begin{center}
+\small
+\begin{tabular}{l l @{\hspace{2em}} l l}
+\toprule
+\textbf{Acronym} & \textbf{Class} & \textbf{Acronym} & \textbf{Class}\\
+\midrule
+FAU & Security Audit & FPR & Privacy\\
+FCO & Communication & FPT & Protection of the TSF\\
+FCS & Cryptographic Support & FRU & Resource Utilization\\
+FDP & User Data Protection & FTA & TOE Access\\
+FIA & Identification and Authentication & FTP & Trusted Path/Channels\\
+FMT & Security Management & & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ---------------------------------------------------------------------
+\section{Security Assurance Requirements}
+\label{sec:cert-sar}
+% ---------------------------------------------------------------------
+\subsection{Requirements and evaluation techniques}
+Assurance requirements \textbf{correspond to the expected assurance techniques} (slide~23): they specify which
+techniques must have been used and with what results. Assurance is obtained:
+\begin{itemize}
+  \item by \textbf{evaluating the evidence} that the expected techniques have been applied (during development);
+  \item by \textbf{performing independent} verification and testing \textbf{activities} (during evaluation).
+\end{itemize}
+
+The \textbf{assurance evaluation techniques} listed on slide~24:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{X l}
+\toprule
+\textbf{Technique} & \textbf{Typically}\\
+\midrule
+analysis and checking of processes and procedures (for example compliance with guidelines) & check, during evaluation,
+of development activities\\
+checking that processes and procedures are actually applied (verification of the evidence) & same\\
+analysis of the correspondence between TOE design representations (for example at different levels of detail) &
+same\\
+analysis of the design representation against the requirements & same\\
+verification of proofs (\term{proofs of correctness}) & same\\
+analysis of guidance documents & same\\
+analysis of the functional tests developed and of the results provided & same\\
+independent functional testing & performed during evaluation\\
+vulnerability analysis & performed during evaluation\\
+penetration testing & performed during evaluation\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The analyses of correspondence between design and requirements or between design levels are the \term{verification}
+activities of the development life cycle seen in Chapter~\ref{cap:assessment}.
+
+\subsection{The scale of assurance effort}
+What matters is not only \emph{which} techniques are applied, but also \emph{with how much effort}. The \textbf{assurance
+effort} is measured along three dimensions (slide~25):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Dimension} & \textbf{Meaning and the lecturer's example}\\
+\midrule
+\textbf{Rigor} & the effort is applied in a more structured and formal way. The correspondence between two design
+representations can be verified with formal models and formal verification or, with less rigor, with an audit\\
+\textbf{Depth} & the level of detail of the design or of the implementation to which the technique is applied: only the
+high-level design, the low-level design, or the implementation\\
+\textbf{Scope} & the portion of the product to which the technique is applied: for example only the most critical parts,
+or a wider part\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Organization of assurance requirements}
+The hierarchy is the same as for functional requirements: class, family, component (the single requirement, to be
+inserted in PPs and STs). Components contain \textbf{assurance elements}, the smallest unit to be evaluated, of three
+types (slide~26):
+\begin{itemize}
+  \item \textbf{developer action} (suffix \code{D}): what the developer must have done or provided;
+  \item \textbf{evidence} (suffix \code{C}): the evidence that the developer must produce about what has been done;
+  \item \textbf{evaluator action} (suffix \code{E}): what the evaluator must do.
+\end{itemize}
+A single requirement can contain a set of elements of the three types. Within a family the components all correspond
+to the \textbf{same technique} with \textbf{increasing effort}, at discrete levels: the component is chosen based on the
+assurance level one wants to reach.
+\slidefig{07-SecurityCertification/p26}{Slide 26, Security Certification: classification of assurance requirements,
+with developer action, evidence and evaluator action elements.}
+
+\begin{example}[class AVA, family VAN, slide~27]
+In the class ``Vulnerability Assessment'' (\textbf{AVA}), family ``Vulnerability Analysis'' (\textbf{VAN}):
+\begin{itemize}
+  \item \code{AVA\_VAN.1} \emph{Vulnerability Survey}: the evaluator performs a \textbf{vulnerability survey} (according
+        to the lecturer, a simple search in repositories of known vulnerabilities, possibly with automated tools: the
+        component with the least effort) and a confirming penetration test;
+  \item \code{AVA\_VAN.2} \emph{Vulnerability Analysis}: the evaluator performs a real \textbf{vulnerability analysis}
+        and a confirming penetration test.
+\end{itemize}
+The assurance elements of \code{AVA\_VAN.2}:
+\begin{lstlisting}[language={},numbers=none]
+AVA_VAN.2.1D The developer shall provide the TOE for testing
+AVA_VAN.2.1C The TOE should be suitable for testing
+AVA_VAN.2.1E The evaluator shall confirm that the information provided
+             meets all requirements for evidence
+AVA_VAN.2.2E The evaluator shall perform a search of public domain
+             sources to find vulnerabilities in the TOE
+AVA_VAN.2.3E The evaluator shall perform an independent VA
+AVA_VAN.2.4E The evaluator shall conduct PT (basic attack potential)
+\end{lstlisting}
+The developer only has to provide the TOE for testing (no other documentation); the evidence is that the TOE is
+suitable for testing; the evaluator checks the evidence, searches for publicly known vulnerabilities, performs an
+independent VA (absent in component~1) and a PT with \term{basic attack potential}. In the following components the
+requirements grow: moderate or high attack potential, and search also in non-public vulnerability sources.
+\end{example}
+\slidefig{07-SecurityCertification/p27}{Slide 27, Security Certification: example of class AVA, family VAN, with the
+assurance elements of AVA\_VAN.2.}
+
+\paragraph{The assurance classes (slide~28).}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Acronym} & \textbf{Class} & \textbf{Concerns}\\
+\midrule
+APE & PP Evaluation & evaluation of a protection profile\\
+ACE & PP Configuration Evaluation & evaluation of PP configurations\\
+ASE & ST Evaluation & evaluation of the security target (especially internal consistency)\\
+ADV & Development & techniques applied during development\\
+AGD & Guidance Documents & guidance documents and their evaluation\\
+ALC & Life-Cycle Support & product life cycle\\
+ATE & Tests & tests on the product, typically functional\\
+AVA & Vulnerability Assessment & VA, including penetration testing\\
+ACO & Composition & products composed of several components, possibly already evaluated, combining the results\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The first two classes concern only protection profiles; the others the evaluation of a TOE. The most interesting ones
+for the course are \textbf{ADV}, \textbf{ATE} and \textbf{AVA}.
+
+\subsection{The Development class (ADV)}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X >{\raggedright\arraybackslash}p{3.2cm}}
+\toprule
+\textbf{Family} & \textbf{What the developer must do (slides~29--30)} & \textbf{Components}\\
+\midrule
+ADV\_ARC & provide the description of the \textbf{security architecture} of the TSF & --\\
+ADV\_FSP & provide the \textbf{functional specification of the interfaces} of the TSF & 6, with increasing detail and
+rigor\\
+ADV\_IMP & provide an \textbf{implementation representation} of the TSF in analyzable form & 2; the highest requires
+complete mapping and proof of correspondence with the TOE design\\
+ADV\_INT & design and implement the TSF with \textbf{well-structured internals} and minimum complexity & 2\\
+ADV\_SPM & provide a \textbf{formal security policy model} (SPM) and a proof of correspondence with the functional
+specification & --\\
+ADV\_TDS & provide the \textbf{TOE design} with mapping to the functional interfaces of the TSF & 6, with increasing
+detail and rigor\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Choosing a family means choosing a technique (for example, with ADV\_ARC, providing the security architecture, which
+will be checked). The more families are included in the requirements, and the higher the components chosen in each, the
+higher the assurance level: more has been done during development to guarantee security.
+
+\subsection{The Tests class (ATE)}
+It concerns \textbf{testing as an assurance technique}: testing performed by the developer to show that the security
+functional requirements are met, and testing performed independently by the evaluator to confirm that the security
+mechanisms work as intended (slide~31).
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X >{\raggedright\arraybackslash}p{3.2cm}}
+\toprule
+\textbf{Family} & \textbf{Content} & \textbf{Components}\\
+\midrule
+ATE\_COV (Coverage) & the developer provides evidence of test \textbf{coverage} and its analysis (there are techniques
+to compute which part of the software is covered by the functional tests) & 3, with increasing requirements on
+coverage\\
+ATE\_DPT (Depth) & the developer provides evidence of the \textbf{depth} of testing & --\\
+ATE\_FUN (Functional Testing) & the developer runs functional tests and provides results and documentation showing that
+they pass, so that they can be repeated & 2, with increasing requirements on the tests\\
+ATE\_IND (Independent Testing) & the \textbf{evaluator} confirms the developer's tests and runs others & --\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The first three families concern activities performed during development; the last one is performed by the evaluator.
+
+\subsection{The Vulnerability Assessment class (AVA)}
+The developer provides the TOE, the evaluator performs \textbf{VA and PT}, which are combined here (slide~32). There is
+\textbf{only one family} (AVA\_VAN), with five components requiring increasing rigor of the vulnerability analysis and
+increasing \textbf{attack potential} required of an attacker to identify and exploit the potential vulnerabilities
+found.
+\begin{center}
+\small
+\begin{tabular}{c l l}
+\toprule
+\textbf{Component} & \textbf{VA rigor} & \textbf{Attack potential}\\
+\midrule
+1 & survey based on searches in public repositories & Basic\\
+2 & actual VA performed by the evaluator & Enhanced-Basic\\
+3 & focused VA (based on more information) & Enhanced-Basic\\
+4 & methodical VA & Moderate\\
+5 & methodical VA & High\\
+\bottomrule
+\end{tabular}
+\end{center}
+In the survey one merely checks in public databases whether some component of the software is affected by known
+vulnerabilities.
+
+% ---------------------------------------------------------------------
+\section{Evaluation Assurance Level}
+\label{sec:cert-eal}
+% ---------------------------------------------------------------------
+\subsection{How an EAL is built}
+The assurance achieved is quantified with the \textbf{Evaluation Assurance Levels} (EAL), levels predefined by the
+standard (slide~33).
+\begin{itemize}
+  \item Each EAL requires a \textbf{precise set of assurance components}: it is therefore a \textbf{discrete}, not
+        continuous, measure.
+  \item The EALs are \textbf{ordered} and serve as a reference: starting from them one can build one's own levels.
+\end{itemize}
+
+\begin{definition}[how to move up an EAL, slide~33]
+A higher EAL is obtained from the previous one in one of two ways (one of the two is enough):
+\begin{itemize}
+  \item by \textbf{including other components}, from \textbf{other families}: more assurance techniques are used;
+  \item by \textbf{replacing components} with higher-assurance components \textbf{of the same family}.
+\end{itemize}
+\end{definition}
+
+\subsection{The seven predefined EALs}
+The names suggest the content (slide~34):
+\begin{center}
+\small
+\begin{tabular}{l l}
+\toprule
+\textbf{Level} & \textbf{Name}\\
+\midrule
+EAL1 & functionally tested\\
+EAL2 & structurally tested\\
+EAL3 & methodically tested and checked\\
+EAL4 & methodically designed, tested and reviewed\\
+EAL5 & semiformally designed and tested\\
+EAL6 & semiformally verified, designed and tested\\
+EAL7 & formally verified, designed and tested\\
+\bottomrule
+\end{tabular}
+\end{center}
+EAL7 is not the absolute maximum: by adding requirements one obtains \textbf{EAL7+}, but it is used very rarely. In
+certifications one mostly finds the intermediate levels. According to the lecturer the three highest levels require the
+use of formal techniques, the first four do not. More generally, a ``+'' (\term{augmented}) indicates an EAL to which
+some assurance requirement has been added.
+
+\paragraph{Components required per level (slide~35).} For the classes seen (empty cell: family not required):
+\begin{center}
+\small
+\begin{tabular}{llccccccc}
+\toprule
+\textbf{Class} & \textbf{Family} & \textbf{EAL1} & \textbf{EAL2} & \textbf{EAL3} & \textbf{EAL4} & \textbf{EAL5} &
+\textbf{EAL6} & \textbf{EAL7}\\
+\midrule
+Development & ADV\_ARC &   & 1 & 1 & 1 & 1 & 1 & 1\\
+            & ADV\_FSP & 1 & 2 & 3 & 4 & 5 & 5 & 6\\
+            & ADV\_IMP &   &   &   & 1 & 1 & 2 & 2\\
+            & ADV\_INT &   &   &   &   & 2 & 3 & 3\\
+            & ADV\_SPM &   &   &   &   &   & 1 & 1\\
+            & ADV\_TDS &   & 1 & 2 & 3 & 4 & 5 & 6\\
+\midrule
+Tests       & ATE\_COV &   & 1 & 2 & 2 & 2 & 3 & 3\\
+            & ATE\_DPT &   &   & 1 & 1 & 3 & 3 & 4\\
+            & ATE\_FUN &   & 1 & 1 & 1 & 1 & 2 & 2\\
+            & ATE\_IND & 1 & 2 & 2 & 2 & 2 & 2 & 3\\
+\midrule
+VA          & AVA\_VAN & 1 & 2 & 2 & 3 & 4 & 5 & 5\\
+\bottomrule
+\end{tabular}
+\end{center}
+\slidefig{07-SecurityCertification/p35}{Slide 35, Security Certification: assurance components required by each EAL
+for the Development, Tests and Vulnerability Assessment classes.}
+For vulnerability assessment, which has only one family, only the component changes: from 1 (EAL1) to 5 (EAL6 and
+EAL7). For Development and Tests some families appear only from the higher levels (for example ADV\_SPM, the formal
+policy model, only from EAL6), and within each family the required component grows with the level. Both ways of moving
+up a level can be recognized: adding families and raising components.
+
+\subsection{Description of the levels}
+The first sentence of each description in slides~36--42 is taken from the CC text.
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Level} & \textbf{When it is used and what it requires}\\
+\midrule
+EAL1 & some confidence in correct operation is required, but the threats to security are \textbf{not} viewed as serious.
+No need to derive the SFRs from the threats; no developer assistance to the evaluation is needed (the developer
+provides very little information on development); independent testing against the specification and the guidance
+documents (\textbf{vulnerability survey})\\
+EAL2 & \textbf{low to moderate} level of independently assured security, when the complete development record is not
+available (for example \textbf{legacy systems}). The developer cooperates, but only by providing design information and
+test results; vulnerability analysis becomes \textbf{real}\\
+EAL3 & \textbf{moderate} level with a thorough investigation of the TOE and its development, \textbf{without
+substantial re-engineering}: it can be reached without changing the way the product is developed. Additional
+requirements on what the developer must provide and on its analysis\\
+EAL4 & \textbf{moderate to high} level for conventional commercial TOEs; security engineering based on good commercial
+development practices, rigorous but without substantial specialist knowledge, skills and resources. It includes the
+evaluation of the implementation design and more targeted VA and PT. According to the lecturer, from here on
+development must be \textbf{organized with the evaluation in mind}\\
+EAL5 & \textbf{high} level, in a planned and rigorous development, without unreasonable costs due to specialist
+techniques. More complete and rigorous development artifacts, deeper testing, methodical VA and PT with
+\textbf{moderate} attack potential\\
+EAL6 & high assurance from security engineering techniques applied to a rigorous development environment, for a
+``premium'' TOE protecting \textbf{high-value assets} against significant risks. It requires \textbf{formal models of
+the security policy} and proof of correspondence; methodical VA and PT with \textbf{high} attack potential\\
+EAL7 & for security TOEs in \textbf{extremely high risk} situations or when the value of the assets justifies the
+higher costs. In practice it is today applicable only to TOEs with \textbf{very tightly focused} security
+functionality, amenable to extensive formal analysis\\
+\bottomrule
+\end{tabularx}
+\end{center}
+According to the lecturer, in EAL5 the correspondence between requirements, design and implementation is based on
+(semi)formal models with minimal rigor; in the last two levels one moves progressively towards a completely formal
+evaluation, with evidence that formal techniques were used during development.
+
+% ---------------------------------------------------------------------
+\section{Certifications in practice}
+\label{sec:cert-practice}
+% ---------------------------------------------------------------------
+\subsection{Distribution by EAL}
+Slide~43 reports the number of CC certifications per level (data from the CC website, 2021). An approximate reading
+of the bar chart:
+\begin{center}
+\small
+\begin{tabular}{l r @{\hspace{3em}} l r}
+\toprule
+\textbf{Level} & \textbf{approx.} & \textbf{Level} & \textbf{approx.}\\
+\midrule
+EAL1 & 25 & EAL4+ & 325\\
+EAL1+ & $<$5 & EAL5 & 10\\
+EAL2 & 105 & EAL5+ & 330\\
+EAL2+ & 260 & EAL6 & 0\\
+EAL3 & 30 & EAL6+ & 90\\
+EAL3+ & 65 & EAL7 & $<$5\\
+EAL4 & 30 & EAL7+ & $\approx 0$\\
+\bottomrule
+\end{tabular}
+\end{center}
+The message is qualitative: very few certifications at levels 7 and 7+, most of them at intermediate levels, with the
+\term{augmented} levels (EAL2+, EAL4+, EAL5+) much more frequent than the plain ones.
+\slidefig[0.6]{07-SecurityCertification/p43}{Slide 43, Security Certification: number of CC certifications by EAL
+(CC website, 2021).}
+
+\subsection{Example: operating systems}
+Slide~44 collects examples of operating system certifications: an article ``Ubuntu is EAL2 certified'' (2019), the
+evaluated configuration of Ubuntu 18.04.4 LTS (Server), the certification report of the Swedish body CSEC for Ubuntu
+Server 18.04 LTS (2020) and the announcement of the CC certification of Red Hat Enterprise Linux 9.0. In class the
+lecturer added that the situation evolves: Ubuntu was certified up to a certain version and then no longer, while Red
+Hat Enterprise Linux continues to be; operating systems are typically certified at EAL4 or EAL5.
+\slidefig[0.6]{07-SecurityCertification/p44}{Slide 44, Security Certification: examples of operating system
+certifications (Ubuntu, Red Hat Enterprise Linux).}
+
+\begin{example}[certificate and certification report, demo on \lec{2026-11-03}{03/11}]
+On the portal, in the operating systems category, one finds the products certified in the last five years (including
+versions of macOS and of Linux). For each:
+\begin{itemize}
+  \item the \textbf{certificate}: a short document that identifies exactly the product, the reference protection
+        profiles and the level, in the example \textbf{EAL4+}, i.e., EAL4 \term{augmented} with one more assurance
+        requirement than those of level~4;
+  \item the \textbf{certification report}: all the details on what was provided by development, how the independent
+        testing was carried out and with what results.
+\end{itemize}
+\end{example}
+
+\subsection{Does a vulnerability found in the PT make certification fail?}
+Question asked by the lecturer in class (\lec{2026-11-03}{03/11}): during the independent penetration testing of a
+product for which EAL4+ is requested, the tester finds a vulnerability. Does the product pass the evaluation?
+\begin{itemize}
+  \item The level \textbf{is not lowered}: whoever submits the product \textbf{declares} a level and the evaluation
+        verifies whether it is reached. If it is not, the certificate is not issued; the product can be resubmitted
+        with a different declaration.
+  \item The decisive point is not so much the severity of the vulnerability as the \textbf{attack potential}. If the
+        vulnerability is exploitable with the attack potential foreseen by the requested level, certification is not
+        obtained; if exploiting it requires a higher attack potential, certification is obtained.
+  \item This is why reports sometimes contain vulnerabilities that emerged in the PT but that require an attack
+        potential higher than that of the certified level.
+\end{itemize}
+
+\begin{warning}[what a certificate guarantees]
+A certificate at a certain EAL does not say that the product is free of vulnerabilities: it says that, with the
+techniques and effort foreseen by that level, no vulnerabilities exploitable with the corresponding attack potential were
+found.
+\end{warning}
+
+\paragraph{Costs.} According to the lecturer certification is \textbf{expensive}: the laboratory must be accredited and
+employ qualified personnel. The price depends on many factors (type of product, complexity of the evaluation): one asks
+for a quote and decides. For large companies it is not a problem, for small ones it can be.
+
+% ---------------------------------------------------------------------
+\section{Standards for application sectors}
+\label{sec:cert-sectors}
+% ---------------------------------------------------------------------
+The Common Criteria are a general standard. Alongside them there are many ``companion'' standards for specific sectors,
+often based on the CC (slide~45):
+\begin{itemize}
+  \item ISA/IEC 62433 (security of industrial automation and control systems);
+  \item GSMA Network Equipment Security Assurance Scheme;
+  \item FIPS 140-2 (security evaluation of cryptographic modules);
+  \item OWASP Application Security Verification Standard (which includes the OWASP Top Ten,
+        Chapter~\ref{cap:vulnerabilities});
+  \item IoT Security Testing Framework;
+  \item ISO-SAE 21434 (Road Vehicles -- Cybersecurity Engineering);
+  \item and others.
+\end{itemize}
+
+\subsection{ISO-SAE 21434}
+In automotive, cybersecurity is a recent topic: according to the lecturer the threats appeared in the last five to ten
+years, while before the main problem was \textbf{safety}. ISO-SAE 21434 is in fact inspired by an earlier safety
+standard, \textbf{ISO 26262}, and covers the \textbf{entire product life cycle} (slide~46). The aspects covered are
+mostly \textbf{organizational}:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Level} & \textbf{Examples}\\
+\midrule
+Organizational cybersecurity management & governance, policy, culture, tools, processes\\
+Project-dependent cybersecurity management & responsibilities, planning, reuse, updates\\
+Distributed cybersecurity activities & customer--supplier responsibilities and interactions\\
+Continual cybersecurity activities & ongoing risk assessment, vulnerability management\\
+Development activities & concept, product development, production, operations/maintenance, decommissioning\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\slidefig[0.6]{07-SecurityCertification/p46}{Slide 46, Security Certification: ISO-SAE 21434 and its levels of
+cybersecurity activities.}
+The technical part most relevant to the course is the one on development activities, which follows the process
+suggested by the safety standard and indicates the activities to perform in each phase to be compliant. To define
+assurance levels the standard refers to the \textbf{Common Criteria}: one can evaluate and certify a single vehicle
+component or the final product, but usually it is done for each component.
+
+\paragraph{Life cycle coverage (slide~47).} The diagram shows a cycle that goes through concept, product development,
+production, operations and maintenance, with \textbf{cybersecurity risk management} at the center; one exits the cycle
+with \textbf{decommissioning}, i.e., the end of cybersecurity support.
+\slidefig[0.6]{07-SecurityCertification/p47}{Slide 47, Security Certification: ISO-SAE 21434 life cycle coverage.}
+
+\begin{note}
+Slide~47 was not commented on separately in class: the lecturer listed the phases while presenting slide~46, and in
+that stretch the transcript is noisy (around 00:39--00:40 of \lec{2026-11-03}{03/11}).
+\end{note}
+
+\paragraph{Concept and development: the V model (slide~48).}
+\begin{center}
+\begin{tikzpicture}[
+  bx/.style={draw, rounded corners=2pt, fill=polblu!8, font=\scriptsize, align=center, minimum height=7mm,
+             text width=2.6cm},
+  >={Stealth}]
+  \node[bx] (cc) at (0,2.6) {Cybersecurity\\Concept};
+  \node[bx] (cv) at (7,2.6) {Cybersecurity\\Validation};
+  \node[bx] (d1) at (1.0,1.0) {Design};
+  \node[bx] (i1) at (6.0,1.0) {Integration/\\Verification};
+  \node[bx] (d2) at (1.8,-0.3) {Design};
+  \node[bx] (i2) at (5.2,-0.3) {Integration/\\Verification};
+  \draw[rounded corners=3pt, black!50] (-0.9,-1.0) rectangle (7.9,1.75);
+  \node[font=\scriptsize\bfseries, anchor=west] at (-0.85,1.55) {Product Development};
+  \draw[<->, orange!80!black, thick] (cc) -- (cv);
+  \draw[<->, polblu, thick] (cc) -- (cc|-0,1.75);
+  \draw[<->, polblu, thick] (d1) -- (i1);
+  \draw[<->, polblu, thick] (d2) -- (i2);
+  \draw[<->, polblu, thick] (d1) -- (d2);
+  \draw[<->, polblu, thick] (8.8,0.6) -- (9.5,0.6) node[right, font=\scriptsize] {verification};
+  \draw[<->, orange!80!black, thick] (8.8,0.0) -- (9.5,0.0) node[right, font=\scriptsize] {validation};
+\end{tikzpicture}
+\end{center}
+From the \textbf{concept} one goes down through progressively more refined design phases to the implementation; then
+one goes back up with integration and verification of the components, up to the subsystem or the complete vehicle. The
+checks at each integration step, as well as the comparison between a design and the corresponding integrated product,
+between a high-level and a low-level design, or between the concept and the first design, are \textbf{verification}
+activities, which can be performed with different rigor. The comparison between concept and final product is instead a
+\textbf{validation}, because at the concept level there is no completely formal model (the distinction is the one of
+Chapter~\ref{cap:assessment}).
+
+The lecturer's message: beyond the Common Criteria, sector standards give more detailed prescriptions on how to organize
+development, evaluation and certification for particular classes of products.
+
+% ---------------------------------------------------------------------
+\begin{summary}
+\begin{itemize}
+  \item Security assurance = confidence that an entity meets its security requirements. It is obtained with assurance
+        techniques (controls, development methodologies, assessment), classified by rigor (formal, semi-formal,
+        informal) and by phase (policy, design, implementation, operational).
+  \item Evaluation: techniques employed (assurance effort) and results. Certification: evidence of the techniques and of
+        the methodology, independent and accredited evaluators.
+  \item Common Criteria (ISO 15408): merging of national standards; the goal is comparability. They do not fix the
+        development process, the methodology (constrained, CEM as reference) or the regulatory framework (national
+        evaluation scheme).
+  \item TOE (+ guidance) with SFRs and SARs; TSF = parts on which compliance with the SFRs depends; PP
+        (implementation-independent, for a category) vs ST (for a specific TOE). Sufficiency and correctness of the
+        TSF are evaluated.
+  \item Evaluation (criteria + CEM methodology + scheme) $\to$ results $\to$ optional, administrative certification
+        $\to$ public registry. CCRA: authorizing vs consuming nations; in Italy OCSI, now within ACN.
+  \item Functional and assurance requirements: class, family, component (single requirement), element (smallest
+        unit). Assurance elements: developer action (D), evidence (C), evaluator action (E). Effort: rigor, depth,
+        scope.
+  \item Key assurance classes: ADV (ARC, FSP, IMP, INT, SPM, TDS), ATE (COV, DPT, FUN, IND), AVA (VAN only, 5
+        components: survey/Basic $\to$ methodical/High).
+  \item EAL1--EAL7: discrete and ordered; one moves up by adding families or raising components. EAL1 functionally
+        tested, \ldots, EAL7 formally verified, designed and tested; most certifications are at intermediate levels
+        (often augmented).
+  \item A vulnerability found in the PT blocks certification only if it is exploitable with the attack potential of the
+        declared level.
+  \item Sector standards based on the CC, including ISO-SAE 21434 (automotive, inspired by ISO 26262, entire life
+        cycle, V model with verification and validation).
+\end{itemize}
+\end{summary}
+
+\begin{tocheck}
+\begin{itemize}
+  \item Slide~30 indicates 2 components for ADV\_INT, but the table on slide~35 requires component~3 for EAL6 and EAL7:
+        the two slides contradict each other (the table has been checked against the PDF).
+  \item ``The three highest levels require formal methods'' and ``EAL5 is the first level with formal methods'' are
+        statements by the lecturer; the slides say \term{semiformally} for EAL5 and EAL6 and \term{formally} only for
+        EAL7.
+  \item The values of the table on the distribution by EAL are read by eye from the chart on slide~43 (which reports no
+        numbers). In class the lecturer said that there was a single EAL7+ certification, but in the chart the EAL7+ bar
+        is not visible.
+  \item Slide~44 explicitly cites ``Ubuntu is EAL2 certified'', while orally the lecturer said that operating systems
+        are typically certified at EAL4 or EAL5: the two pieces of information need to be reconciled. The versions
+        mentioned orally (Ubuntu up to 18, RHEL 9.4) are not in the slides either.
+  \item Certificate validity (five years, shown on the portal) and EUCC come only from the spoken lecture; slide~19 only
+        says that OCSI's functions passed to ACN in 2022.
+  \item The suffixes D, C, E of the assurance elements are associated with the three types (developer action, evidence,
+        evaluator action) based on the example on slide~27; slide~26 does not make them explicit.
+\end{itemize}
+\end{tocheck}

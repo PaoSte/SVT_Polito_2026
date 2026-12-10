@@ -1,0 +1,98 @@
+% =====================================================================
+\lecture{02/12/2026}{Software protection: economics, evaluation and techniques}
+  {Prof.~Cataldo Basile}
+  {assets; economics of MATE attacks; market and categories; potency and Collberg's criteria; layered protection
+   and overhead; code and data obfuscation; white-box cryptography; attacking obfuscation; anti-debugging;
+   anti-tampering and attestation; code mobility and code splitting; diversification}
+\label{lec:2026-12-02}
+% =====================================================================
+
+\begin{note}[Source]
+Automatic transcript of the recording (\code{20261202\_lecture\_25}, about 93 minutes), revised. Slides:
+\emph{\_06\_SoftwareProtection}, slides~7--50 (PDF page numbering); slides~51--59 (watermarking, mobile apps, case
+study) were not covered. The last sentences of the transcript and some repetitions (e.g.\ ``I'm going to see the
+test'', 01:20:55) are meaningless ASR fragments and were ignored; ``Colbert/Convert'' stands for Collberg,
+``ashes'' for \term{hashes}.
+\end{note}
+
+\section{Summary}
+Prof.~Basile completes the software protection started on \lec{2026-11-25}{25/11}. Starting from the
+\textbf{assets} and the \textbf{economics} of MATE attacks, he shows that protections do not stop the attacker but
+raise the time and cost of the attack and reduce the gain. He discusses the market, the categories, how to measure
+effectiveness (\textbf{potency} and Collberg's criteria), \textbf{layered protection} and overhead, then reviews the
+techniques (code and data obfuscation, white-box cryptography, how they are attacked, anti-debugging,
+anti-tampering, code mobility, code splitting, diversification). This lecture ends the theory of his part
+(Ch.~\ref{cap:protection}).
+
+\section{Practical notices}
+\begin{itemize}
+  \item \textbf{End of Prof.~Basile's theory}: this lecture closes his whole theoretical part. Labs remain: the
+        one on \textbf{angr} and, as far as can be understood from the transcript, other final labs (the sentence is
+        confused: ``we now just missed the two, one lab on anger and the final two labs'').
+  \item The lecturer says goodbye with ``see you, half of you, tomorrow'': the next day (03/12) there is a lab for
+        one of the two groups.
+  \item The lecture lasted longer than planned (it had been announced as about an hour and a half).
+\end{itemize}
+
+\begin{exam}[Prof.~Basile's indications]
+\begin{itemize}
+  \item Only anti-tampering protections \textbf{without secure hardware} are covered: those with secure hardware and
+        coprocessors (remote attestation, slide~47) belong to another course (Advanced Information Systems Security)
+        and are \textbf{outside the syllabus} of Security Verification and Testing.
+  \item Final message: individual techniques look trivial or breakable, but combined in many layers they resist as
+        long as the business needs; this is the common thread to remember.
+\end{itemize}
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Assets and economics of MATE attacks}: anti-reverse engineering, obfuscation and anti-tampering
+        delay the attack; diversification and renewability reduce the gain; the practical principle of slide~11
+        (Sec.~\ref{sec:sp-economics}).
+  \item \textbf{Market and categories} of protections (Sec.~\ref{sec:sp-market}).
+  \item \textbf{Evaluating protections}: potency, objective metrics vs.\ empirical experiments, Collberg's criteria,
+        layered protection, overhead, the Skype case (Sec.~\ref{sec:sp-evaluation}).
+  \item \textbf{Code obfuscation}: renaming, string encryption, control flow flattening, branch functions, opaque
+        predicates, split/merge, virtualization, just-in-time opcodes, packing (Sec.~\ref{sec:sp-obfuscation}).
+  \item \textbf{Data obfuscation and white-box cryptography}, with the DCA, DFA and code lifting attacks
+        (Sec.~\ref{sec:sp-data}).
+  \item \textbf{Attacking obfuscation}: SMT solvers, MBA simplifiers, symbolic execution, tools and LLMs
+        (Sec.~\ref{sec:sp-attacks}).
+  \item \textbf{Anti-debugging} (self-debugging) and \textbf{anti-tampering} (code guards, software attestation)
+        (Sec.~\ref{sec:sp-anti}).
+  \item \textbf{Code mobility and client-server code splitting} (Sec.~\ref{sec:sp-online}).
+  \item \textbf{Diversification} (Sec.~\ref{sec:sp-diversification}); slides not covered (Sec.~\ref{sec:sp-extra}).
+\end{itemize}
+
+\section{Remarks from class}
+\begin{itemize}
+  \item Companies add protection layers until performance becomes unacceptable and then remove some ``like at the
+        deli counter''.
+  \item Code guard reactions must be delayed (random crashes in cracked versions, a cracked game that slows down
+        until the player goes back to the original).
+  \item Security through obscurity is ``wrong'' in principle, but buys the extra days or weeks that are exactly the
+        goal.
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item Slides~51--59 (watermarking and fingerprinting, mobile app attack surface and RASP, mobile platform
+        attestation and standards, case study of the three-level license check) \textbf{not covered} in class: to
+        be clarified whether they are part of the syllabus.
+  \item Slide~37 (attacking obfuscation with symbolic execution) was not discussed explicitly; the content is taken
+        from the slide.
+  \item Unclear final notices: which labs remain besides the angr one (``the final two labs'') and which group
+        ``half of you tomorrow'' refers to.
+  \item The course covering remote attestation is given as ``advanced information system security'' with
+        ``Professor Leo'' (name probably garbled by the ASR): to be checked.
+  \item The lecturer says MBAs are removed with ``standard ILP solvers''; slide~36 speaks of dedicated simplifiers
+        and of solvers to verify equivalence: the slide is followed.
+  \item Figures stated only orally: 80\% of a game's copies sold in the first two weeks; cybercrime turnover over a
+        thousand billion; dynamic analysis 1000--10,000 times costlier than static; Skype with ``100'' and then ``a
+        thousand'' guards and about a year to remove them; four-hour experiment with students, about seven years
+        ago.
+  \item Company names cited only orally (uncertain ASR: ``Dirdato'', ``Clockware'', ``Bautaxan''): omitted, only
+        those of slide~12 are reported.
+\end{itemize}
+\end{tocheck}

@@ -1,0 +1,69 @@
+% =====================================================================
+\lecture{06/10/2026}{Soundness, verification techniques and introduction to security protocols}
+  {Prof.~Riccardo Sisto}
+  {theorem proving for dynamic systems; soundness and completeness; model checking vs theorem proving; state
+   exploration; theorem proving techniques; Horn clauses; security protocols; Needham-Schroeder attack; symbolic
+   and computational models}
+\label{lec:2026-10-06}
+% =====================================================================
+
+\begin{note}[Source]
+Reviewed automatic transcript of the recording. Slides: \emph{04-FormalVerification} (slides~12--21, with a quick
+recap of slides~9--11 at the start) and \emph{05-ProtocolVerification} (slides~1--10). The first minutes of the
+recording are fragmentary because of an audio problem: only the recap of the possible outcomes of model checkers
+and theorem provers can be recovered.
+\end{note}
+
+\section{Summary}
+The lecture closes the general part on formal verification and moves to the concrete case of security protocols.
+First, how a theorem prover can verify temporal-logic properties of a transition system, and why the translation of
+the model into a theory must be at least \textbf{sound}; then a comparison of model checking and theorem proving and
+their techniques. The second part introduces security protocols, shows with Needham-Schroeder how hard it is to find
+attacks by hand, and distinguishes the \textbf{symbolic} (Dolev-Yao) and \textbf{computational} approaches.
+
+\section{Practical notices}
+\begin{itemize}
+  \item From the next lecture the course covers \textbf{ProVerif}, the symbolic protocol verification tool, which
+        will also be the topic of the \textbf{second lab}.
+\end{itemize}
+
+\begin{exam}[stressed in class]
+Of the two properties of the translation from Kripke structure to theory, \textbf{soundness} is ``extremely
+important'': it guarantees that a proved theorem really holds in the system. Completeness is desirable but not
+essential; without it there can be false positives.
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Theorem proving for dynamic systems.} A theory made of the temporal-logic axioms plus axioms generated
+        automatically from the Kripke structure; the proof may not be found even if it exists
+        (Ch.~\ref{cap:formal-verif}).
+  \item \textbf{Soundness and completeness.} Definitions with respect to $K$; soundness alone is what matters, lack of
+        completeness gives false positives (Ch.~\ref{cap:formal-verif}).
+  \item \textbf{Model checking vs theorem proving.} Counterexamples vs proofs, what each can conclude, the time limit of
+        model checking (Ch.~\ref{cap:formal-verif}).
+  \item \textbf{State exploration.} Explicit (Spin) and symbolic (BDD, nuSMV) exploration, reachability analysis for
+        $\Box P$, finite-state requirement and state explosion (Sec.~\ref{sec:fv-limits}); Spin and Uppaal as
+        example tools. The lecturer noted that even a non-exhaustive search increases confidence.
+  \item \textbf{Theorem proving techniques.} Proof assistants (Coq, HOL, PVS) and automated provers (SETHEO, Vampire);
+        Horn clauses and logic programming, with the answer to a question from the class: in propositional logic
+        everything is decidable, with predicate logic resolution may not terminate (Ch.~\ref{cap:formal-verif}).
+  \item \textbf{Security protocols.} Goals and focus on application-level cryptographic protocols; even a password
+        hash in a remote key store or a signed auto-update is already a custom protocol (Sec.~\ref{sec:prot-intro}).
+  \item \textbf{Needham-Schroeder.} The three-message protocol and Lowe's 1995 man-in-the-middle attack found with
+        model checking; why protocols are hard to verify (concurrent sessions, arbitrary attackers)
+        (Sec.~\ref{sec:prot-intro}).
+  \item \textbf{Symbolic and computational models.} Dolev-Yao attacker and perfect cryptography vs bit strings,
+        polynomial-time attackers and reductions (CryptoVerify); what each model leaves out
+        (Sec.~\ref{sec:prot-models}).
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item The first minutes (about 00:03--00:09) are almost lost: the recap of slides~9--11 is reconstructed from
+        fragments and may have included more.
+  \item The last seconds before the goodbyes are unintelligible in the transcript: there may have been a concluding
+        remark on the comparison between the two approaches.
+\end{itemize}
+\end{tocheck}

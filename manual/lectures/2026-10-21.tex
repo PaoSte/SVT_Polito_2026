@@ -1,0 +1,71 @@
+% =====================================================================
+\lecture{21/10/2026}{OWASP Top 10 and Common Criteria}
+  {Prof.~Riccardo Sisto}
+  {OWASP Top 10:2025, methodology and trend; relations between classifications; security assurance and
+   certification; Common Criteria: goals, approach, TOE, TSF, PP, ST; CCRA; SFRs; SARs; Development class}
+\label{lec:2026-10-21}
+% =====================================================================
+
+\begin{note}[Source]
+Reviewed automatic transcript of the recording (\code{20261021\_lecture\_12}). Slides: \emph{06-SoftwareVulnerabilities},
+slides~24--41 (end of the deck), then, from about 00:39, \emph{07-SecurityCertification}, slides~1--30. The date is
+inferred from the recording's file name. During the lecture the lecturer showed the Common Criteria portal and the
+OCSI portal live: information not in the slides is marked ``according to the lecturer''.
+\end{note}
+
+\section{Summary}
+The lecturer completes the vulnerability classifications (\lec{2026-10-14}{14/10}) with the 2025 \textbf{OWASP Top
+10}: hybrid methodology, the ten categories, the comparison with 2017 and the relations with Seven Kingdoms and CWE Top
+25. He then starts the deck on evaluation and certification standards: \textbf{security assurance}, how it is obtained
+and measured, and the \textbf{Common Criteria} (ISO 15408) with TOE, TSF, PP and ST, the evaluation and certification
+process, mutual recognition (CCRA) and the hierarchy of functional and assurance requirements, stopping at the
+\textbf{Development} class.
+
+\section{Practical notices}
+\begin{itemize}
+  \item Web vulnerabilities already seen in the web applications course will not be covered in depth; those not yet
+        seen will be covered later.
+  \item Sisto's next lecture completes the assurance requirements and shows how to reach a quantitative measure of
+        security (assurance levels); then the study of software vulnerabilities resumes.
+\end{itemize}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{OWASP Top 10:2025.} Hybrid methodology (8 categories from data, 2 from a survey), incidence rate, the
+        ten categories; for the lecturer, cryptographic failures are the kind of weakness tools like ProVerif can
+        detect, and insecure deserialization is among the most dangerous. Answering a question: the categories'
+        CWE sets are disjoint, but CWEs form a hierarchy, so the assignment is partly arbitrary
+        (Sec.~\ref{sec:vuln-owasp}).
+  \item \textbf{Trend and relations.} Changes since 2017 (Broken Access Control first, hard for classic static
+        analysis, but LLM-assisted tools are changing this); Time and State and API Abuse have no OWASP counterpart;
+        all Top 25 CWEs fall into OWASP categories (Sec.~\ref{sec:vuln-owasp}, Sec.~\ref{sec:vuln-relations}).
+  \item \textbf{Security assurance.} Confidence that requirements are met, assurance techniques by rigor and phase,
+        evaluation vs certification, product vs process standards; asked how to measure security, students proposed
+        VA/PT and the severity of the findings (Sec.~\ref{sec:cert-assurance}).
+  \item \textbf{Common Criteria.} History, goals (comparability, confidence), approach (only criteria; CEM;
+        national evaluation schemes), document structure (Sec.~\ref{sec:cert-cc}).
+  \item \textbf{Key concepts.} TOE, TSF, PP, ST, sufficiency and correctness of the TSF, the evaluation context with
+        optional certification, and the CC portal shown in class (certificates usually valid five years, according
+        to the lecturer) (Sec.~\ref{sec:cert-concepts}, Sec.~\ref{sec:cert-process}).
+  \item \textbf{CCRA.} Authorizing vs consuming nations; Italy's OCSI, now in ACN; according to the lecturer new
+        European certificates follow the common EUCC scheme (Sec.~\ref{sec:cert-process}).
+  \item \textbf{SFRs.} Class, family, component, functional element; the FIA\_UAU example; list of classes
+        (Sec.~\ref{sec:cert-sfr}).
+  \item \textbf{SARs and the Development class.} Assurance evaluation techniques, assurance effort (rigor, depth,
+        scope), developer/evidence/evaluator elements, the AVA\_VAN example, SAR classes, ADV families
+        (Sec.~\ref{sec:cert-sar}).
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item Certificate duration (five years) and EUCC are cited only orally; slide~19 only says that OCSI's functions
+        moved to ACN in 2022.
+  \item Unintelligible transcript in several places (about 00:03:30, 00:46:00, 00:51:50, 01:00:24, 01:03:00,
+        02:06:58), including a student's question before 01:18:33 on the relation between SFRs and SARs.
+  \item In the description of \code{ADV\_SPM} the transcript is confused (``existing model''): the content follows
+        slide~30.
+  \item The lecture stops at slide~30 of \emph{07}; the Tests class (slide~31), the Vulnerability Assessment class
+        (slide~32) and the EAL levels (slide~33 onward) remain.
+\end{itemize}
+\end{tocheck}

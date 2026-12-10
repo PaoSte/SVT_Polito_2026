@@ -1,0 +1,93 @@
+% =====================================================================
+\lecture{28/10/2026}{Mitigations, ROP, format strings and reverse engineering tools}
+  {Prof.~Cataldo Basile}
+  {service privileges; DEP, canary, ASLR/PIE; ROP and return-to-libc; reverse engineering; ELF and DWARF;
+   GOT/PLT and RELRO; format string attack; disassemblers and CFG; radare2; decompilers and Ghidra;
+   debuggers and breakpoints}
+\label{lec:2026-10-28}
+% =====================================================================
+
+\begin{note}[Source]
+Automatic transcript of the recording (\code{20261028\_lecture\_14}, about 148 minutes), revised. Slides:
+\emph{\_03\_BunaryExploitation}, slides~22--38 (end of the deck), and \emph{\_04\_StaticAndDynamicAnalysis},
+slides~1--43 (PDF page numbering).
+\end{note}
+
+\section{Summary}
+Prof.~Basile resumes the shellcode of \lec{2026-10-27}{27/10} and presents the three classic mitigations
+(\textbf{DEP}/W\^{}X, \textbf{stack canary}, \textbf{ASLR}), then how attackers bypass DEP by reusing code
+(\textbf{ROP}, \textbf{return-to-libc}). The second part opens the reverse engineering deck: ELF and DWARF,
+\textbf{GOT/PLT} and \textbf{RELRO}, the \textbf{format string attack}, disassemblers and CFGs, radare2,
+decompilers (Ghidra) and a first look at debuggers, in preparation for the next day's lab
+(Chs.~\ref{cap:binary} and~\ref{cap:dynamic-analysis}).
+
+\section{Practical notices}
+\begin{itemize}
+  \item \textbf{Lab on 29/10}: crack-me (understand a program and alter it by patching the binary or extracting
+        data from the code), buffer overflow, basic format string attack; no GOT overwrites via format strings.
+        The second group does the lab the following week (Ch.~\ref{cap:lab-3}).
+  \item Bypassing canaries and ASLR is not covered: it belongs to next semester's Offensive Security course.
+        The lecturer may re-propose past years' optional ROP/return-to-libc exercises.
+  \item For format strings, the lecturer recommends the Ca' Foscari University of Venice page cited on
+        slide~19 of \emph{\_04}.
+  \item To modify a binary with radare2 you need \code{-w}: work on a copy of the file.
+  \item Debuggers and breakpoints continue in the next lecture; what was shown is enough for the lab.
+\end{itemize}
+
+\begin{exam}[Prof.~Basile's indications]
+\begin{itemize}
+  \item Right after ROP and return-to-libc the lecturer says ``these attacks'' are out of the exam syllabus;
+        the mitigations and the principle of the techniques must still be understood.
+  \item For format strings the key is having the \textbf{stack layout} in mind: if it changes even slightly,
+        the attack no longer works.
+\end{itemize}
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Shellcode and service privileges}: services today drop root privileges, so an exploit lands
+        with reduced rights (Sec.~\ref{sec:bin-overflow}).
+  \item \textbf{DEP, stack canary, ASLR/PIE}: each makes attacks costlier rather than impossible
+        (Sec.~\ref{sec:bin-mitigations}).
+  \item \textbf{ROP and return-to-libc}: gadgets chained via \code{ret}; ret2libc is easier when the libc base
+        is known (Sec.~\ref{sec:bin-reuse}).
+  \item \textbf{Reverse engineering}: definition, purposes, abstraction levels (Sec.~\ref{sec:ad-re}).
+  \item \textbf{ELF, readelf/objdump, DWARF} (Sec.~\ref{sec:ad-elf}).
+  \item \textbf{GOT, PLT, lazy binding, GOT attacks and RELRO} (Sec.~\ref{sec:ad-got}).
+  \item \textbf{Format string attack}: reading the stack with \code{\%x}, arbitrary reads with \code{\%y\$s},
+        writes with \code{\%n} (Sec.~\ref{sec:ad-format}).
+  \item \textbf{Disassemblers}: linear sweep vs.\ recursive traversal, overlapping instructions
+        (Sec.~\ref{sec:ad-disasm}); \textbf{control flow graph} (Sec.~\ref{sec:ad-cfg}).
+  \item \textbf{Interactive disassemblers and radare2} commands (Sec.~\ref{sec:ad-radare2}).
+  \item \textbf{Decompilers and Ghidra} (Sec.~\ref{sec:ad-decompiler}).
+  \item \textbf{Debuggers, software and hardware breakpoints} (Sec.~\ref{sec:ad-debugger}).
+\end{itemize}
+
+\section{Remarks from class}
+\begin{itemize}
+  \item Q\&A: why ROP if ret2libc exists? When the libc base is unknown, when the goal does not map to libc
+        functions, or when \code{/bin/sh} is not in memory; attackers try ret2libc first (minutes instead of
+        days).
+  \item With DEP a failed attack crashes the service, and crashes draw the administrators' attention.
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item The lecturer attributes the shellcode of slide~22 to FreeBSD, but hesitantly (``if I don't
+        remember''): to be checked.
+  \item Figures stated only orally: about 100 buffer overflows found in a month in Internet Explorer,
+        protections widespread in mainstream systems around 2004--2006, average time between attack and
+        discovery of about a month (previously 3--5 months), hardware breakpoints ``up to four, eight in the best
+        cases''.
+  \item In the \code{\%n} example the transcript says 14 for \code{ctr2}, slide~18 says 15: the slide is
+        followed.
+  \item It is unclear whether the exam exclusion concerns only return-to-libc or also ROP (the sentence follows
+        the explanation of both): to be clarified with the lecturer.
+  \item On partial RELRO the lecturer himself says it is unclear how the section layout interacts with ASLR.
+  \item Slides~34--35 (\code{rabin2} and other utilities) were only mentioned; the details are taken from the
+        slides.
+  \item The lecture stops at slide~43 of \emph{\_04} (breakpoints); the next one resumes from debuggers
+        (slide~44, gdb cheatsheet) and tracing.
+\end{itemize}
+\end{tocheck}

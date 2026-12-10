@@ -1,0 +1,89 @@
+% =====================================================================
+\lecture{24/11/2026}{Tracing and fuzzing: ptrace, strace, ltrace, AFL++ and continuous fuzzing}
+  {Prof.~Cataldo Basile}
+  {limits of debuggers; tracing; ptrace and its misuse; strace and ltrace; kernel tracing; fuzz testing and
+   history; workflow, seed corpus, harness, oracle; coverage; fuzzer classifications; pros and cons; tools,
+   libFuzzer, OSS-Fuzz; AFL++; stopping criteria, corpus minimization, parallel fuzzing, dictionaries;
+   continuous fuzzing}
+\label{lec:2026-11-24}
+% =====================================================================
+
+\begin{note}[Source]
+Automatic transcript of the recording (\code{20261124\_lecture\_22}, about 72 minutes), revised. Slides:
+\emph{\_04\_StaticAndDynamicAnalysis}, slides~44--51 (end of the deck), and \emph{\_05\_Fuzzying\_Concolic},
+slides~1--23 (PDF page numbering). Slide~44 (gdb cheatsheet) is not discussed. The switch between decks happens
+around minute 14. Between \lec{2026-10-28}{28/10} and this lecture Prof.~Basile held only labs, not recorded.
+Some ASR fragments around the deck change were ignored; ``fudzing'', ``FADS'', ``fasted'' in the transcript stand
+for \term{fuzzing}.
+\end{note}
+
+\section{Summary}
+Prof.~Basile closes the static and dynamic analysis deck with \textbf{tracing}, less invasive and cheaper than a
+debugger: \textbf{ptrace} and its abuse, \textbf{strace}, \textbf{ltrace} and a mention of kernel tracers. He then
+opens the \textbf{fuzzing} deck: idea, history, workflow, uses, coverage, classifications, pros and cons. The
+second half covers tools, mainly \textbf{AFL++} (commands, logs, stopping criteria, corpus minimization, parallel
+fuzzing, dictionaries), and ends with \textbf{continuous fuzzing} (Chs.~\ref{cap:dynamic-analysis}
+and~\ref{cap:fuzzing}).
+
+\section{Practical notices}
+\begin{itemize}
+  \item The next lecture (\lec{2026-11-25}{25/11}) resumes with \textbf{gcov} (coverage), then angr and the start
+        of software protection.
+  \item Exploiting system calls (regaining control after a syscall, bypassing other mitigations) is too advanced
+        and \textbf{will not be covered}.
+\end{itemize}
+
+\begin{exam}[Prof.~Basile's indications]
+\begin{itemize}
+  \item No need to know how to use kernel tracers (Ftrace, trace-cmd): it is enough to know that the kernel is
+        not analyzed with gdb or similar tools but with a different family of tools, because it runs differently
+        from a normal executable.
+  \item The lecturer insists that fuzzing gives \textbf{no guarantee} of finding bugs, and that high coverage does
+        not guarantee the absence of bugs.
+\end{itemize}
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{From debuggers to tracing}: debuggers are invasive and labor-intensive; tracing is less complete
+        but cheap (Sec.~\ref{sec:ad-debugger}, Sec.~\ref{sec:ad-tracing}).
+  \item \textbf{ptrace}: tracer and tracee, one tracer per thread (relevant to anti-debugging,
+        Sec.~\ref{sec:sp-anti}), malicious use and how to restrict it (Sec.~\ref{sec:ad-tracing}).
+  \item \textbf{strace, ltrace and kernel tracing} (Ftrace, trace-cmd) (Sec.~\ref{sec:ad-tracing}).
+  \item \textbf{Fuzz testing: idea and history} (Sec.~\ref{sec:fuzz-intro}).
+  \item \textbf{Workflow}: seed corpus, harness, oracle, triage (Sec.~\ref{sec:fuzz-workflow}).
+  \item \textbf{Uses, effectiveness and coverage}; what can be fuzzed (Sec.~\ref{sec:fuzz-uses}).
+  \item \textbf{Classifications}: black/grey/white box; generation-based, mutational, model-based; dumb and smart;
+        pros and cons (Sec.~\ref{sec:fuzz-classes}).
+  \item \textbf{Tools}: libFuzzer (in-process), OSS-Fuzz, Defensics (Sec.~\ref{sec:fuzz-tools}).
+  \item \textbf{AFL++}: commands, output, stopping criteria, \code{afl-cmin}/\code{afl-tmin}, parallel fuzzing,
+        dictionaries (Sec.~\ref{sec:fuzz-afl}).
+  \item \textbf{Continuous fuzzing} in CI (Sec.~\ref{sec:fuzz-continuous}).
+\end{itemize}
+
+\section{Remarks from class}
+\begin{itemize}
+  \item If ptrace is used for debugging, it must not be left active in production.
+  \item ltrace is more interesting than strace for an attacker: it shows the libc functions used, e.g.\ to find
+        the libc base and bypass ASLR with a single command.
+  \item Fuzzers are \textbf{dual use}; today, according to the lecturer, analyzing code with LLMs is probably more
+        effective for attackers. For him, fuzzing should become part of continuous integration.
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item Slide~44 (gdb cheatsheet) was not discussed in class: presumably covered by the initial recap on
+        debuggers.
+  \item Figures stated only orally: about 900 kernel bugs found by OpenAI with about 1.5 million (tokens or spend,
+        unclear); the three example values 50, 100, 110 for the ``less than 100'' condition.
+  \item On the history of fuzzing the transcript is confused (``Microsoft bought Protoss'', ``founded a separate
+        company''): the dates of slide~4 are followed (Microsoft \emph{funds} PROTOS in 2002).
+  \item The lecturer says libFuzzer is ``not much maintained anymore'' without knowing why; slide~15 specifies:
+        supported for bug fixes, no longer actively developed.
+  \item The \code{afl-tmin} command is on the slide without arguments: the full syntax was not shown.
+  \item Slides~18 (logs) and~22 (dictionaries) were discussed only partly; details taken from the slides.
+  \item The lecture stops at slide~23 of \emph{\_05} (continuous fuzzing); the next one resumes from gcov
+        (slide~24).
+\end{itemize}
+\end{tocheck}

@@ -1,0 +1,856 @@
+% =====================================================================
+% Course manual -- Chapter: security assessment
+% Sources: lectures 22/09 (final part), 23/09, 24/09 (first half);
+%          slides 02-SecurityAssessmentIntro, 1--54
+% =====================================================================
+\chapter{Security assessment: vulnerabilities, severity and techniques}
+\label{cap:assessment}
+\sources{\lec{2026-09-22}{22/09}, \lec{2026-09-23}{23/09}, \lec{2026-09-24}{24/09}}{02-SecurityAssessmentIntro, slides 1--54}
+
+Assessing the security of a system ultimately means \textbf{looking for its vulnerabilities} and the
+exploits that make them exploitable. This chapter builds the necessary vocabulary (what a vulnerability is,
+how it is born and dies, where it is documented, how severe it is) and then presents the map of assessment
+techniques: static and dynamic, white and black box, for networked systems and for software. Study references
+given in the slides: C.~McNab, \emph{Network Security Assessment} (3rd ed., O'Reilly, 2017) and
+D.~Gollmann, \emph{Computer Security} (3rd ed., Wiley, 2011), ch.~13.
+
+% ---------------------------------------------------------------------
+\section{Key concepts}
+% ---------------------------------------------------------------------
+\subsection{Asset, threat, risk, control}
+The first diagram of the course (slide~2) links the basic cybersecurity concepts through precise relations:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Subject} & \textbf{Relation} & \textbf{Object and meaning}\\
+\midrule
+Threat & \term{exploits} & a vulnerability: the threat materializes by exploiting a weakness of the system\\
+Vulnerability & \term{exposes} & the assets, i.e.\ what has value and must be protected\\
+Threat, vulnerability & \term{increase} & the security risk\\
+Security risk & \term{devalues} & the assets (which \term{have} an asset value)\\
+Security control & \term{protects against} / \term{reduces} & the threats / the risk (protocols, authentication\ldots)\\
+Security risk & \term{indicates} & the security requirements, usually defined after a risk analysis\\
+Security control & \term{enforces} & the security requirements\\
+Security requirement & \term{underwrites} & the asset value\\
+\bottomrule
+\end{tabularx}
+\end{center}
+In practice: the risk is analyzed; if it is not acceptable, security requirements are set and controls are
+introduced to enforce them.
+
+\slidefig{02-SecurityAssessmentIntro/p02}{Slide 2, Security Assessment: relations among threat, vulnerability, asset, risk, control and requirement.}
+
+\subsection{Weakness, vulnerability, exploit, attack}
+The second diagram (slide~3) goes one level down and describes the chain that leads from the error to the damage.
+
+\slidefig{02-SecurityAssessmentIntro/p03}{Slide 3, Security Assessment: from weakness to vulnerability, exploit, attack and impact.}
+
+\begin{definition}[weakness and vulnerability]
+A \textbf{weakness} is a general type of flaw (e.g.\ SQL injection). A \textbf{vulnerability} is
+an \textbf{instance} of a weakness in a specific product, usually in a specific version (which will later be
+fixed). The lecturer's analogy: the weakness is the \emph{class}, the vulnerability the \emph{object}. This applies
+to software, hardware and configurations.
+\end{definition}
+
+\begin{itemize}
+  \item A vulnerability is \term{exploitable by means of} an \textbf{exploit}: the practical way of exploiting it,
+        usually a script that automates the attack. It can be a simple string (SQL injection) or something
+        complex and non-deterministic. A vulnerability is \emph{exploitable} if an exploit exists.
+  \item The \textbf{attacker} can use the exploit, which \term{enables} an \textbf{attack}.
+  \item The attack can cause a \textbf{failure/incident}, which has an \textbf{impact} on the asset and is a
+        \textbf{violation of the security policy} (another name for the security requirement), i.e.\ of what specifies
+        the protection of the asset.
+\end{itemize}
+
+\subsection{Definition of vulnerability}
+\begin{definition}[vulnerability, slide~4]
+Bug or flaw in the \textbf{design}, \textbf{specification}, \textbf{implementation} (hardware or software) or
+\textbf{configuration} of a specific system component (including a \textbf{third-party library}, the
+\term{exposed logic}) that \textbf{could be exploited} to compromise the security of the system.
+\end{definition}
+
+\begin{itemize}
+  \item Examples: a wrong rule in a firewall configuration (configuration vulnerability); a
+        design that forgets to provide user authentication (design flaw).
+  \item \textbf{Not all bugs are vulnerabilities}: a bug that cannot be exploited to compromise security
+        is useless to an attacker and is not a security vulnerability.
+  \item \textbf{Not all vulnerabilities are bugs}: there is a bug when the functional specifications are not met.
+        A \textbf{weak password} or a \textbf{hard-coded password} in the code does not violate any functional
+        specification, yet it is a vulnerability.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{The vulnerability lifecycle}
+% ---------------------------------------------------------------------
+The \term{vulnerability lifecycle} describes how a vulnerability evolves from when it is introduced to when it
+becomes practically useless, because almost all affected systems have been fixed.
+
+\subsection{Events}
+The lifecycle events (slide~5), with the abbreviation used in the following diagrams:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Event} & \textbf{Abbr.} & \textbf{Meaning}\\
+\midrule
+creation & -- & the vulnerability is introduced, usually without whoever introduces it noticing\\
+discovery & -- & someone discovers it: the developer or, more dangerously, someone else\\
+disclosure & d & it is made public (e.g.\ in a repository); distinct from discovery: one can discover without disclosing\\
+exploit & e & an exploit is created\\
+exploit disclosure & de & the exploit becomes public; it can also be sold on controlled channels (often on the dark web)\\
+patch & p & a patch is created, typically a new version of the product\\
+patch publication & pp & the patch is made available\\
+patch applied & -- & the patch is installed on most systems: end of the lifecycle\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Each event changes the risk: without an exploit the vulnerability is not very dangerous; with an exploit the risk rises;
+with a \textbf{public} exploit it rises further, because anyone can launch it. A published patch does \textbf{not}
+lower the risk immediately: it takes time for it to be installed in the instances in use.
+
+\subsection{States: three sequential flows}
+The lecturer splits the lifecycle into three independent flows, each purely sequential (slide~8):
+\begin{center}
+\begin{tikzpicture}[
+  st/.style={draw, rounded corners=2pt, fill=polblu!8, font=\scriptsize, align=center,
+             minimum height=7mm, text width=2.0cm},
+  ev/.style={font=\scriptsize\itshape, above},
+  >={Stealth}, node distance=4mm and 17mm]
+  \node[st] (a1) {vulnerability\\absent};
+  \node[st, right=of a1] (a2) {present but\\not known};
+  \node[st, right=of a2] (a3) {known\\privately};
+  \node[st, right=of a3] (a4) {known\\publicly};
+  \draw[->] (a1) -- node[ev]{creation} (a2);
+  \draw[->] (a2) -- node[ev]{discovery} (a3);
+  \draw[->] (a3) -- node[ev]{disclosure} (a4);
+  \node[st, below=9mm of a2] (e1) {exploit\\absent};
+  \node[st, right=of e1] (e2) {exploit\\created};
+  \node[st, right=of e2] (e3) {exploit\\public};
+  \draw[->] (e1) -- node[ev]{exploit} (e2);
+  \draw[->] (e2) -- node[ev]{exploit discl.} (e3);
+  \node[st, below=5mm of e1] (p1) {patch\\absent};
+  \node[st, right=of p1] (p2) {patch\\created};
+  \node[st, right=of p2] (p3) {patch\\public};
+  \draw[->] (p1) -- node[ev]{patch} (p2);
+  \draw[->] (p2) -- node[ev]{patch publ.} (p3);
+\end{tikzpicture}
+\end{center}
+A final state can be added to these, ``patch applied to most systems''.
+
+\slidefig{02-SecurityAssessmentIntro/p08}{Slide 8, Security Assessment: the three sequential flows of the vulnerability lifecycle.}
+
+\subsection{The overall diagram and the scenarios}
+Combining the three flows yields a state diagram with \textbf{many possible paths} (slide~9), whose
+transitions are labeled with the abbreviations p, e, d, de, pp (or combinations such as d+de, d+pp when two events are
+simultaneous). The color of the states indicates the risk level.
+\begin{itemize}
+  \item From ``absent'' one can only move, with the creation, to ``present but not known'' (zero risk, nobody knows it);
+        with the discovery one enters ``known privately'' and the risk starts to rise.
+  \item From ``known privately'' there are three possible next events:
+        \textbf{p} (the developer discovered it and creates the patch), \textbf{e} (someone else discovered it and creates an
+        exploit), \textbf{d} (it is disclosed). Of the three, the state reached with the exploit is the riskiest: someone
+        already knows how to exploit the vulnerability and the developer may know nothing about it.
+  \item The states in which an exploit exists form the \term{exploitable} region; within it, those with a public
+        exploit form the \term{exploit public} region. At the bottom is the \term{patch public} region.
+  \item \textbf{Patch publication and disclosure usually happen together} (d+pp): publishing a patch
+        automatically reveals the existence of the vulnerability.
+  \item The \textbf{maximum} risk occurs with a \textbf{public exploit and no patch}.
+\end{itemize}
+
+\slidefig{02-SecurityAssessmentIntro/p09}{Slide 9, Security Assessment: combined state diagram of the vulnerability lifecycle, with risk regions.}
+
+\subsection{Zero-day and known unknowns}
+\begin{definition}[n-day and zero-day vulnerability]
+In ``\term{n-day vulnerability}'' the number $n$, in the most accepted interpretation, is the number of days that
+the owner, developer or administrator have had to produce a patch. A \textbf{zero-day} is therefore a
+vulnerability known only to others: whoever should fix it knows nothing about it. In the diagram it corresponds to the state
+``known privately with exploit'': one of the most serious situations.
+\end{definition}
+
+\begin{itemize}
+  \item Zero-days are the most interesting ones for \textbf{private repositories}: the exploit does not end up in a
+        public repository but is sold, and it is worth more because it will remain usable for longer.
+  \item In slide~9 the lifecycle bands are labeled \term{Unknown} (present but not known), \term{Known unknowns}
+        (known privately) and \term{Known knowns} (known publicly). Privately known vulnerabilities are
+        \textbf{known unknowns}: we know they exist, but not how many or which ones. They are not ``unknown unknowns'', so
+        they can be taken into account in risk analysis.
+\end{itemize}
+
+\begin{tocheck}
+In class the lecturer cited a study (based on data from organizations that buy zero-days from private
+repositories) according to which, over three years, several dozen new zero-days would appear on average every day, each
+active for about 150 days. Numbers only stated orally (\lec{2026-09-23}{23/09}): the paper is not given in the slides.
+\end{tocheck}
+
+\subsection{Disclosure policies}
+Whoever discovers a vulnerability can behave in two ways (slides~10--11); the diagrams show the \textbf{risk
+curve} over time above the sequence of states traversed.
+
+\begin{definition}[responsible disclosure and grace time]
+In \textbf{responsible} (or \term{coordinated}) \textbf{disclosure} whoever discovers the vulnerability (often also creating an
+exploit to demonstrate it) communicates it \textbf{privately to the developer only} and grants a \textbf{grace time}
+(e.g.\ 30 days) to fix it before making it public.
+\end{definition}
+
+Slide~10 compares two outcomes:
+\begin{itemize}
+  \item \textbf{patch in time}: the patch (p) is ready before the deadline; disclosure and patch publication
+        happen together (d+pp) and the risk stays \textbf{moderate} for the whole period. Moderate but not zero:
+        someone else might independently discover the vulnerability and create a private exploit.
+  \item \textbf{grace time expired without a patch}: the vulnerability is published together with the exploit (d+de) and the
+        risk \textbf{rises quickly}, staying high until the patch is created (p), published (pp) and applied.
+\end{itemize}
+The grace time is usually decided by whoever finds the vulnerability, or it is set by the rules of the \textbf{bug bounty
+programs} of large companies (which pay a reward to those who comply with them); without a program it is negotiated.
+For open source little changes: there is still someone who manages the project.
+
+\slidefig{02-SecurityAssessmentIntro/p10}{Slide 10, Security Assessment: risk over time with responsible disclosure (patch in time vs grace time expired).}
+
+\begin{definition}[full disclosure]
+In \textbf{full disclosure} the vulnerability is published immediately, without first contacting the developer (at most
+informing them at the same time): it amounts to a \textbf{grace time of zero}. In the example of slide~11, after
+d+de the risk grows strongly until the developer, also driven by reputation, releases the patch.
+\end{definition}
+
+\slidefig{02-SecurityAssessmentIntro/p11}{Slide 11, Security Assessment: risk over time with full disclosure and the vulnerability window.}
+
+\begin{definition}[vulnerability window]
+The \textbf{vulnerability window} (or \term{window of exposure}) goes from the \textbf{discovery} to the moment when the risk
+practically returns to zero, i.e.\ when most systems have been fixed. It measures (usually in days) how long a system
+remains exposed.
+\end{definition}
+
+\begin{warning}[the area counts, not the duration]
+To measure exposure, the \textbf{area under the risk curve} matters more than the length of the window:
+responsible disclosure often produces longer windows but with low risk.
+\end{warning}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{X X}
+\toprule
+\textbf{Responsible disclosure} & \textbf{Full disclosure}\\
+\midrule
+limited risk if the developer fixes within the grace time &
+high risk peak after publication, until the patch\\
+with a long grace time, companies flooded with reports tend to \textbf{postpone} the fix &
+forces the developer to act immediately\\
+during the grace time users \textbf{do not know} they are exposed (also to any zero-days found by others) &
+everyone knows immediately and can react (e.g.\ uninstall the software until there is a patch)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The debate on which one is better is open; much depends on the length of the grace time.
+
+% ---------------------------------------------------------------------
+\section{Vulnerability repositories}
+% ---------------------------------------------------------------------
+Discovered and disclosed vulnerabilities are collected in repositories (slides~6--7).
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Repository} & \textbf{Maintainer} & \textbf{Content}\\
+\midrule
+CVE (Common Vulnerabilities and Exposures) & MITRE & assigns a \textbf{unique ID} to every accepted vulnerability
+(after a check); little information of its own, many references to other sources\\
+CWE (Common Weakness Enumeration) & MITRE & catalog of \textbf{weaknesses} (the ``classes''), organized in a hierarchy\\
+NVD (National Vulnerability Database) & NIST (USA) & vulnerability database that enriches the CVE records\\
+CERT vulnerability notes & CERT & collections of incident response teams (there are several); own
+numbering, different from CVE IDs\\
+Private (e.g.\ Exodus Intelligence, Zerodium) & companies & information \textbf{sold} by subscription, for example to
+large companies that want to know whether their products are affected\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{example}[what a CVE record and a CWE entry contain]
+In the demo in class (\lec{2026-09-23}{23/09}) the lecturer opened a CVE record about an SQL injection.
+\begin{itemize}
+  \item \textbf{CVE record}: ID, description (above all which versions of the product are affected), vendor, product and
+        versions, linked CWE, \textbf{CVSS} score with its vector, external references, exploitation status
+        (in the example ``exploitation: none'').
+  \item Linked \textbf{CWE entry}, here \textbf{CWE-89} (\term{Improper Neutralization of Special Elements used in an SQL
+        Command}): description; consequences on confidentiality, integrity, availability; \textbf{mitigations} ordered
+        by development phase (architecture and design, implementation\ldots); affected languages and technologies;
+        likelihood of exploit; concrete examples; CVEs that are instances of it; \textbf{detection methods}. CWE-89 is a child of
+        CWE-943, more general: the hierarchy can be navigated in both directions, and CVE and CWE are linked both ways.
+  \item \textbf{NVD}: for the same record it added little; however, sometimes the CVSS is missing in CVE and can be found in NVD.
+\end{itemize}
+Moral: to get all the information it is worth consulting \textbf{several databases}. There are also tools that
+query them automatically and look for public exploits (Ch.~\ref{cap:va}).
+\end{example}
+
+\begin{note}[publication rate]
+The number of new vulnerabilities published every day grows steadily, with a strong acceleration between 2025 and 2026,
+partly because AI-based tools find them easily (the lecturer's remark in class).
+\end{note}
+
+% ---------------------------------------------------------------------
+\section{CVSS: measuring severity}
+% ---------------------------------------------------------------------
+There are so many vulnerabilities that one must decide which ones to address first: a measure of
+\textbf{severity} is needed.
+
+\subsection{Principles}
+\begin{itemize}
+  \item \textbf{CVSS} (Common Vulnerability Scoring System) is the best-known scoring standard; it is issued and managed by
+        \textbf{FIRST} and provides a quantitative measure of severity, a number in $[0,10]$ (slide~12).
+  \item There are several versions (1, 2, 3, 3.1, 4), with improvements based on criticism of the previous ones and without
+        abrupt changes. The full documentation and a calculator are on the FIRST website.
+  \item Severity combines \textbf{several metrics}; each takes a \textbf{discrete value}; the values form the
+        \textbf{CVSS vector}, from which an algorithm (also in online calculators) computes the score (slide~13).
+  \item Underlying idea: a vulnerability is severe if it is \textbf{easy to exploit} \emph{and} has a high \textbf{impact}
+        on the assets. If either aspect is low, the score is not high.
+  \item CVSS is not the only scoring system, but it is the most widespread.
+\end{itemize}
+
+\begin{example}[CVSS 4.0 vector, slide~13]
+\code{CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N}\\
+It reads: version 4.0; attackable over the network (AV:N), low complexity (AC:L), no attack requirements (AT:N),
+high privileges needed (PR:H), no interaction by other users (UI:N); low impact on confidentiality and
+integrity of the vulnerable system (VC:L, VI:L), none on availability (VA:N) and none on subsequent systems
+(SC:N, SI:N, SA:N).
+\end{example}
+
+\subsection{Metric groups}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+\textbf{Group} & \textbf{What it measures} & \textbf{Notes}\\
+\midrule
+\textbf{Base} & \textbf{intrinsic} characteristics, constant over time and across environments; split into
+\term{exploitability metrics} (how easy is it to exploit?) and \term{impact metrics} (what is the impact of exploitation?) &
+it is what is found in \textbf{public repositories}\\
+Temporal (or Threat) & time-varying characteristics: where the vulnerability is in its lifecycle (e.g.\
+is there a public exploit?) & optional\\
+Environmental & how the product is installed; are there security controls that mitigate (e.g.\ a perimeter
+firewall that limits access from outside)? & optional; depends on the environment, so it cannot be in a
+public repository\\
+Supplemental & other context characteristics (e.g.\ does the system control a safety-critical system?) & optional\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The optional groups (slides~14, 19) allow customized assessments: whoever knows their own environment starts from the
+base metrics in the repository and computes, with the calculator, the actual severity in their own context.
+
+\slidefig{02-SecurityAssessmentIntro/p14}{Slide 14, Security Assessment: CVSS metric groups.}
+
+\slidefig{02-SecurityAssessmentIntro/p19}{Slide 19, Security Assessment: optional metric groups (Threat, Environmental, Supplemental).}
+
+\begin{exam}[CVSS base metrics]
+The lecturer said that the base metrics are ``the main ones we study'', because they are the ones reported in
+public repositories and independent of time. It is worth knowing their names, abbreviations, meaning and values.
+\end{exam}
+
+\subsection{Base metrics: exploitability}
+In the slides superscripts indicate the CVSS versions in which a metric or a value exists (e.g.\ PR$^{3,4}$); the values
+are listed from \textbf{most} to \textbf{least} severe (slides~15--16).
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l X X}
+\toprule
+\textbf{Metric} & \textbf{Abbr.} & \textbf{Question} & \textbf{Values}\\
+\midrule
+Attack Vector & AV & how remote can the attacker be? (more remote $\Rightarrow$ more severe) &
+N Network (arbitrarily remote), A Adjacent (direct connection), L Local (device, terminal),
+P Physical$^{3,4}$\\
+Attack Complexity & AC & are specific actions on the target needed (e.g.\ evasion of protections)? &
+L Low (no $\Rightarrow$ repeatable exploit), H High (yes)\\
+Attack Requirements & AT & does success depend on deployment or execution conditions not controlled
+by the attacker? & N None (no), P Present (yes)\\
+Authentication & Au$^2$ & how many times must the attacker authenticate to the vulnerable system? &
+N None, S Single, M Multiple\\
+Privileges Required & PR$^{3,4}$ & what privileges must the attacker have before the attack? &
+N None (not even authentication), L Low (user), H High (administrator)\\
+User Interaction & UI$^{3,4}$ & must users other than the attacker take part? &
+N None (the attacker suffices), P Passive (participation without an active role), A Active\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\begin{itemize}
+  \item \textbf{AC}: an attack is complex when it has a low probability of success, for example because one has to
+        evade the countermeasures of modern systems (such as those against buffer overflows): it takes time and experience.
+        With AC:L the exploit succeeds (almost) deterministically.
+  \item \textbf{AT}: in previous versions it was included in AC, then it was separated. If the conditions are
+        present the severity decreases, because fewer installations are affected.
+  \item \textbf{Au} and \textbf{PR}: having to be authenticated, or to hold certain privileges, is an obstacle for the attacker
+        (without credentials they must first find a way to obtain them).
+  \item \textbf{UI}: the typical case of required interaction is \textbf{phishing}.
+\end{itemize}
+
+\subsection{Base metrics: impact}
+The impact metrics follow the three classes of requirements \textbf{confidentiality, integrity, availability}; their
+organization changes across versions (slides~17--18).
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Versions} & \textbf{Metrics} & \textbf{Values and meaning}\\
+\midrule
+2, 3 & C, I, A & impact on the vulnerable system: C Complete, P Partial, N None\\
+3 & S (Scope) & can the vulnerability affect resources governed by another \term{authorization scope}?
+C Changed (yes), U Unchanged (no)\\
+4 & VC, VI, VA & impact on the \textbf{vulnerable system}: H High, L Low, N None\\
+4 & SC, SI, SA & impact on the \textbf{subsequent systems}: H High, L Low, N None\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The \term{subsequent systems} are other systems (or people) that the vulnerable system controls or exposes and on which its
+failure can have an effect. Version 4 removes the Scope because it had a purpose similar to SC, SI, SA, and renames the
+values (High/Low/None instead of Complete/Partial/None) without really changing their meaning.
+
+\slidefig{02-SecurityAssessmentIntro/p18}{Slide 18, Security Assessment: CVSS v4 impact metrics on the vulnerable and subsequent systems.}
+
+\begin{tocheck}
+\begin{itemize}
+  \item In slide~15 the AT metric has no version superscript, while in class the lecturer presented it as separated
+        from AC only in recent versions: the sources do not make it certain in which versions it appears.
+  \item In class the lecturer once said that the vulnerable/subsequent system distinction exists ``in versions 3 and
+        4'', but right after attributed it to version 4 only, as slide~18 does (superscript $^4$). The slide was followed.
+\end{itemize}
+\end{tocheck}
+
+% ---------------------------------------------------------------------
+\section{Security assessment}
+% ---------------------------------------------------------------------
+\subsection{Common idea and mix of techniques}
+To assess the security of a system one must look for its \textbf{vulnerabilities} (ideally all of them, which is normally
+impossible) and the related \textbf{exploits} (slide~20). It is the same task as the attacker's, with the opposite purpose, and
+whoever performs the assessment can often use \textbf{more information} than an attacker (e.g.\ the firewall configuration of
+the company network). A \textbf{mix of techniques} is used, depending on the budget:
+\begin{itemize}
+  \item testing techniques: \textbf{vulnerability assessment}, \textbf{penetration testing};
+  \item techniques that examine the system and documentation without executing them: \textbf{code analysis}, \textbf{formal verification},
+        \textbf{auditing}.
+\end{itemize}
+
+\begin{definition}[verification and testing]
+\textbf{Verification} means checking whether a system satisfies its requirements, with any technique: it includes
+testing. Testing is not exhaustive: \textbf{it can show the presence of errors, not their absence}, and the same holds
+for security testing. This is why it normally makes no sense to rely on a single technique.
+\end{definition}
+
+\subsection{Types of systems and objectives}
+Any computer-based system can be the target of an assessment (slide~21): \textbf{hardware}, \textbf{software},
+\textbf{systems}, i.e.\ distributed systems (network infrastructures, distributed applications),
+\textbf{cyber-physical} systems (e.g.\ the control of a plant or of a hospital machine) and hybrid systems.
+
+The objectives (slide~22) define three perspectives:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Perspective} & \textbf{Who and on what}\\
+\midrule
+Assessment during development & a vendor on the software it develops; an administrator on the system they manage\\
+Assessment by the user & vendor or administrator on a product developed by third parties (including libraries integrated
+into their own software)\\
+Certification & vendor or administrator want to provide a security certification of their own product or
+system\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{V\&V in the development lifecycle}
+Systems and software follow similar phases (slide~23), each with an associated security activity: requirements analysis
+and specification (\textbf{risk assessment}, security policies), design (\textbf{design security}, e.g.\ the
+authentication mechanisms), implementation and integration (\textbf{implement/integrate security}), operation
+(\textbf{setup/manage security}: configuration, alarm management). Each phase produces an artifact: requirements
+spec., design spec., implementation.
+
+\slidefig{02-SecurityAssessmentIntro/p23}{Slide 23, Security Assessment: security activities, artifacts, validation and verification in the development process.}
+
+\begin{definition}[validation and verification]
+\textbf{(Security) validation} compares an artifact with the \textbf{informal requirements}, i.e.\ with what the customer
+has in mind. \textbf{(Security) verification} checks that an artifact is \textbf{internally consistent} (e.g.\
+policies that do not contradict each other, code that compiles) or \textbf{consistent with another artifact} (e.g.\ the design satisfies
+the requirements specification).
+\end{definition}
+On requirements and design mainly \textbf{reviews} are used; testing requires an implementation to execute (except for
+executable design models).
+
+\subsection{The cost of defects and shift left}
+According to a NIST study (``The Economic Impact of Inadequate Infrastructure for Software Testing'', May 2002;
+slide~24), the cost of fixing \textbf{the same defect} grows with the phase in which it is discovered:
+\begin{center}
+\small
+\begin{tabular}{l c}
+\toprule
+\textbf{Phase} & \textbf{Relative cost}\\
+\midrule
+Requirements analysis and architectural design & 1x\\
+Coding / unit testing & 5x\\
+System integration & 10x\\
+Beta test & 15x\\
+Post-release & 30x\\
+\bottomrule
+\end{tabular}
+\end{center}
+The best practice is therefore not to concentrate V\&V in the implementation alone but to anticipate the search for vulnerabilities:
+this is \textbf{shift left} (the development lifecycle is drawn from left to right). It requires techniques other than testing,
+which needs something to execute.
+
+\subsection{Security certification}
+\begin{definition}[(security) certification, slide~25]
+A \textbf{formal attestation} of security properties of a system or of security capabilities, which:
+\begin{itemize}
+  \item is produced by an \textbf{independent third party} (without conflicts of interest) that is \textbf{accredited} (by
+        bodies that attest its competence);
+  \item includes some form of \textbf{evidence} (e.g.\ tests specified in a reproducible way);
+  \item follows \textbf{recognized criteria}, i.e.\ a certification standard.
+\end{itemize}
+\end{definition}
+Examples of standards: the \textbf{Common Criteria} (CC, ISO/IEC 15408), to certify \textbf{products}; the
+\textbf{SSE-CMM} (System Security Engineering Capability Maturity Model, ISO/IEC 21827), which certifies the
+\textbf{process}, i.e.\ the capabilities of the manufacturing company.
+
+% ---------------------------------------------------------------------
+\section{Classification of techniques}
+% ---------------------------------------------------------------------
+\subsection{Static and dynamic}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+ & \textbf{Static analysis} & \textbf{Dynamic analysis}\\
+\midrule
+What & analyzes the system (requirements, design, documentation, code\ldots) & tests a running instance (testing)\\
+Concrete system needed? & no & yes\\
+Examples & auditing, formal verification & penetration testing\\
+Cost & more expensive: the most expensive analyses are applied only to critical components & --\\
+Exhaustiveness & some techniques can prove the absence of certain errors & less exhaustive: shows the presence of errors,
+not their absence\\
+When & also in the early phases, when fixing costs less & mostly in the final phases\\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slides~26--27.)
+
+\begin{tocheck}
+Slide~27 states that static analysis is ``more expensive''; in class the lecturer specified that it also depends on how
+dynamic analysis is carried out (\lec{2026-09-23}{23/09}).
+\end{tocheck}
+
+\subsection{White, black and grey box}
+Orthogonal to the static/dynamic distinction (slide~28):
+\begin{itemize}
+  \item \textbf{white box}: all information about the system is available (specifications, design documentation,
+        sources\ldots). It finds more vulnerabilities, including those that an attacker could not find;
+  \item \textbf{black box}: no information, it must be extracted from the system itself; the assessor behaves like a
+        \textbf{real attacker};
+  \item \textbf{grey box}: only part of the information, typical when the assessor is external and the owner does not
+        want to hand over sensitive data.
+\end{itemize}
+
+\subsection{Formal verification}
+\begin{definition}[formal verification, slide~29]
+\textbf{Static analysis} of a \textbf{formal model} of the system, i.e.\ of a rigorous and unambiguous mathematical model
+(e.g.\ a state machine, a graph). It provides a very high security \textbf{assurance}, can reach
+\textbf{correctness proofs} (the proof that the model does not have a certain type of weakness) and applies to every type of
+system (hardware, software, systems).
+\end{definition}
+
+\begin{warning}[the proof holds for the model, not for the real system]
+The model is an abstraction that may neglect details, and the implementation may introduce errors. The more
+faithful the model, the stronger the guarantee.
+\end{warning}
+
+\textbf{Development based on formal methods} (slide~30). Formal methods can be used in every phase: formal specification
+of the requirements (whose internal consistency is verified), formal high-level and low-level design (internal
+consistency and correspondence with the level above, up to a proof of correctness of the design). The implementation instead
+is usually not fully formal: programming languages have a formal syntax (grammars) but a
+semantics described in natural language, with possible differences among compilers; there are unofficial formal semantics
+(for C or Java) that allow verification under that interpretation. The step from design to
+implementation therefore remains subject to \term{informal verification}.
+
+\slidefig{02-SecurityAssessmentIntro/p30}{Slide 30, Security Assessment: system development based on formal methods.}
+
+\textbf{Model extraction} (slide~31). If the system was not developed with formal methods one can proceed
+\textbf{a posteriori}: a \textbf{formal model is extracted} from the implementation and verified against the formal
+requirements specification. It does not give certainty, because of the possible gap between model and reality, but it increases confidence.
+Formal specification and verification are developed in Chapters~\ref{cap:formal-spec} and~\ref{cap:formal-verif}, the case of
+protocols in Chapter~\ref{cap:protocols}.
+
+\slidefig{02-SecurityAssessmentIntro/p31}{Slide 31, Security Assessment: model extraction for a-posteriori formal verification.}
+
+\subsection{Security auditing and review}
+\begin{definition}[auditing/review, slides~32--33]
+(Sets of) \textbf{formal meetings} whose purpose is to evaluate security, find vulnerabilities and propose fixes.
+\end{definition}
+\begin{itemize}
+  \item essentially a \textbf{manual} activity, but supported by tools (for software: code navigation and static
+        analysis);
+  \item \textbf{white box};
+  \item carried out in various development phases: \term{policy review}, \term{design review}, \term{code review};
+  \item conducted by \textbf{independent} auditors/reviewers, with the help of the developers;
+  \item typical phases: goal definition and planning, preparation, execution, reporting and sharing
+        of the results.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Security testing of networked systems: VA and PT}
+% ---------------------------------------------------------------------
+For networked systems the testing techniques are \textbf{vulnerability assessment} and \textbf{penetration testing}
+(slide~34). Static techniques also exist: for example, a model is extracted from the firewall configuration and
+analyzed without the system running. The practical part (nmap, GVM, Metasploit) is in Chapter~\ref{cap:va}.
+
+\begin{warning}[legality]
+Security testing is \textbf{illegal} if performed without the \textbf{explicit consent of the owner} of the system
+under test, even with benign purposes: an unagreed port scan is enough.
+\end{warning}
+
+\subsection{Vulnerability assessment}
+\begin{definition}[vulnerability assessment (VA), slide~35]
+Identification (and reporting, usually with the vulnerabilities sorted by severity) of the vulnerabilities of a system.
+\end{definition}
+VA is often identified with the \textbf{network vulnerability assessment} performed by automated scanners such as
+\textbf{Nessus}, which is its cheapest part because it is automated. But it can also include \textbf{host
+assessment} (analysis of a single host at operating-system level, e.g.\ permissions and configurations; example in the slides:
+COPS), static or dynamic analyses, white, black or grey box, and \textbf{manual auditing}.
+
+\textbf{Typical flow of a network scanner} (slide~36):
+\begin{enumerate}[nosep]
+  \item user input (e.g.\ address ranges, entry points);
+  \item identification of the \textbf{hosts};
+  \item information on the \textbf{operating system};
+  \item \textbf{open ports};
+  \item \textbf{services} (not always on the standard ports);
+  \item \textbf{applications} and their information (e.g.\ which web server, which version);
+  \item \textbf{vulnerabilities}, by comparison with the databases;
+  \item check that the vulnerabilities \textbf{really exist} (e.g.\ by triggering them);
+  \item \textbf{report}.
+\end{enumerate}
+A scanner only reaches what is reachable: it does not exploit vulnerabilities to get into other parts of the network,
+which is the task of penetration testing.
+
+\slidefig[0.6]{02-SecurityAssessmentIntro/p36}{Slide 36, Security Assessment: typical flow of an automated network vulnerability scanner.}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{X X}
+\toprule
+\textbf{White box VA} (slide~37) & \textbf{Black box VA} (slide~38)\\
+\midrule
+\term{insider's view}, also called \term{administrative approach} & \term{outsider's view}: like a real attacker\\
+knows the real topology, with hosts and middleboxes (firewalls, NAT\ldots): can analyze parts usually invisible
+to the attacker & unknown topology, only public IP addresses known, initially only the DMZ is accessible: must
+find a way to get in from outside\\
+has login credentials (even administrator ones): can analyze configuration files, registries, permissions,
+database contents & no privileges\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The two approaches give different information (slide~39): white box may fail to obtain information about some hosts (e.g.\ if
+credentials are missing) and in any case does not find vulnerabilities unknown to the tool; black box is more
+\textbf{aggressive} (some tools partly exploit the vulnerabilities) and can \textbf{disturb} the operation of the
+system, so one must know what the tool does and configure it. There are hybrid solutions (e.g.\ Nessus) that use
+one approach or the other depending on the configuration and on the available inputs.
+
+\subsection{False positives and false negatives}
+\begin{definition}[false positive, slide~40]
+Vulnerability reported by an automated tool that actually \textbf{does not exist}. Two typical causes:
+\begin{itemize}
+  \item the flaw exists but \textbf{is not exploitable} (e.g.\ because of a countermeasure);
+  \item a network scanner \textbf{does not distinguish} patched software from unpatched software (e.g.\ the patch did not change
+        the version number).
+\end{itemize}
+\end{definition}
+Reports must therefore be analyzed \textbf{critically}; \textbf{penetration testing} is the way to tell true
+from false positives of the VA.
+
+\begin{definition}[false negative, slide~41]
+\textbf{Existing} vulnerability that the tool \textbf{does not report}. They are limited by using \textbf{several different techniques and
+tools} (including manual ones), but \textbf{cannot be eliminated completely}, if only because of vulnerabilities
+that are still unknown.
+\end{definition}
+
+\subsection{Penetration testing}
+\begin{definition}[penetration testing (PT), slide~42]
+Identification of the vulnerabilities of a system and \textbf{attempt to exploit them} to assess what an
+attacker can obtain. It is \textbf{black box}.
+\end{definition}
+The first phases coincide with a black box VA (with static and dynamic techniques), then exploitation follows. The
+report answers three questions: \textbf{which} vulnerabilities could be exploited? \textbf{what} was obtained
+by exploiting them? \textbf{how} can security be improved?
+
+\textbf{Phases} according to the Penetration Testing Execution Standard (\code{pentest-standard.org}, slide~44; existing
+standards are similar to each other):
+\begin{enumerate}[nosep]
+  \item \textbf{pre-engagement}: agreement with the owner on what is allowed (\term{engagement rules});
+  \item \textbf{information gathering}: from the little initial information, also with social engineering, including the
+        assets and their value;
+  \item \textbf{threat modeling}: which assets are most valuable and how to attack them;
+  \item \textbf{vulnerability analysis}: scanners, then priority to the most promising vulnerabilities;
+  \item \textbf{exploitation};
+  \item \textbf{post-exploitation}: what was obtained (e.g.\ privilege escalation, new information) and new analyses
+        starting from there, forming \textbf{chains} of exploits;
+  \item \textbf{reporting}: all the gains obtained and the possible damage (server crashes, theft of confidential data\ldots).
+\end{enumerate}
+
+\subsection{VA and PT compared}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{X X}
+\toprule
+\textbf{VA} & \textbf{PT}\\
+\midrule
+reports \textbf{all} vulnerabilities found (with false positives to analyze) & reports the \textbf{exploitable} ones
+and what is obtained by exploiting them\\
+based mainly on \textbf{automated tools} & based mainly on \textbf{manual activities}\\
+easy & requires a lot of experience\\
+often performed by internal staff & often outsourced\\
+cheap & expensive\\
+performed often (at every significant change) & performed less often, or when a more accurate analysis is needed\\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slide~43.) The lecturer observed that with AI the distinction is fading: tools can already
+automate part of the exploitation, up to creating and running a complete exploit.
+
+% ---------------------------------------------------------------------
+\section{Techniques for software}
+% ---------------------------------------------------------------------
+They are applied throughout the development process and can also be part of system assessments (slide~45). They belong to
+two families: \textbf{code review and static code analysis}, and \textbf{security testing} (dynamic analysis).
+
+\subsection{Static code analysis}
+\begin{itemize}
+  \item \textbf{White box}, on the \textbf{source}: tools typically used to support code reviews
+        (e.g.\ PVS Studio, FindSecBugs).
+  \item \textbf{Black box}, on \textbf{binaries}: decompilers, or tools such as angr that analyze the binary without
+        reconstructing the source.
+\end{itemize}
+If not even the binary is available, as for the server side of a web application, only testing remains. All these
+tools have false positives and false negatives.
+
+\textbf{Flavors of static analysis} (slide~47):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Type} & \textbf{What it does}\\
+\midrule
+Type checking & type checks more advanced than the compiler's\\
+Style checking & violations of good programming rules: not always vulnerabilities, they must be analyzed\\
+Program understanding and navigation & support for the auditor in understanding and navigating the code, rather than direct search\\
+Automated formal verification & model checking, theorem proving, control/data-flow analysis (also used by
+compilers, e.g.\ ``variable may be uninitialized''): all build a model of the code and analyze it\\
+Symbolic execution & despite the name it is \textbf{static}: a kind of simulation of the execution on a model
+of the code\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Software security testing}
+\term{Software security testers} (or \term{application vulnerability scanners}) use several techniques (slides~48--49):
+\begin{itemize}
+  \item \textbf{fuzzing}: generates random inputs to provoke unexpected behavior (crashes, errors) and reports the
+        responsible inputs; unlike classic testing it tries anomalous, not typical, uses;
+  \item \textbf{proxies}: they sit between client and server emulating a \term{man-in-the-middle} attack, observe the
+        traffic and modify it or replay the requests; this is the scheme of \term{web application vulnerability scanners};
+  \item \textbf{debuggers}: not born for testing, they offer features useful to analyze and exploit
+        vulnerabilities;
+  \item \textbf{combination with static analysis}: \textbf{symbolic} and \textbf{concolic execution} are used to
+        find more targeted test inputs.
+\end{itemize}
+
+\subsection{Terminology: SAST, DAST, IAST}
+Here ``testing'' is meant in a broad sense (slide~50).
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+\textbf{Acronym} & \textbf{What it is} & \textbf{Examples in the slides}\\
+\midrule
+SAST (Static Application Security Testing) & \textbf{white box static} analysis of the source & PVS Studio, Coverity,
+FindSecBugs\\
+DAST (Dynamic Application Security Testing) & \textbf{black box dynamic} analysis (vulnerability scan) & OWASP ZAP,
+Acunetix\\
+IAST (Interactive Application Security Testing) & combination of static and dynamic & Acusensor, Contrast Assess,
+Glass Box AppScan\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{X X}
+\toprule
+\textbf{SAST} & \textbf{DAST}\\
+\midrule
+finds \textbf{more} vulnerabilities (it has more information, does not depend on finding the right input) & finds \textbf{fewer}\\
+\textbf{more} false positives (security tools, when in doubt, report) & \textbf{fewer} false positives\\
+used in \textbf{all} development phases & used in the \textbf{last} phases\\
+indicates the \textbf{cause} (the line of code), useful for fixing & does not indicate the cause (black box): shows the symptom,
+e.g.\ a crash\\
+\textbf{library coverage} is a problem (often available only as binaries) & --\\
+each tool covers only some languages or frameworks & independent of language and technology\\
+can take a long time (hours on large code) & --\\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slide~51.) The two approaches are complementary and both are needed. In DevOps cycles, with build pipelines that include
+security analyses and scans (\textbf{DevSecOps}), only sufficiently fast tools can be run.
+
+\subsection{IAST}
+A recent concept that tries to combine static and dynamic analysis (slide~52). It stems from the complexity of modern
+applications, especially web ones, made largely of third-party components: hand-written code is a small fraction
+and static analysis becomes imprecise. Main ideas:
+\begin{itemize}
+  \item an \textbf{agent} runs \textbf{inside} the running application, inserted through \textbf{code
+        instrumentation};
+  \item the agent sees the code and all the details of the execution, but analyzes \textbf{only the code actually
+        executed};
+  \item it can run \textbf{continuously}, even in production (at a performance cost);
+  \item reports are \term{live}, generated and updated continuously.
+\end{itemize}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{X X}
+\toprule
+\textbf{Pros} & \textbf{Cons}\\
+\midrule
+finds many vulnerabilities (like SAST) but with few false positives & not yet available for many languages and
+frameworks\\
+very fast and scalable: suitable for DevSecOps & still little known and adopted\\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slide~53.)
+
+\begin{note}[tool benchmarking]
+There are initiatives to compare tools, for example the OWASP Benchmark Project and the Web Application
+Vulnerability Scanner Evaluation Project (WAVSEP) (slide~54). In class the slide was not discussed: instead the
+lecturer showed the OWASP pages with the lists of static analysis and vulnerability scanning tools.
+\end{note}
+
+% ---------------------------------------------------------------------
+\begin{summary}
+\begin{itemize}
+  \item Weakness = class, vulnerability = instance in a product/version; exploit = practical way of exploiting it. A
+        vulnerability is an \textbf{exploitable} bug or flaw (design, specification, implementation, configuration): not all
+        bugs are vulnerabilities and not all vulnerabilities are bugs.
+  \item Lifecycle: creation, discovery, disclosure, exploit, exploit disclosure, patch, patch publication,
+        application. Maximum risk with a public exploit and no patch; zero-day = unknown to whoever must
+        fix it (known unknowns).
+  \item Responsible disclosure (grace time) vs full disclosure (zero grace time); the vulnerability window goes from
+        discovery to near-zero risk, but the area under the risk curve is what counts.
+  \item Repositories: CVE (ID), CWE (weaknesses, hierarchy), NVD, CERT, private ones; it is worth consulting more than one.
+  \item CVSS (FIRST, score 0--10, vector of discrete metrics): exploitability base metrics (AV, AC, AT, Au/PR,
+        UI) and impact base metrics (C/I/A and S up to v3; VC/VI/VA and SC/SI/SA in v4); optional groups Threat, Environmental,
+        Supplemental.
+  \item Assessment = looking for vulnerabilities and exploits with a mix of techniques; the earlier defects are found, the less they cost
+        (1x$\to$30x): shift left. Certification: accredited third party, evidence, standards (CC, SSE-CMM).
+  \item Static (expensive, can be done early, can prove absence) vs dynamic (shows only presence); white/grey/black box;
+        formal verification (proof on the model, a-posteriori model extraction); auditing (manual, white box).
+  \item VA (automated, all vulnerabilities, false positives) vs PT (manual, black box, exploits and measures the
+        gain, 7 PTES phases). False negatives can be reduced but never eliminated.
+  \item Software: static analysis (source or binary; type/style checking, navigation, formal verification, symbolic
+        execution) and testing (fuzzing, proxies, debuggers); SAST and DAST complementary, IAST with an instrumented agent.
+\end{itemize}
+\end{summary}

@@ -1,0 +1,81 @@
+% =====================================================================
+\lecture{22/09/2026}{Course introduction and basic concepts}
+  {Prof.~Riccardo Sisto}
+  {lecturers; why security assessment; goals and syllabus; labs and timetable; exam rules;
+   asset, threat, risk, control; weakness, vulnerability, exploit}
+\label{lec:2026-09-22}
+% =====================================================================
+
+\begin{note}[Source]
+Reviewed automatic transcript of the recording. Slides: \emph{01-CourseIntroduction} (all) and
+\emph{02-SecurityAssessmentIntro} (slides~1--4). The date is inferred from what was said in class (labs ``from next
+week, October 1''; Tuesday slot).
+\end{note}
+
+\section{Summary}
+First lecture. Prof.~Sisto introduces himself and his colleagues, explains why assessing security is important and
+hard, and presents goals, syllabus, labs and exam. In the remaining time he starts the first topic, security
+assessment techniques, reviewing the basic terminology and defining \textbf{weakness}, \textbf{vulnerability} and
+\textbf{exploit}. The message: assessing security means looking for vulnerabilities, and neither testing nor any
+other single technique is enough on its own.
+
+\section{Practical notices}
+\begin{itemize}
+  \item \textbf{Lecturers}: Prof.~Riccardo Sisto (course holder; formal methods, head of the NetGroup research
+        group), Prof.~Cataldo Basile (offensive security; also teaches the course of that name), Rosario Rizza
+        (some labs only). Lectures are given by Sisto and Basile.
+  \item No lab in the first week: on Thursday, in the lab slot, there is a lecture in \textbf{virtual classroom}
+        with remote interaction. This is the only exception: otherwise lectures and labs are in person and the
+        virtual classroom is used only for recording.
+  \item \textbf{Labs from October 1}: group A (surnames A--L) from 01/10, group B (M--Z) from 08/10, on alternate
+        weeks, Thursdays 11:30--14:30 in LABINF. Labs are not recorded; lecture recordings are ``best effort''
+        (if one fails, last year's may be provided).
+  \item The full calendar will be published on the teaching portal, and the Escape rules file
+        (\code{Escape\_Rules.pdf}) will be uploaded when available.
+  \item Questions: the course \textbf{Slack} workspace (preferred, public questions so the answer helps everyone);
+        private Slack message or email for personal matters. Office hours by appointment.
+  \item Material on the teaching portal: slides, recommended readings and tutorials (no textbook), reference
+        documents and standards (to consult, not to study), recordings and lab texts. The CTF-style challenges
+        are mainly a way to test oneself on what was studied.
+\end{itemize}
+
+\begin{exam}[rules presented in class]
+\begin{itemize}
+  \item Written exam on the exam platform, in the classroom: \textbf{open and closed} questions, some as
+        \textbf{small exercises} on scenarios similar to the labs. \textbf{Closed book}, \textbf{80 minutes}. Oral
+        exam only if the lecturers ask for it in case of doubts, not at the student's request.
+  \item \textbf{Projects}: few, assigned on merit (CV, exams and grades, experiences such as cyber challenges). The
+        project grade replaces or complements the exam part on the project topic; the written exam on the other
+        parts is still required.
+  \item \textbf{Escape}: up to 2 points added to the final grade, only if the exam is passed, usable in one course only.
+  \item \textbf{Challenges} (CTF style, in the last part of the course): extra points on specific written-exam
+        questions, only if the exam is passed. They must be done \textbf{individually} and require an \textbf{oral
+        discussion} of the solution; being unable to explain the submitted solution gives a \textbf{penalty} (a
+        negative score, not zero). Oral checks will be scheduled around the exam sessions.
+\end{itemize}
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Why security assessment.} Important because of the complexity of cyberspace, the low security
+        quality of products (time-to-market pressure) and the reuse of third-party components; hard because
+        security is not an on/off property, attacks are exploding and the \emph{defender's dilemma} applies (the
+        attacker needs one way in, the defender must consider them all). AI tools help both attackers and
+        defenders, and ``there is no safety without security''.
+  \item \textbf{Goals and syllabus.} Assessment concepts and standards, verification techniques, VA/PT, software
+        vulnerabilities and secure coding, six labs. Verification includes testing, but testing ``can show the
+        presence of bugs, not their absence''; formal verification gives stronger guarantees, and using a single
+        technique rarely makes sense (Ch.~\ref{cap:exam-format}, Ch.~\ref{cap:assessment}).
+  \item \textbf{Key concepts.} Asset, threat, vulnerability, risk, security control and security requirement
+        (Ch.~\ref{cap:assessment}).
+  \item \textbf{Weakness, vulnerability, exploit.} Weakness = class, vulnerability = instance in a specific product
+        version; exploit, attack, incident; definition of vulnerability, with the wrong-firewall-rule and
+        missing-authentication examples (Ch.~\ref{cap:assessment}).
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item The date of the lecture does not appear in the recording: it is reconstructed from the calendar announced in class.
+\end{itemize}
+\end{tocheck}

@@ -1,0 +1,78 @@
+% =====================================================================
+\lecture{07/10/2026}{ProVerif: pi-calculus, secrecy and approximation}
+  {Prof.~Riccardo Sisto}
+  {how ProVerif works and its outcomes; untyped extended pi-calculus; constructors and destructors; handshake
+   protocol; typed pi-calculus and patterns; secrecy; ProVerif script and demo; approximation and false attacks}
+\label{lec:2026-10-07}
+% =====================================================================
+
+\begin{note}[Source]
+Reviewed automatic transcript of the recording. Slides: \emph{05-ProtocolVerification}, slides~11--39. The first
+words of the lecture were lost; the last 13 minutes or so are transcribed without punctuation. For part of the demo
+the lecturer was not sharing his screen: the script syntax is taken from the slides and from the
+\code{handshake1.pv} example provided by the lecturer.
+\end{note}
+
+\section{Summary}
+Lecture devoted to \textbf{ProVerif}, an automatic theorem prover for security protocols based on the Dolev-Yao
+model: the protocol is written in an \textbf{extended pi-calculus}, translated into \textbf{Horn clauses} and analyzed
+by resolution, with attack reconstruction when no proof is found. The lecturer presents syntax, semantics,
+cryptographic primitives, the typed language and the formal definition of \textbf{secrecy}, then a demo on the
+handshake protocol (correct, then broken). He closes with the approximation of Horn clauses: sound but not complete,
+hence possible false attacks.
+
+\section{Practical notices}
+\begin{itemize}
+  \item \textbf{Tomorrow (08/10) is the first lab for the second group.}
+  \item ProVerif will be used in the \textbf{second lab}; only the \textbf{typed version} of the language will be
+        used there, because type checking helps a lot with debugging.
+  \item The examples seen in class will be uploaded to the course material. Those who wish can already install
+        ProVerif following the ``getting started'' file.
+  \item The lecturer uses Visual Studio Code, which has syntax highlighting for ProVerif, and recommends it.
+  \item Next week the remaining features of the tool will be covered.
+\end{itemize}
+
+\begin{exam}[stressed in class]
+\begin{itemize}
+  \item The possible outcomes of a ProVerif analysis and what can be concluded from each.
+  \item It is important to know that ProVerif can report \textbf{false attacks}: the translation into Horn clauses is
+        sound but not complete. Every reported attack must be checked; the case is rare anyway.
+\end{itemize}
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{What ProVerif is.} Logic-programming approach, unbounded sessions, undecidability; outcomes (proved,
+        attack or no attack found, non-termination) and attack reconstruction (Sec.~\ref{sec:prot-proverif}).
+  \item \textbf{Untyped pi-calculus.} Terms, processes, only honest roles are modeled; answering questions, the
+        lecturer specified that processes communicate only through channels (synchronous, no shared memory) and that
+        \code{new} creates a fresh name; operational semantics and rewrite rules (Sec.~\ref{sec:prot-picalc}).
+  \item \textbf{Cryptographic primitives.} Shared-key and public-key encryption, signatures, hashes as constructors
+        and destructors; collision resistance follows from the term algebra, equations for XOR
+        (Sec.~\ref{sec:prot-primitives}).
+  \item \textbf{Handshake protocol.} The two-message protocol and its untyped model (Sec.~\ref{sec:prot-handshake}).
+  \item \textbf{Typed pi-calculus.} Type checking vs type-confusion attacks (found only in the untyped language),
+        declarations, typed processes, patterns, typed handshake (Sec.~\ref{sec:prot-typed}).
+  \item \textbf{Secrecy.} S-Adversary, traces, formal definition and \code{query attacker(s).}
+        (Sec.~\ref{sec:prot-secrecy}).
+  \item \textbf{Script and demo.} Structure of \code{handshake1.pv}, running \code{proverif}, reading the output;
+        removing the \code{checksign} check yields a reconstructed attack, also drawn with \code{-graph}
+        (Sec.~\ref{sec:prot-handshake}).
+  \item \textbf{Approximation and false attacks.} Messages repeatable at will and fresh names only partly distinct;
+        sound over-approximation and the false-attack example of slide~39 (Sec.~\ref{sec:prot-approximation}).
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item A student's question about the handshake (about 01:14--01:17) is mostly unintelligible; only the answer is
+        clear: if the input message is not the one produced by \code{PA}, the process stops.
+  \item In the passage on types and type confusion the transcript is confused (``untyped'' and ``typed'' seem
+        swapped in one sentence): the reconstruction follows the overall sense, i.e.\ that only the untyped language
+        finds type-confusion attacks.
+  \item The demo output and the attack PDF are not in the slides: step numbers and term names (e.g.\ \code{a4},
+        \code{a5}) are not reported; check against the example uploaded by the lecturer.
+  \item Slides~33--39 were covered in this lecture; slide~40 (correspondence properties) will presumably be the
+        starting point of the next one.
+\end{itemize}
+\end{tocheck}

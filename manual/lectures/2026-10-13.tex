@@ -1,0 +1,79 @@
+% =====================================================================
+\lecture{13/10/2026}{ProVerif: correspondence properties and phases}
+  {Prof.~Riccardo Sisto}
+  {authentication and data integrity; correspondence in the handshake; injective correspondence; declarations in
+   queries; general correspondences; event queries for debugging; number of occurrences; phases}
+\label{lec:2026-10-13}
+% =====================================================================
+
+\begin{note}[Source]
+Reviewed automatic transcript of the recording (\code{20261013\_lecture\_09}). Slides:
+\emph{05-ProtocolVerification}, slides~40--46. The date is inferred from the recording's file name. Part of the
+lecture is a demo on ProVerif scripts shown on screen: the syntax is taken from the slides.
+\end{note}
+
+\section{Summary}
+ProVerif continued (\lec{2026-10-07}{07/10}). After secrecy, an \textbf{absence} pattern, the lecturer introduces
+\textbf{correspondence properties}, a \textbf{precedence} pattern between events used for \textbf{authentication}
+and \textbf{data integrity}. On the handshake protocol he shows where to place the events, what happens without the
+signature check and why the \textbf{injective} version fails (a lab exercise). Then declarations in queries, general
+correspondences, event queries as a model-debugging tool, the number of event occurrences and, at the end,
+\textbf{phases}.
+
+\section{Practical notices}
+\begin{itemize}
+  \item The \textbf{next lab} is on ProVerif. One of the tasks will be to understand the attack trace showing why the
+        handshake does not satisfy injective correspondence and to fix the protocol so that it does.
+  \item An example of phases will be shown in the next day's lecture (\lec{2026-10-14}{14/10}), which will complete
+        the discussion of properties.
+\end{itemize}
+
+\begin{exam}[stressed in class]
+\begin{itemize}
+  \item Be able to explain the difference between \textbf{non-injective} and \textbf{injective} correspondence and
+        what constraints each imposes on the number of event occurrences (injective does \textbf{not} impose a
+        one-to-one correspondence).
+  \item Be able to justify the position of events in the model (after the checks in the receiver, before the
+        \code{out} in the sender) and the choice of their arguments.
+\end{itemize}
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Authentication and data integrity.} Asymmetric relation, mutual vs one-way authentication,
+        definitions of slide~40; asked which temporal pattern is needed, the answer is precedence
+        (Sec.~\ref{sec:prot-correspondence}).
+  \item \textbf{Authentication in the handshake.} Events \code{bA}/\code{eB}, their position and arguments, adding the
+        key as a third argument for integrity; demo: without the signature check both secrecy and correspondence
+        become false, with two attack traces (Sec.~\ref{sec:prot-correspondence}).
+  \item \textbf{Injective correspondence.} \code{inj-event}, the trace $e', e, e$; the lecturer confirmed to a student
+        that it rules out replay. Demo: the handshake is not injective. \code{bA} must precede the \code{out} because
+        ProVerif considers every interleaving, otherwise it would report a false attack
+        (Sec.~\ref{sec:prot-correspondence}).
+  \item \textbf{Declarations and general correspondences.} Typed event declarations and query variables, arbitrary
+        terms as arguments, precedence chains, alternatives with \code{|}, an AND operator mentioned orally,
+        \code{query event(e)} as absence (Sec.~\ref{sec:prot-correspondence}, Sec.~\ref{sec:prot-query}).
+  \item \textbf{Debugging with end events.} Queries on \code{endA}/\code{endB} expected to be false; a deliberate
+        error (double \code{getmess}) makes them true (Sec.~\ref{sec:prot-correspondence}).
+  \item \textbf{Number of occurrences.} Non-injective needs only the first $e'$ before the first $e$; injective needs
+        at least as many $e'$ as $e$; equality would also need a response pattern
+        (Sec.~\ref{sec:prot-correspondence}).
+  \item \textbf{Phases.} \code{phase n; P}, sequential phases, lagging processes block; according to the lecturer
+        the phase change happens at an arbitrary instant (Sec.~\ref{sec:prot-phases}).
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item On slide~41, in \code{pB} the signature check uses \code{pk(kpA)}, while the role parameter is \code{pkA};
+        the slide also misses a parenthesis in the \code{out} of \code{pA}. Check against the distributed
+        \code{.pv} file.
+  \item Slide~43 writes \code{inj\_event}, slide~44 and the demo \code{inj-event}: check the correct syntax in the
+        ProVerif manual or the course examples.
+  \item The AND operator in correspondences is mentioned only orally (slide~45 shows only \code{|}).
+  \item At about 00:26:30 and 00:54--00:55 the transcript contains unintelligible fragments; the exact names of the
+        end events in the demo (``end A'', ``end B'') are reconstructed.
+  \item The lecture stops at slide~46 (phases); the phases example and forward secrecy (slide~47) are postponed to
+        the next lecture.
+\end{itemize}
+\end{tocheck}

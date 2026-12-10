@@ -1,0 +1,1224 @@
+% =====================================================================
+% Course manual -- Chapter: static analysis
+% Sources: lectures 03/11 (second part), 04/11, 10/11, 11/11 (first part);
+%          slides 08-StaticAnalysis, 1--61
+% =====================================================================
+\chapter{Static analysis: techniques and tools}
+\label{cap:static-analysis}
+\sources{\lec{2026-11-03}{03/11}, \lec{2026-11-04}{04/11}, \lec{2026-11-10}{10/11},
+  \lec{2026-11-11}{11/11}}{08-StaticAnalysis, slides 1--61}
+
+Static code analysis is one of the two main approaches for finding vulnerabilities in software. Prof.~Sisto
+presents it as an \textbf{application of formal verification}: the tool extracts a formal model from the code and
+checks it against requirements it already knows. The chapter follows the scale of models, from the simplest to the
+richest: tokens, syntax trees and symbol tables, control flow graphs and call graphs (on which data flow analysis
+works, including taint analysis), state models (on which model checking is done, made possible by abstraction and
+approximations), up to symbolic and concolic execution. It closes with the metrics and benchmarks used to evaluate
+tools and the process in which they are used. The common thread is always the same: \textbf{what each technique can
+get wrong}, i.e., whether it produces false positives, false negatives or both. Study reference given on slide~1:
+B.~Chess, J.~West, \emph{Secure Programming with Static Analysis}, Addison Wesley, 2007.
+
+The lecturer warns that some of these concepts were already seen in practice with Prof.~Basile
+(Chapter~\ref{cap:dynamic-analysis}); here the focus is on how the tools work and what one can expect from them
+(\lec{2026-11-03}{03/11}). The C vulnerabilities to which the techniques are applied are in
+Chapter~\ref{cap:vuln-c}.
+
+% ---------------------------------------------------------------------
+\section{Static analysis and testing}
+\label{sec:sa-intro}
+% ---------------------------------------------------------------------
+There are two main approaches for finding vulnerabilities in code (slide~2).
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{X X}
+\toprule
+\textbf{Testing (dynamic analysis)} & \textbf{Static analysis} \\
+\midrule
+executes the code & does not execute the code \\
+checks the behavior for \textbf{some} inputs & checks structure and source, and the behavior for
+  \textbf{all} inputs \\
+fully automatic & partially automatic \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The key difference is the second row: a test sees only the executions it tries, while static analysis reasons on a
+model that represents all possible executions. The price, as we will see, is that this model is an abstraction, and
+abstractions introduce imprecision.
+
+\subsection{White-box and black-box}
+\begin{itemize}
+  \item \textbf{White-box}: the \textbf{source code} is analyzed (examples on slide~3: Spotbugs, PVS-Studio).
+        This is the typical use in support of \textbf{code reviews}.
+  \item \textbf{Black-box}: the \textbf{binaries} are analyzed (example: angr). This is useful for third-party
+        libraries or for vulnerability assessment when the binary is available but not the source; the lecturer
+        likens it to black-box penetration testing, where one has the same information as an attacker
+        (Chapter~\ref{cap:va}).
+\end{itemize}
+
+Even when the source is available it can make sense to analyze the binary, because it contains \textbf{less
+ambiguity} about how the code is interpreted. The same source, compiled with different compilers or versions and for
+different targets (operating system, integer representation\ldots), yields different binaries: the binary describes
+more precisely what will actually be executed (\lec{2026-11-03}{03/11}).
+
+\subsection{Formal and AI-based approaches}
+The slides distinguish two families (slide~4):
+\begin{itemize}
+  \item \textbf{formal or semi-formal approaches}, based on models extracted from the code: they are the ones adopted
+        by most SAST tools available today, and they are the subject of this chapter;
+  \item \textbf{AI-based approaches}, i.e., ML and LLMs, for example to find vulnerabilities and suggest fixes.
+        This is a new approach, evolving very rapidly, not yet common in static analysis tools.
+\end{itemize}
+The AI approach is static analysis too, because the model does not execute the code. The lecturer observes that
+general-purpose LLMs can analyze code, although security-related questions are often blocked; that there are
+specialized models with restricted access precisely because of their effectiveness; and that the two families can be
+combined: an AI agent can in turn use classic tools. The course focuses on the classic approaches, to understand
+their capabilities and limits (\lec{2026-11-03}{03/11}).
+
+% ---------------------------------------------------------------------
+\section{Static analysis as formal verification}
+\label{sec:sa-formal-verification}
+% ---------------------------------------------------------------------
+The schema on slide~5 is that of formal verification (Chapter~\ref{cap:formal-verif}) applied to code:
+\begin{itemize}
+  \item on the implementation side, a \textbf{model extractor} builds a \textbf{formal model} from the code;
+  \item on the requirements side, the informal requirements become a \textbf{formal specification} of the
+        requirements;
+  \item verification checks the model against the specification.
+\end{itemize}
+The peculiarity is that the requirements are usually \textbf{not} written by the user: the tool has its own
+\textbf{knowledge base} of possible vulnerabilities and the corresponding formal requirements, and looks for
+violations, i.e., potential vulnerabilities (\lec{2026-11-03}{03/11}). We will see later that the knowledge base can
+be extended with configuration rules (Section~\ref{sec:sa-use}).
+
+\slidefig{08-StaticAnalysis/p05}{Slide 5, Static Analysis: static code analysis as a form of formal verification
+(model extractor, the tool's knowledge base, formal requirements).}
+
+\subsection{Code is not (fully) formal}
+\begin{warning}[formal syntax, informal semantics (slide~6)]
+The main programming languages have a \textbf{formal syntax} (a grammar) but an \textbf{informal semantics},
+described in words in the standard and therefore potentially ambiguous. Source code alone is not a fully formal
+description: it becomes one only once it is given an \textbf{interpretation}.
+\end{warning}
+
+This is exactly what a compiler does: two compilers are two interpretations, and they can produce executables with
+different behaviors. The model extractor also gives its own interpretation (the ``third'' one on slide~6).
+According to the lecturer, to avoid being tied to a particular compiler the model extractor tries to produce a model
+that is general enough, using \textbf{non-determinism}, i.e., an over-approximation, to include the behaviors of the
+different possible executables (\lec{2026-11-03}{03/11}). The same slide shows the alternative path: from the binary,
+through a \textbf{decompiler} and a model extractor. Even so, something remains unknown (for example the execution
+environment), which again has to be modeled with non-determinism.
+
+\slidefig{08-StaticAnalysis/p06}{Slide 6, Static Analysis: source code as compiler interpretations, the model
+extractor as a third interpretation, and the decompiler path from the binary.}
+
+\subsection{Models as abstractions}
+Models are \textbf{abstractions} of the real code (slide~7). Different model types have different levels of detail
+and enable different analysis techniques, with different \textbf{precision} in describing the code and its behavior.
+Tools often build several models, of increasing precision and complexity: the closer the model is to the code, the
+more precise and the more expensive the analysis. The following sections walk along this scale.
+
+% ---------------------------------------------------------------------
+\section{Model extraction and structural models}
+\label{sec:sa-structural}
+% ---------------------------------------------------------------------
+Extracting the model from the source coincides with the \textbf{first phases of compilation} (slide~8):
+\textbf{lexical analysis} (recognizes the ``words''), \textbf{parsing} (recognizes the ``sentences'', i.e., the
+statements), \textbf{semantic analysis} (gives an interpretation). The later phases, intermediate code generation and
+optimization, are compiler-specific, but they have components shared with static analyzers: some analyses born for
+optimization are also useful to look for vulnerabilities (Section~\ref{sec:sa-dataflow}).
+
+\begin{example}[the models of the first phases (slide~9)]
+For the statement \code{if (x>y) \{...}:
+\begin{itemize}
+  \item \textbf{tokens} (output of lexical analysis): \code{IF}, \code{LPAR}, \code{ID(x)}, \code{GT},
+        \code{ID(y)}, \code{RPAR}, \ldots;
+  \item \textbf{parse tree} (output of parsing): a \code{stmt} that is an \code{if\_stmt} made of \code{IF},
+        \code{LPAR}, \code{expr}, \code{RPAR}, \code{stmt}; the expression is \code{lval GT rval}, the body a
+        \code{block};
+  \item \textbf{abstract syntax tree} plus \textbf{symbol table} (output of semantic analysis): the AST is more
+        compact, without separators and parentheses (an \code{if\_stmt} with the relation \code{relgt} between
+        \code{ID(1)} and \code{ID(2)}); the symbol table maps each key to the identifier and its type
+        (\code{1}: \code{x}, \code{int}; \code{2}: \code{y}, \code{int}).
+\end{itemize}
+\slidefig{08-StaticAnalysis/p09}{Slide 9, Static Analysis: tokens, parse tree, AST and symbol table for
+\code{if (x>y) \{...}.}
+\end{example}
+
+Each of these outputs is already a formal model on which analyses can be performed (slide~10).
+
+\slidefig{08-StaticAnalysis/p10}{Slide 10, Static Analysis: lexical and structural analysis (token scanner,
+structural checker, type/style/dependency checking) on the extracted models.}
+
+\subsection{Token scanner}
+\begin{definition}[token scanner]
+Works on the token sequence only and raises an \textbf{alert when it finds a dangerous keyword}, for example
+\code{strcpy} or \code{gets}.
+\end{definition}
+
+The analysis is simple, fast and \textbf{imprecise}: \code{gets} is always dangerous (it does not limit the number of
+bytes read, hence the risk of buffer overflow), whereas \code{strcpy} can be used correctly, and the alert may be a
+\textbf{false positive} (\lec{2026-11-03}{03/11}). An example of a tool of this kind is Flawfinder
+(Section~\ref{sec:sa-tool}).
+
+\subsection{Structural checker and other analyses on the AST}
+\begin{definition}[structural checker]
+Works on the AST and symbol table, so it knows structure and types, and raises an \textbf{alert when it finds
+anomalous structures} in the AST.
+\end{definition}
+
+\begin{example}[database connection in a static field (slide~10)]
+Rule: a database connection must not be stored in a static field; in Java, an object of type
+\code{java.sql.Connection} must not be in a \code{static} field. The rule is checked on the AST (assignment to a
+field) with the help of the symbol table (is the field static? what is the type of the object?).
+\end{example}
+
+The same models are also used for (slide~10):
+\begin{itemize}
+  \item \textbf{type checking}: how types propagate;
+  \item \textbf{style checking}: compliance with style guidelines;
+  \item \textbf{dependency checking}: according to the lecturer, checking imported libraries for known
+        vulnerabilities;
+  \item \term{code understanding/navigation}.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Behavioral models: control flow graph and call graph}
+\label{sec:sa-cfg}
+% ---------------------------------------------------------------------
+Tokens and ASTs describe the \emph{structure} of the code. The next step are models that describe \emph{how the code
+behaves} (slide~11): graphs built from the AST and symbol table, using knowledge of the language semantics.
+\begin{itemize}
+  \item The \textbf{control flow graph} (CFG) represents the possible control flows. The nodes are \textbf{basic
+        blocks}: sequences of instructions without jumps, always executed in sequence.
+  \item The \textbf{call graph} (CG) has one node per function and an edge to each function it can call.
+\end{itemize}
+They are used by compilers in the later phases (code generation, optimization), but they are also useful for SAST.
+They can also be \textbf{rebuilt by decompilers} from binaries: they are the meeting point between source analysis
+and binary analysis. The CFG is the same one already used to model programs as transition systems
+(Chapter~\ref{cap:formal-spec}).
+
+\begin{example}[CFG (slide~12)]
+\begin{lstlisting}[style=c]
+int f(int a, int b)
+{
+  while (a!=b) {
+    if (a>b) {
+      a = a-b;
+      printf("%d",a);
+    }
+    else {
+      b = b-a;
+      printf("%d",b);
+    }
+  }
+  return(a);
+}
+\end{lstlisting}
+The CFG has: \code{Entry}; the test \code{a!=b}; if true the test \code{a>b}, with the two branches
+\code{a=a-b; printf} and \code{b=b-a; printf} that go back to the \code{while} test; if false \code{return(a)} and
+\code{Exit}. This function is the recurring example of the chapter (reaching definitions, path explosion).
+\slidefig{08-StaticAnalysis/p12}{Slide 12, Static Analysis: the control flow graph of \code{f}, with basic
+blocks.}
+\end{example}
+
+\begin{example}[call graph (slide~13)]
+\begin{lstlisting}[style=c]
+int f(int a, int b)      int h(int a, int b)      int g(int x)
+{                        {                        {
+  while (a!=b) {           if (a>b)                 int r=1;
+    if (a>b)                 return -1;             if (x>0)
+      b=g(b);              else                       r*=g(x-1);
+    else {                   return g(b-a);         return r;
+      b= b+h(a,b);       }                        }
+      a += 1;
+    }
+  }
+  return(a);
+}
+\end{lstlisting}
+Edges: $f\to g$, $f\to h$, $h\to g$ and, since \code{g} is recursive, $g\to g$.
+\slidefig[0.6]{08-StaticAnalysis/p13}{Slide 13, Static Analysis: the call graph of \code{f}, \code{g},
+\code{h}.}
+\end{example}
+
+% ---------------------------------------------------------------------
+\section{Data flow and control flow analysis}
+\label{sec:sa-dataflow}
+% ---------------------------------------------------------------------
+Building a complete state model of the program is expensive, and compilers do not do model checking: for
+optimization they use lighter analyses, based on the CFG and CG, for example to find unreachable code or unused
+variables, or to warn that a variable may be used uninitialized (slide~14, \lec{2026-11-04}{04/11}).
+
+\begin{definition}[data flow and control flow analysis (slide~14)]
+Techniques that compute simple information valid for \textbf{all} possible executions, without executing the program
+and independently of the inputs:
+\begin{itemize}
+  \item \textbf{data flow analysis} derives information about the values taken by variables at the various points of
+        the program (for example initialization status, sign);
+  \item \textbf{control flow analysis} derives information about the real control flow (for example unreachable
+        code).
+\end{itemize}
+\end{definition}
+
+\subsection{Transfer function and iterative resolution}
+Data flow analysis works on an \textbf{abstract data model}: not the values of the variables, but the information one
+wants to track (``the variable is initialized'', a set of definitions, a predicate). What to track is chosen
+depending on the goal. For each basic block $B$ (slide~15):
+\begin{itemize}
+  \item a \textbf{transfer function} $f_B$ and the equation $D' = f_B(D)$, where $D$ is the model of the variables
+        \emph{before} the execution of the block and $D'$ the one \emph{after};
+  \item an equation stating how $D$ depends on the outputs of the preceding blocks (for example $D = D_p$ with a
+        single predecessor).
+\end{itemize}
+The system of equations is solved with an \textbf{iterative method}, which gives the value of $D$ at the beginning
+and at the end of each basic block.
+
+\subsection{Example: reaching definitions}
+In compiler terminology a \textbf{definition} is the assignment of a value to a variable. The analysis computes which
+definitions can reach each block: the tracked data is a set of definitions.
+
+\begin{definition}[reaching definitions equations (slide~16)]
+\[
+  out[B] = Gen[B] \cup \big(in[B] - Kill[B]\big)
+\]
+\begin{itemize}
+  \item $Gen[B]$: the definitions made in $B$ that reach the end of $B$;
+  \item $Kill[B]$: the definitions ``killed'' in $B$, i.e., those of the variables to which $B$ assigns a new value.
+\end{itemize}
+Connection equations: with a single predecessor $A$, $in[B] = out[A]$; with several predecessors, for example $A$ and
+$C$, $in[B] = out[A] \cup out[C]$.
+\end{definition}
+
+\begin{definition}[resolution algorithm (slide~17)]
+\begin{lstlisting}[language={}]
+for any B: out[B] = {}
+while (out changed) {
+  for any B {
+    compute in[B]
+    compute out[B] = fB(in[B])
+  }
+}
+\end{lstlisting}
+When no $out$ changes any more, the \textbf{fixed point} has been reached: the computed information holds for all
+executions.
+\end{definition}
+
+Applied to the function \code{f} of slide~12 (blocks B0 entry, B1 test \code{a!=b}, B2 test \code{a>b}, B3
+\code{return}, B4 exit, B5 \code{a=a-b; printf}, B6 \code{b=b-a; printf}, B7 join):
+\begin{itemize}
+  \item B0 generates the initial definitions of the parameters $d_a$, $d_b$;
+  \item B5 generates $d_a'$ and kills $d_a$; B6 generates $d_b'$ and kills $d_b$;
+  \item tests, \code{return} and exit neither generate nor kill anything.
+\end{itemize}
+At the first iteration B7 receives the outputs of B5 and B6; at the following iterations the set propagates, through
+the loop, to the input of B1 and to the following blocks, until nothing changes (according to the lecturer three
+iterations are enough, \lec{2026-11-04}{04/11}). Result (slide~18):
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+Block & $in$ & $out$ \\
+\midrule
+B0 & & $d_a, d_b$ \\
+B1, B2, B3, B4, B7 & $d_a, d_b, d_a', d_b'$ & $d_a, d_b, d_a', d_b'$ \\
+B5 & $d_a, d_b, d_a', d_b'$ & $d_b, d_a', d_b'$ \\
+B6 & $d_a, d_b, d_a', d_b'$ & $d_a, d_a', d_b'$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Almost all definitions reach all points; the exceptions are at the output of B5 (where $d_a$ has been killed) and of
+B6 (where $d_b$ has been killed).
+
+\slidefig{08-StaticAnalysis/p18}{Slide 18, Static Analysis: reaching definitions on the CFG of \code{f}, with the
+final table of $in$ and $out$ sets.}
+
+\subsection{Precision: the first over-approximation}
+\label{sec:sa-precision}
+The data model is an abstraction: some aspects of the data are overlooked, and overlooking leads to
+\textbf{approximations} (slide~19).
+
+\begin{example}[\code{f(x,x)}]
+If \code{f} is called as \code{f(x,x)}, the test \code{a!=b} is immediately false and the function exits: some
+definitions (those inside the loop) do not actually reach the end, but the analysis says that all of them can reach
+it. The result includes behaviors that cannot happen: it is an \textbf{over-approximation}. To be more precise one
+uses a more detailed data model, for example also tracking the equality between \code{a} and \code{b}: at the tests
+only the branch that is actually possible is followed.
+\end{example}
+
+This is the first appearance of a theme that runs through the chapter: static analyses ``look at'' more executions
+than the real ones, so they miss nothing, but they may report problems that do not exist
+(Section~\ref{sec:sa-approximations}).
+
+\subsection{Intra- and inter-procedural analysis}
+As long as one function at a time is analyzed (\textbf{intra-procedural} analysis: a CFG with one start point and one
+end point) loops are not a problem. Function calls are handled in two ways (slide~20):
+\begin{itemize}
+  \item \textbf{inlining}: a single large CFG is built that includes the CFGs of the called functions. According to
+        the lecturer this does not work with \textbf{recursive} functions, which would require infinite
+        substitutions;
+  \item \textbf{alternating local and global steps}: a local (intra) analysis on each CFG starting from known
+        assumptions about the inputs (\textbf{preconditions}), then a global (inter) analysis that propagates the
+        information (conditions) from function to function following the call graph: if \code{f} can call \code{g},
+        the postconditions of \code{f} are propagated to the preconditions of \code{g}. This is iterated until
+        nothing changes, even in the presence of recursion.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Vulnerabilities that can be found with data flow analysis}
+\label{sec:sa-vuln-dataflow}
+% ---------------------------------------------------------------------
+\subsection{Assertion checking}
+Data flow analysis can verify \textbf{assertions} about variables at certain program points (slide~21): it is enough
+to track the truth value of the assertion (and possibly other information that improves precision). It follows that
+vulnerabilities that can be expressed as \textbf{assertion violations} can be found with data flow analysis.
+
+\begin{definition}[properties checkable with data flow analysis (slide~21)]
+In temporal logic (Chapter~\ref{cap:formal-spec}) they are the properties of the form
+\[
+  \Box\,\big((\text{control state} = X) \Rightarrow P(\text{variable state})\big)
+\]
+where $X$ is a program location and $P$ a predicate on the state of the variables: ``every time we are at $X$, $P$
+holds''.
+\end{definition}
+
+\begin{example}[uninitialized \code{malloc} length (slide~21)]
+We want to know whether a variable used as the length in a call to \code{malloc} may be uninitialized: the allocated
+size would not be controllable and a buffer overflow could result. The initialization status is tracked and one
+checks that at the point preceding the \code{malloc} the variable is always initialized.
+\end{example}
+
+\subsection{Taint analysis}
+\label{sec:sa-taint}
+\begin{definition}[taint analysis or taint propagation (slide~22)]
+An \textbf{information flow} problem that can be solved with data flow analysis: determine whether a
+\textbf{source} (an input received by the program at a certain CFG location) can propagate to a \textbf{sink} (the
+use of a variable at a certain CFG location). ``Propagate'' can have different meanings: influence the value, arrive
+at the sink \textbf{unfiltered or unchecked}, or other.
+\end{definition}
+
+It is relevant for two classes of vulnerabilities:
+\begin{itemize}
+  \item \textbf{leakage of secret information}: for example, the lecturer suggests checking that a credit card number
+        never reaches a point where it is written to an untrusted network channel;
+  \item \textbf{injection} of any kind: sources and sinks change, but the analysis is the same. Here the meaning is
+        ``arrives unfiltered'': if between the input and the query there is a validation that excludes the dangerous
+        characters, propagation is blocked.
+\end{itemize}
+
+\subsubsection*{Taint analysis for injection}
+The data tracked at each CFG point is the \textbf{set of tainted variables} in scope, where \emph{tainted} means
+``coming from an untrusted source'' (slide~23). The transfer functions depend on the statements, which fall into five
+categories (slides~23--24):
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Effect} & \textbf{What the statement does} & \textbf{Example from the slides} \\
+\midrule
+taint source & lets tainted data in: input statements, functions called by the environment &
+  \code{fgets(buf, sizeof(buf), stdin)} taints \code{buf}; \code{doPost(req,resp)} taints
+  \code{req} \\
+pass-through & does not change the variable, or changes it without changing its taint status &
+  \code{strncat(dst,\textquotedbl\textbackslash n\textquotedbl,n)} lets the status of \code{dst} pass through \\
+propagation & transfers the taint from one variable to another &
+  \code{strncat(dst, src, n)}: if \code{tainted[src]} then \code{tainted[dst]=true} \\
+cleaning & checks or sanitizes the input &
+  \code{\$string = htmlentities(\$string);} cleans \code{\$string} for HTML injection \\
+sink & uses a variable that should not be tainted: potential vulnerability &
+  \code{Statement.executeQuery(str)} (SQL injection), \code{system(str)} (command injection),
+  \code{echo(\$string)} (HTML injection, XSS) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The case of \code{doPost} deserves attention: it is not an explicit input statement, but a Java method called by the
+environment with the HTTP request received from the network, so its parameter \code{req} is tainted
+(\lec{2026-11-04}{04/11}).
+
+\begin{warning}[the analysis is conservative]
+Answering a question in class, the lecturer clarifies that ``tainted'' means ``potentially controllable by an
+attacker'' and that when in doubt something is considered tainted (for example everything that comes from the
+network): only what is certainly trusted is untainted (\lec{2026-11-04}{04/11}). This is another form of
+over-approximation: no dangerous flows are missed, but there may be false positives.
+\end{warning}
+
+\subsubsection*{Taint is not a single flag}
+The taint status of a variable is modeled as a \textbf{collection of flags}, because there are different ``kinds'' of
+taint (slide~25):
+\begin{itemize}
+  \item different sources taint in different ways (input from the network, from a configuration file\ldots);
+  \item a filtering function may remove only some kinds of taint (for example a function that escapes some characters
+        but not others);
+  \item a sink may be sensitive only to some kinds;
+  \item different severities can be associated with a sink depending on the kind of taint (the lecturer: an input
+        from the network is more serious than one from a local configuration file).
+\end{itemize}
+
+\subsection{Buffer overflow and format string}
+\label{sec:sa-taint-bof}
+For \textbf{buffer overflows} taint analysis \textbf{alone is not enough} (slide~26). The lecturer has the class
+reason it out: a buffer that can overflow is a bug, but it is a vulnerability only if the attacker can cause the
+overflow and control what is written. On the other hand, a tainted input does not imply that the buffer overflows.
+So taint has to be combined with another predicate.
+
+\begin{example}[strncpy (slide~26)]
+\code{strncpy(dst,src,n)} is vulnerable if
+\begin{itemize}
+  \item \code{src} is tainted, \textbf{and}
+  \item \code{alloc\_size(dst) <= n}: this is the additional predicate to track.
+\end{itemize}
+One therefore checks the assertion
+\[
+  \neg\,\mathit{tainted}(src) \;\lor\; \neg\big(\mathit{alloc\_size}(dst) \le n\big).
+\]
+With only the first condition the buffer does not overflow; with only the second it can overflow, but the attacker
+does not control what is written (\lec{2026-11-04}{04/11}).
+\end{example}
+
+For \textbf{format strings} the vulnerability is that the attacker can control the format string (slide~26): it is
+again a taint problem, with the format string of functions such as \code{printf} as the sink. If the string is a
+constant there is no problem. Both vulnerabilities are covered in Chapter~\ref{cap:vuln-c}.
+
+\subsection{Other useful data flow analyses}
+Taint analysis is often combined with other data flow analyses, which increase its precision (slide~27):
+\begin{itemize}
+  \item \textbf{pointer aliasing}: tracks the relations between pointers, i.e., whether two pointers can refer to the
+        same location. The relations are \textbf{must alias} (certainly yes), \textbf{may alias} (maybe) and
+        \textbf{cannot alias} (certainly not, the negation of may alias);
+  \item \textbf{initialization status} of variables;
+  \item other \textbf{predicates on the state of variables}, depending on the vulnerability being looked for (such as
+        \code{alloc\_size} above).
+\end{itemize}
+The lecturer recalls that all these analyses return over-approximations, hence possible false positives: combining
+them serves to reduce them (\lec{2026-11-04}{04/11}).
+
+% ---------------------------------------------------------------------
+\section{State transition models and abstraction}
+\label{sec:sa-abstraction}
+% ---------------------------------------------------------------------
+\subsection{When CFG and CG are not enough: memory leaks}
+Some properties cannot be checked easily, or precisely, on CFGs and CGs (slide~28). The example is the absence of
+\textbf{memory leaks} caused by memory that is allocated and never freed. The lecturer explains why this is a
+vulnerability: an attacker who can trigger the leak with certain inputs can repeat it until memory is exhausted and
+the program crashes (\lec{2026-11-04}{04/11}). To be precise, the property must be written as a temporal logic
+formula:
+
+\begin{quote}
+``Each time a pointer is returned by an allocation function, eventually in the future the pointer must be passed to
+the \code{free} function before the pointer is deleted.''
+\end{quote}
+
+It contains an \term{eventually}, so it does not have the form $\Box(\ldots\Rightarrow P)$ that data flow analysis can
+handle. It is checked with \textbf{model checking or theorem proving} (Chapter~\ref{cap:formal-verif}) on a
+\textbf{state transition model} of the program, built automatically from the AST and symbol table, as in the modeling
+of programs as transition systems (Chapter~\ref{cap:formal-spec}). If the property is false, the model checker
+provides the counterexample that shows the leak. (The lecturer also mentions in passing testing-based tools such as
+Valgrind.)
+
+\subsection{Abstraction}
+The problem is size: the complexity of the code may prevent a fully detailed analysis of the behavior (slide~29).
+The lecturer recalls that state models of programs explode (each input multiplies the possible values, concurrency
+makes the growth exponential), as seen for state explosion (Section~\ref{sec:fv-limits}). Complexity is reduced by
+creating \textbf{more abstract models}.
+
+\begin{example}[abstraction without loss (slide~29)]
+Program state components or execution paths that are \textbf{not relevant} for the property to be checked are
+neglected: in this way \textbf{no precision is lost}, but the model is reduced. For memory leaks, for example,
+according to the lecturer the calls to the allocation functions and to \code{free}, with their arguments, are
+enough.
+\end{example}
+
+\begin{definition}[abstraction (slide~30)]
+Given the model checking problem $K \models f$, an abstraction is a function $\alpha$ such that
+\[
+  K^* = \alpha(K), \qquad f^* = \alpha(f).
+\]
+$\alpha$ maps states (or runs) of $K$ to states (or runs) of $K^*$; in general several states of $K$ are collapsed
+into one state of $K^*$.
+\end{definition}
+
+\slidefig[0.6]{08-StaticAnalysis/p30}{Slide 30, Static Analysis: an abstraction $\alpha$ maps states (runs) of $K$
+to states (runs) of $K^*$.}
+
+\subsection{Sound, complete, strongly preserving}
+\begin{definition}[properties of abstractions (slide~31)]
+\begin{center}
+\begin{tabular}{lc}
+\toprule
+\textbf{Abstraction} & \textbf{Condition} \\
+\midrule
+correctness-preserving (\textbf{sound}) & $K^* \models f^* \;\Rightarrow\; K \models f$ \\
+error-preserving (\textbf{complete}) & $K^* \models f^* \;\Leftarrow\; K \models f$ \\
+\textbf{strongly preserving} & $K^* \models f^* \;\Leftrightarrow\; K \models f$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{definition}
+
+\begin{warning}[what $f$ represents]
+Answering a student's question, the lecturer clarifies: $f$ is the condition of \textbf{absence} of the
+vulnerability, so $K\models f$ means ``the program is free of that vulnerability''. This is why the sound abstraction
+is called \emph{correctness}-preserving: it preserves correctness, i.e., the absence of the vulnerability
+(\lec{2026-11-04}{04/11}). Keeping this in mind avoids inverting the implications.
+\end{warning}
+
+The practical consequences (slide~32):
+\begin{itemize}
+  \item \textbf{soundness}: if $f^*$ is verified on $K^*$, one concludes that $f$ holds on $K$. The converse does not
+        hold: a violation found on $K^*$ may not exist in $K$. There can be \textbf{false errors}
+        (\textbf{false positives});
+  \item \textbf{completeness}: if $f^*$ is false on $K^*$, one concludes that $f$ is false on $K$, i.e., every error
+        found is real. But if $f^*$ holds on $K^*$ nothing can be concluded: \textbf{errors can be missed}
+        (\textbf{false negatives}).
+\end{itemize}
+Ideally one would want sound and complete abstractions; often this is not possible, and \textbf{sound} ones are
+preferred, which do not miss vulnerabilities at the price of some false positives (\lec{2026-11-04}{04/11}).
+
+\begin{note}[the parallel with theorem proving]
+When introducing slides~30--31 the lecturer explicitly recalls Chapter~\ref{cap:formal-verif}: the same pair of
+notions had been used for the theory generated by a Kripke structure $K$, which is sound if
+$\vdash f \Rightarrow K\models f$ and complete if the reverse implication holds. The schema is identical: one works on
+a substitute object (the theory, or the abstract model $K^*$) and \textbf{soundness} is what allows transferring to
+$K$ a positive result obtained on the substitute. In both cases soundness is the property one cannot give up, and the
+lack of completeness is paid for with false positives.
+\end{note}
+
+\begin{example}[strongly preserving abstraction: a counter (slide~33)]
+Model of an unsigned integer variable \code{x} with only the operations \code{x++} and \code{x--}: states
+$x=0, 1, 2, 3, \ldots$, infinitely many. (The lecturer specifies that decrementing from 0 is assumed to be prevented
+by a check.) Assume that $f$ contains only two atomic propositions: \code{xzero} ($x=0$) and \code{xpos} ($x>0$).
+With respect to these, every run of the model has the form
+\[
+  \big(\code{xzero}\ (\text{odd number of } \code{xpos})\big)^*
+\]
+A finite three-state model (\code{xzero} and two \code{xpos} states) has exactly the same runs: checking $f$ on one
+or the other gives the same result. An \textbf{infinite-state} model has been reduced to an equivalent
+\textbf{finite-state} one: this is the kind of abstraction anticipated among the limits of state exploration
+(Section~\ref{sec:fv-limits}).
+\slidefig{08-StaticAnalysis/p33}{Slide 33, Static Analysis: the infinite-state counter and the equivalent
+three-state model (strongly preserving abstraction).}
+\end{example}
+
+\subsection{Approximations: over and under}
+\label{sec:sa-approximations}
+\begin{definition}[exact abstraction (slide~34)]
+An abstraction is \textbf{exact} if for each run of $K$ there is a corresponding run of $K^*$ and for each run of
+$K^*$ there is a corresponding set of runs of $K$.
+\end{definition}
+
+The number of runs can be further reduced with abstractions that \textbf{approximate} $K$: some runs of $K$ are not
+represented, or runs that do not exist in $K$ are represented (slide~34). The two pure cases are (slide~35):
+\begin{itemize}
+  \item \textbf{over-approximation}: $K^*$ represents a \textbf{superset} of the runs of $K$;
+  \item \textbf{under-approximation}: $K^*$ represents a \textbf{subset} of the runs of $K$.
+\end{itemize}
+
+\slidefig{08-StaticAnalysis/p35}{Slide 35, Static Analysis: over-approximation (superset of the runs of $K$) and
+under-approximation (subset).}
+
+\begin{definition}[over/under-approximation and preservation (slide~36)]
+For any LTL formula $f$:
+\begin{itemize}
+  \item an \textbf{over-approximation} is \textbf{correctness-preserving}: it allows establishing with certainty that
+        $f$ is \textbf{true};
+  \item an \textbf{under-approximation} is \textbf{error-preserving}: it allows establishing with certainty that $f$
+        is \textbf{violated}.
+\end{itemize}
+\end{definition}
+
+The reasoning is set-theoretic. An LTL formula holds on a model if it holds on all its runs. With an
+over-approximation the real runs are a subset of the analyzed ones: if no run of $K^*$ violates $f$, no run of $K$
+violates it; if instead one that violates it is found, it may be one of the added runs, i.e., a false error. With an
+under-approximation every analyzed run is real, so a violation found is genuine; but the runs not represented may hide
+violations (false negatives).
+
+\begin{example}[over-approximation of the counter (slide~37)]
+In the counter, the runs ``\code{xzero} followed by an odd number of \code{xpos}'' are replaced with ``\code{xzero}
+followed by \emph{any} number of \code{xpos}'':
+\[
+  \big(\code{xzero}\ (\text{any number of } \code{xpos})\big)^*
+\]
+The model now has only \textbf{two states} and includes the original runs plus others (those with an even number of
+\code{xpos}). If $f$ holds here it also holds on the counter; if it is violated, the violation may concern a run that
+is impossible in the original system.
+\slidefig[0.6]{08-StaticAnalysis/p37}{Slide 37, Static Analysis: the two-state over-approximation of the counter.}
+\end{example}
+
+\begin{note}[the link with ProVerif, \lec{2026-11-04}{04/11}]
+The lecturer stresses that this is ``exactly what we have seen in ProVerif'' (Chapter~\ref{cap:protocols}):
+ProVerif represents more behaviors than the real ones, i.e., it \textbf{over-approximates}, and in this way it obtains
+a \textbf{sound} analysis. If it finds no attacks in the runs of the approximated model there are none in the real
+system, whose runs are a subset; if it finds one, it may be a false attack.
+\end{note}
+
+\begin{note}[summary box, not in the slides]
+Three versions of the same idea appear in the course, with the same conclusion:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Context} & \textbf{Substitute object} & \textbf{Sound means} \\
+\midrule
+theorem proving (Ch.~\ref{cap:formal-verif}) & theory generated by $K$ & $\vdash f \Rightarrow K\models f$ \\
+program abstraction (this chapter) & abstract model $K^*$ & $K^*\models f^* \Rightarrow K\models f$ \\
+ProVerif (Ch.~\ref{cap:protocols}) & over-approximated model of the protocol & no attack in the model
+  $\Rightarrow$ no real attack \\
+\bottomrule
+\end{tabularx}
+\end{center}
+In all three cases a result ``the property holds'' is reliable, whereas a reported problem must be checked because it
+may be a false positive.
+\end{note}
+
+% ---------------------------------------------------------------------
+\section{Program slicing}
+\label{sec:sa-slicing}
+% ---------------------------------------------------------------------
+If the state model of a program is infinite, it cannot be generated and then abstracted: the \textbf{abstract model
+must be obtained directly from the code} (\lec{2026-11-10}{10/11}). \textbf{Program slicing} does exactly this: it
+produces another, simpler program that over-approximates the behavior of the first one with respect to the formula
+$f$ of interest (which can also be a simple predicate).
+
+\begin{definition}[program slicing, over-approximated code abstraction (slide~38)]
+\begin{enumerate}
+  \item Compute the set $C$ of the variables that influence $f$ (\textbf{influence cone}):
+  \begin{itemize}
+    \item initially $C$ contains the variables that influence the truth value of the atomic propositions of $f$;
+    \item then $C$ is completed by adding all the variables used, directly or indirectly, to compute the values
+          assigned to the variables in $C$ (iterative algorithm).
+  \end{itemize}
+  \item Eliminate from the program all the variables not in $C$ and all the instructions that do not modify variables
+        in $C$.
+  \item Replace every decision that depends on eliminated variables with a \textbf{non-deterministic choice}.
+\end{enumerate}
+\end{definition}
+
+Step~3 is what makes the result an over-approximation: since a variable is no longer tracked, the truth value of the
+condition is unknown, so the abstract program can take both paths. The resulting program is
+\textbf{non-deterministic} and includes all the behaviors of the original, possibly plus others.
+
+\begin{example}[slicing of a vector merge (slide~39)]
+Formula: $f = \Box(k \ge i \land k \ge j)$.
+\begin{lstlisting}[style=c]
+/* original */                        /* slice */
+i = 0;                                i = 0;
+j = 0;                                j = 0;
+k = 0;                                k = 0;
+while (i < MAX && j < MAX) {          while (i < MAX && j < MAX) {
+  if (vect1[i] < vect2[j])              if (nd(true,false))
+    vect3[k++] = vect1[i++];              i++; k++;
+  else                                  else
+    vect3[k++] = vect2[j++];              j++; k++;
+}                                     }
+while (i < MAX)                       while (i < MAX)
+  vect3[k++] = vect1[i++];              { i++; k++; }
+while (j < MAX)                       while (j < MAX)
+  vect3[k++] = vect2[j++];              { j++; k++; }
+putchar('\n');
+for (i=0; i < MAX*2; i++)             for (i=0; i < MAX*2; i++)
+  printf("%d\n", vect3[i]);             ;
+\end{lstlisting}
+\begin{itemize}
+  \item The cone starts from $\{i,j,k\}$, the variables of $f$. These are only initialized to 0 and incremented,
+        without using other variables: $C=\{i,j,k\}$.
+  \item The vectors are not in $C$: they disappear, and with them \code{putchar} and the body of the \code{printf},
+        which do not modify variables in $C$. Of the assignments only the increments remain.
+  \item The condition \code{vect1[i] < vect2[j]} depends on eliminated variables and becomes
+        \code{nd(true,false)}.
+\end{itemize}
+On the slice one can then apply, for example, a model checker to see whether and when $f$ can be violated.
+\slidefig{08-StaticAnalysis/p39}{Slide 39, Static Analysis: the original vector-merge code and its slice with
+respect to $f$.}
+\end{example}
+
+Answering a question, the lecturer specifies that \code{MAX} is a \textbf{constant}, not a variable: it stays because
+it is needed by the loop conditions, and removing it would lose information (\lec{2026-11-10}{10/11}). There are tools
+that compute slices automatically.
+
+% ---------------------------------------------------------------------
+\section{Symbolic execution}
+\label{sec:sa-symbolic}
+% ---------------------------------------------------------------------
+\begin{definition}[symbolic execution (slide~40)]
+A technique coming from software testing: the program is ``executed'' with \textbf{symbolic data} instead of concrete
+data. It corresponds to \textbf{testing several inputs simultaneously}.
+\end{definition}
+
+The program is not really executed: it is a static analysis technique. Like data/control flow analysis it uses
+\textbf{data models} instead of concrete data, but the technique is different (slide~40): there is no iteration up to
+the fixed point, but a simulation of the execution, statement by statement.
+\begin{itemize}
+  \item the data model of a variable is a \textbf{symbolic expression};
+  \item symbols represent \textbf{entire type domains} (for example ``any integer'');
+  \item the typical use is \textbf{assertion checking}: when execution reaches an assertion, one asks whether it can
+        be false.
+\end{itemize}
+
+\subsection{The state and the path predicate}
+\begin{definition}[state of symbolic execution (slide~41)]
+The state is a triple $(cs, \sigma, \pi)$:
+\begin{itemize}
+  \item $cs$, the \textbf{control state}: the location of the next statement;
+  \item $\sigma$, the \textbf{state of the variables}: a map from variables to symbolic expressions;
+  \item $\pi$, the \textbf{path predicate}: the constraints on the variables that must hold because of the branches
+        taken so far.
+\end{itemize}
+When a statement is executed the state is updated: \textbf{definitions} (assignments) update $\sigma$,
+\textbf{conditional statements} update $\pi$. \textbf{Branch feasibility} is checked with a satisfiability checker,
+an \textbf{SMT solver}.
+\end{definition}
+
+The mechanism, as the lecturer explains it (\lec{2026-11-10}{10/11}):
+\begin{itemize}
+  \item initially $\pi = \mathit{true}$; unknown values (inputs, parameters) become symbols, and operations build
+        expressions (if the input is $a$ and the variable is incremented, it holds $a+1$);
+  \item at a test \textbf{both branches} are considered: the condition, or its negation, is added to $\pi$, and the
+        solver is asked whether the new $\pi$ is satisfiable; for an if-else these are therefore two checks;
+  \item a branch with unsatisfiable $\pi$ is impossible and is not followed; if both are possible, both are followed.
+        A single symbolic execution thus explores several paths, with the goal of exploring all of them;
+  \item when the solver answers \emph{sat} it also provides a \textbf{model}, i.e., concrete values of the
+        variables: one thus knows \emph{with which inputs} a point is reached, for example an assertion violation.
+\end{itemize}
+
+\subsection{A step-by-step example}
+\begin{example}[can the assertion fail? (slides~42--43)]
+\begin{lstlisting}[style=c]
+int f (int a, int b) {
+   int x = 0, y = 0;
+   if (a != x) {
+       y = 3+x;
+       if (b == 0)
+           x = 2*( a+b);
+   }
+   assert (x-y != 0);
+   return x-y;
+}
+\end{lstlisting}
+CFG nodes: 0 entry, 1 \code{x=0, y=0}, 2 \code{a!=x}, 3 \code{y=3+x}, 4 \code{b==0}, 5 \code{x=2*(a+b)},
+6 \code{assert(x-y != 0)}, 7 \code{return x-y}, 8 exit. Forward execution, with $a_0, b_0$ symbols for the unknown
+values:
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+$cs$ & $\sigma$ & $\pi$ \\
+\midrule
+0 & $\{\}$ & $\mathit{true}$ \\
+1 & $\{a=a_0, b=b_0\}$ & $\mathit{true}$ \\
+2 & $\{a=a_0, b=b_0, x=0, y=0\}$ & $\mathit{true}$ \\
+6 (branch \code{a==x}) & $\{a=a_0, b=b_0, x=0, y=0\}$ & $a=x$ \\
+3 (branch \code{a!=x}) & $\{a=a_0, b=b_0, x=0, y=0\}$ & $a\neq x$ \\
+4 & $\{a=a_0, b=b_0, x=0, y=3\}$ & $a\neq x$ \\
+5 & $\{a=a_0, b=b_0, x=0, y=3\}$ & $a\neq x \land b=0$ \\
+6 (from 4, \code{b!=0}) & $\{a=a_0, b=b_0, x=0, y=3\}$ & $a\neq x \land b\neq 0$ \\
+6 (from 5) & $\{a=a_0, b=b_0, x=2(a_0+b_0), y=3\}$ & $a\neq x \land b=0$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+At node~3, \code{y=3+x} is computed concretely because $x=0$. On the \code{a==x} branch the assertion is reached with
+$x=y=0$: the condition $x-y\neq 0$ is unsatisfiable together with the constraints, so \textbf{the assertion fails},
+and the model of the branch gives the inputs that prove it (for example $a_0=b_0=0$, according to the demo).
+\slidefig{08-StaticAnalysis/p42}{Slide 42, Static Analysis: the example function and its CFG (can the assert fail
+for some inputs \code{a}, \code{b}?).}
+\slidefig{08-StaticAnalysis/p43}{Slide 43, Static Analysis: forward symbolic execution of the example, with the
+states $(cs,\sigma,\pi)$.}
+\end{example}
+
+In class the example was worked through with the online demonstrator of \textbf{Z3}, Microsoft's SMT solver: the
+constants are declared, the constraints of $\sigma$ and $\pi$ are asserted, and satisfiability and the model are
+requested. Both branches of the first test turn out sat; at the assertion on the \code{a==x} branch the check gives
+unsat for the \code{assert} condition, i.e., the violation. If only one violation is sought one can stop at the first,
+which is already the counterexample (\lec{2026-11-10}{10/11}).
+
+The one shown is a \textbf{forward execution}. The lecturer also mentions in passing \textbf{backward execution}: one
+starts from a point with certain conditions (for example the assertion assumed false) and goes back undoing the
+statements up to the beginning. For binaries, \textbf{angr} will be used in the lab: it builds the CFG, looks for
+assertion violations with symbolic execution and indicates the inputs that cause the wrong behavior
+(Chapter~\ref{cap:fuzzing}).
+
+\subsection{Limitations}
+\paragraph{Loops and path explosion (slide~44).} With loops the number of paths can be \textbf{unbounded}: this is
+the case of the CFG of the function \code{f} with the \code{while}. Possible solutions:
+\begin{itemize}
+  \item \textbf{lossless} techniques exist; the lecturer gives the example of a loop iteration that brings back to the
+        same state ($\sigma$ and $\pi$) as at the entry, or of a path that terminates because $\pi$ becomes false.
+        They do not always apply, though;
+  \item limiting the execution to a \textbf{subset of the paths} (for example a maximum number of iterations): this
+        introduces \textbf{false negatives}, like a non-exhaustive state exploration.
+\end{itemize}
+
+\paragraph{Limitations of the SMT solver (slide~45).} The constraints are predicate logic formulas over different
+theories; decidability and complexity depend on the theory and on the quantifiers:
+
+\begin{center}
+\small
+\begin{tabular}{lp{5.2cm}ll}
+\toprule
+Theory & Operations & With quantifiers & Quantifier-free \\
+\midrule
+Equality & $=$ over uninterpreted constants, functions, predicates & undecidable & P \\
+Peano & $+, *, =$ over naturals & undecidable & undecidable \\
+Presburger & $+, =$ over naturals & EXP & NP-complete \\
+Linear integer & $+, *, =, <$ over integers, only linear formulas & EXP & NP-complete \\
+Real & $+, -, *, =, <$ over reals & EXP & EXP \\
+Arrays & read, write, $=$ on single elements & undecidable & NP-complete \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Consequences (slide~45): \textbf{nonlinear constraints} are out of reach, and the analysis can be time consuming or
+not terminate. When the solver cannot decide the feasibility of a branch there are two choices, which the lecturer
+explicitly links to approximations (\lec{2026-11-10}{10/11}):
+\begin{itemize}
+  \item follow the branch anyway: \textbf{over-approximation}, possible false positives;
+  \item do not follow it: \textbf{under-approximation}, possible false negatives.
+\end{itemize}
+
+\paragraph{Other language elements (slide~46).}
+\begin{itemize}
+  \item \textbf{Data structures and pointers}: state-of-the-art SMT solvers handle arrays and uninterpreted
+        functions, and more precise data models can be used (including pointers).
+  \item \textbf{Function calls}: inlining, or continuing the execution across functions; in both cases complexity and
+        path explosion increase.
+  \item Unavailable \textbf{external libraries}: the code cannot be executed symbolically. According to the lecturer
+        over- or under-approximations are needed again; concolic execution offers an alternative.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Concolic execution}
+\label{sec:sa-concolic}
+% ---------------------------------------------------------------------
+\begin{definition}[concolic execution (slide~47)]
+Mixed \textbf{conc}rete and symb\textbf{olic} execution: a way to mitigate complexity by moving towards testing,
+\textbf{trading precision for performance}. Two forms: \textbf{dynamic symbolic execution} and
+\textbf{selective symbolic execution}.
+\end{definition}
+
+The lecturer motivates it with the limitations just seen (a solver that cannot decide, loops, false positives due to
+over-approximations, each of which has to be analyzed and discarded by hand): the analysis is less precise but
+faster, and it succeeds even where pure symbolic execution fails (\lec{2026-11-11}{11/11}).
+
+\subsection{Dynamic symbolic execution}
+\begin{definition}[dynamic symbolic execution (slide~48)]
+Concrete execution \textbf{drives} symbolic execution:
+\begin{enumerate}
+  \item random inputs are selected and the program is executed in \textbf{double mode}, concrete and symbolic;
+  \item path feasibility is already guaranteed by the concrete execution, so \textbf{there is no need to use the SMT
+        solver at each branch};
+  \item when execution terminates, the \textbf{last path constraint is negated} and the SMT solver is used to find
+        new inputs that explore the other branch;
+  \item the concolic execution is repeated with the new inputs, and so on.
+\end{enumerate}
+\end{definition}
+
+One continues until coverage is sufficient or complete; if the solver says that the negated branch is impossible, it
+is not explored. According to the lecturer this is the technique used by \textbf{angr} (\lec{2026-11-11}{11/11}).
+
+\begin{exam}[why no false positives, \lec{2026-11-11}{11/11}]
+Every violation found by dynamic symbolic execution corresponds to a \textbf{real concrete execution} that reaches
+that point with that condition: it is a true positive, even if the program model contains over-approximations.
+\textbf{False negatives} instead remain possible (unexplored paths).
+\end{exam}
+
+\subsection{Selective symbolic execution}
+\begin{definition}[selective symbolic execution (slide~49)]
+A solution for functions for which \textbf{no code is available} but which \textbf{can be executed} concretely:
+\begin{itemize}
+  \item when the call is reached, the execution of the function continues \textbf{in concrete mode only}, with
+        selected concrete inputs;
+  \item when the call terminates, the returned value is used to resume the concolic execution.
+\end{itemize}
+\textbf{False negatives} may be introduced.
+\end{definition}
+
+The lecturer's examples: code in protected environments, REST APIs or web applications (the code on the server is not
+visible, but one can send a request and receive the response), programs on smart cards.
+
+\begin{example}[the false negative (slide~49)]
+\begin{lstlisting}[style=c]
+int f (int a, int b) {           int f (int a, int b) {
+   int x = g(a,b);                  int x = g(a,b);
+   if (b == 0)                      if (x == 0)
+       assert(false);                   assert(false);
+   return x;                        return x;
+}                                }
+\end{lstlisting}
+\code{g} can be executed but not analyzed.
+\begin{itemize}
+  \item On the left the condition depends on \code{b}, an input: if the first run has $b\neq 0$, by negating the path
+        predicate the solver proposes $b=0$ and the second run reaches \code{assert(false)}. The lecturer calls it
+        the ``lucky case''.
+  \item On the right the condition depends on \code{x}, computed by \code{g}: the solver does not know how \code{g}
+        computes \code{x}, so it cannot indicate inputs that give $x=0$. The branch may remain unexplored: a false
+        negative, intrinsic to the fact that part of the code is unknown.
+\end{itemize}
+\end{example}
+
+In practice selective symbolic execution divides the code into \textbf{regions} executed in different ways
+(slide~50): only symbolically, only concretely, symbolically and concretely. The mode changes when crossing a
+boundary (according to the lecturer, usually a function call):
+\begin{itemize}
+  \item from symbolic to concrete, \textbf{by selecting concrete data compatible with the symbolic state} (for
+        example with the SMT solver);
+  \item from concrete to symbolic.
+\end{itemize}
+
+\subsection{Properties of symbolic and concolic execution}
+\begin{definition}[assessment (slide~51)]
+Like testing:
+\begin{itemize}
+  \item it is difficult or impossible to obtain \textbf{full coverage} for complex programs, so there are
+        \textbf{false negatives};
+  \item \textbf{in principle, no false positives}: if an assertion that can be false is reached, there exist inputs
+        (and an execution path) that lead to the violation;
+  \item \textbf{in practice} it depends on how the limitations of symbolic execution are dealt with: it is sometimes
+        combined with over-approximations (for example slicing), and the SMT solver may not succeed in deciding
+        feasibility.
+\end{itemize}
+\end{definition}
+The lecturer adds (\lec{2026-11-11}{11/11}): over-approximations of the model produce false positives with pure
+symbolic execution but not with concolic execution, where the concrete execution filters them out; when the solver
+cannot decide one is back to the choice between under-approximation (false negatives) and over-approximation (false
+positives).
+
+% ---------------------------------------------------------------------
+\section{Tools and their evaluation}
+\label{sec:sa-tool}
+% ---------------------------------------------------------------------
+\subsection{The tool landscape}
+OWASP maintains a list of more than 100 source code analysis tools
+(\url{https://owasp.org/www-community/Source_Code_Analysis_Tools}, slide~52), open source and commercial, which can
+be compared by:
+\begin{itemize}
+  \item analysis techniques used and detection capabilities (coverage of security vulnerabilities, benchmarks on
+        false positives and false negatives);
+  \item supported languages;
+  \item IDE integration.
+\end{itemize}
+The techniques used are those of this chapter (slide~53): lexical scanning; structural checking (type checking, style
+checking\ldots); control/data-flow analysis; temporal logic checking (model checkers, theorem provers); symbolic
+execution. According to the lecturer the best commercial tools use all these techniques, open source ones are
+generally less powerful with some exceptions, and increasingly the techniques are combined with LLMs and AI
+(\lec{2026-11-11}{11/11}).
+
+\subsection{Evaluation metrics}
+\begin{definition}[metrics to evaluate a technique (slide~54)]
+\begin{itemize}
+  \item \textbf{Precision}: how precisely the technique models the software behavior.
+  \item \textbf{Depth/scope}: how large is the context that the technique considers simultaneously: line, function,
+        module, application.
+  \item \textbf{Execution time/scalability}.
+\end{itemize}
+Precision and depth/scope directly determine the \textbf{accuracy}: reporting vulnerabilities without reporting false
+positives.
+\end{definition}
+
+For scope the lecturer gives the example of token scanners, which look at one token or a few adjacent tokens, versus
+AST-based techniques, which can span a function, a module or the whole application. The chart on slide~55 relates
+scope and execution time: one goes from seconds (line, function) to minutes (module) to hours (application), with a
+more than linear growth. This is why, according to the lecturer, companies use different configurations: fast tools
+at every commit in the pipeline, deep analyses only at major releases (\lec{2026-11-11}{11/11}).
+
+\slidefig[0.6]{08-StaticAnalysis/p55}{Slide 55, Static Analysis: how the scope of the analysis relates to execution
+time.}
+
+\subsection{Measuring accuracy: benchmarks}
+Benchmarks cited on slide~56:
+\begin{itemize}
+  \item \textbf{OWASP Benchmark Project} (\url{https://owasp.org/www-project-benchmark/}): a benchmark for Java with
+        a scoring system; one downloads it and runs it with one's own tool to obtain its score;
+  \item \textbf{NIST SARD} (Software Assurance Reference Dataset, \url{https://samate.nist.gov/SARD/testsuite.php}):
+        a collection of open vulnerability cases, usable for benchmarking (the lecturer mentions the C programs);
+  \item \textbf{WAVSEP} (Web Application Vulnerability Scanners Evaluation Project): benchmark and evaluation results,
+        but \textbf{only for DAST tools}.
+\end{itemize}
+
+\begin{definition}[OWASP scoring system (slide~57)]
+For each test case each tool produces a list of alarms, classified as:
+\begin{itemize}
+  \item \textbf{True Positive} (TP): the alarm points to a real vulnerability;
+  \item \textbf{False Positive} (FP): the alarm points to a false vulnerability.
+\end{itemize}
+For each test case and tool we also have:
+\begin{itemize}
+  \item \textbf{False Negative} (FN): vulnerability not detected;
+  \item \textbf{True Negative} (TN): non-vulnerability correctly ignored.
+\end{itemize}
+\[
+  \mathrm{TPR} = \frac{TP}{TP+FN} \qquad\qquad \mathrm{FPR} = \frac{FP}{FP+TN}
+\]
+\end{definition}
+
+The TPR is the fraction of the real vulnerabilities that the tool finds (in statistics, the \term{recall}); the FPR is
+the fraction of non-vulnerabilities flagged by mistake. One wants a high TPR and a low FPR; minimizing only false
+positives is not enough, because a tool that never reports anything has zero false positives and is useless.
+
+The diagram on slide~58 has the FPR on the x-axis and the TPR on the y-axis:
+\begin{itemize}
+  \item \textbf{ideal tool}: top left (TPR 100\%, FPR 0\%);
+  \item tool that says that \textbf{nothing} is vulnerable: at the origin;
+  \item tool that says that \textbf{everything} is vulnerable: top right;
+  \item tool that reports \textbf{randomly}: on the diagonal. Above the diagonal is better than guessing, below is
+        worse;
+  \item the \textbf{score} is the distance of the point from the diagonal.
+\end{itemize}
+
+\slidefig[0.6]{08-StaticAnalysis/p58}{Slide 58, Static Analysis: the OWASP scoring diagram (TPR versus FPR, ideal
+tool, diagonal of random guessing, score).}
+
+\begin{exam}[scoring system, \lec{2026-11-11}{11/11}]
+Be able to read the TPR/FPR diagram: position of the ideal tool, of the tools that report everything or nothing, the
+diagonal as a random tool, and the score as distance from the diagonal.
+\end{exam}
+
+In the results shown in class (not recent, with the names of the commercial tools hidden) the lecturer distinguishes
+two groups: tools with a very high TPR but a considerable FPR (simple analyses that report when in doubt) and tools
+with a lower TPR but few false positives (precise analyses, often specialized on a subset of vulnerabilities). This is
+why \textbf{combinations} of tools of both kinds are often used (\lec{2026-11-11}{11/11}).
+
+\subsection{Some open-source tools}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l l X}
+\toprule
+\textbf{Tool} & \textbf{Languages} & \textbf{IDE integration} & \textbf{Analyses} \\
+\midrule
+Flawfinder & C, C++ & vim, emacs & lexical scan \\
+Cppcheck & C, C++ & Visual Studio & path-insensitive dataflow \\
+PVS-Studio & multi-language & Visual Studio, IntelliJ IDEA, \ldots & structural, data/control flow, type
+  inference, symbolic execution \\
+Spotbugs/FindSecBugs & Java & Eclipse & structural, data/control flow \\
+SonarQube & multi-language & CI/CD tools & only simple analyses in the free version \\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slide~59.) The labs use Flawfinder (according to the lecturer many false positives but high coverage, hence high TPR
+and FPR), PVS-Studio for C and SpotBugs with the FindSecBugs plugin, which specializes a generic bug detector for
+security. Cppcheck and SonarQube were not discussed in class. For PVS-Studio the lecturer pointed out a licensing
+issue with the educational program (\lec{2026-11-11}{11/11}).
+
+% ---------------------------------------------------------------------
+\section{Using the tools and reporting}
+\label{sec:sa-use}
+% ---------------------------------------------------------------------
+The process of use is a cycle (slide~60):
+\begin{enumerate}
+  \item \textbf{plan}: which tools to use and how;
+  \item \textbf{run tools}: the tool receives the code to analyze and the \textbf{rules} (tool configuration) and
+        produces the \term{raw results};
+  \item \textbf{review code}: a \textbf{manual code review} of the raw results discards the false positives and
+        produces the \term{reported findings};
+  \item \textbf{fix code}, and start again.
+\end{enumerate}
+
+\slidefig[0.6]{08-StaticAnalysis/p60}{Slide 60, Static Analysis: the cycle plan, run tools, review code, fix code.}
+
+The rules also serve to extend the tool's knowledge base: for example custom taint analysis rules with additional
+sources and sinks teach it vulnerabilities it does not know. After the fix the analysis is run again to see whether
+the vulnerabilities have disappeared and whether the fix has introduced new ones (\lec{2026-11-11}{11/11}).
+
+\begin{warning}[manual review is not optional]
+Any technique or tool can produce false positives, so every run must be followed by a code review. To do it one must
+know the vulnerabilities: the conditions that make them possible and how to recognize them, for example by redoing a
+taint analysis by hand on the flagged code. The lecturer mentions as an alternative attempting an exploit, which is
+however harder (\lec{2026-11-11}{11/11}). This is why the course studies C vulnerabilities
+(Chapter~\ref{cap:vuln-c}).
+\end{warning}
+
+\begin{definition}[reporting (slide~61)]
+The report can take different forms: entries in a bug database or in a security tracking system, or a list of
+problems, formal or informal. It should include:
+\begin{itemize}
+  \item the \textbf{explanation of the problem}, with reference to the security policy;
+  \item a \textbf{risk estimate}.
+\end{itemize}
+Tools can already provide part of this information, as a starting point for the manual analysis.
+\end{definition}
+
+The risk estimate serves to rank by severity and decide fixing priorities; the severity classification proposed by
+the tool must be completed with information on context, environment and assets (Chapter~\ref{cap:assessment}).
+
+% ---------------------------------------------------------------------
+\section{Overview: models, techniques, errors}
+\label{sec:sa-overview}
+% ---------------------------------------------------------------------
+The table brings together the techniques of the chapter along the scale of models, with the kind of error each tends
+to make according to what was said in class and in the slides.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l X X}
+\toprule
+\textbf{Technique} & \textbf{Model} & \textbf{What it finds} & \textbf{Typical errors} \\
+\midrule
+lexical scanning & tokens & dangerous calls (\code{gets}, \code{strcpy}) & many FPs (minimal context) \\
+structural checking & AST + symbol table & anomalous structures, types, style, dependencies & depends on the
+  rule \\
+data/control flow & CFG + CG & violations of $\Box(cs{=}X\Rightarrow P)$, taint & FPs from over-approximation \\
+model checking / theorem proving & (abstract) state transition model & general TL properties (memory leaks) & with
+  sound abstraction: FPs, no FNs \\
+symbolic execution & CFG + symbolic expressions & assertion violations, with the inputs & FNs (coverage); FPs
+  only if over-approximating \\
+concolic execution & concrete + symbolic execution & as above & no FPs, FNs possible \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ---------------------------------------------------------------------
+\section*{Points to be checked}
+% ---------------------------------------------------------------------
+\begin{tocheck}
+\begin{itemize}
+  \item The symbols on slides~30--31 ($\models$, $\Rightarrow$, $\Leftarrow$, $\Leftrightarrow$) were rendered badly
+        in the PDF and the lecturer said he would regenerate the slides (\lec{2026-11-04}{04/11}): the formulas here
+        are reconstructed from the oral explanation and from slide~32. Check against the updated version.
+  \item The ``three iterations'' for reaching definitions and the classification of blocks B0--B7 are reconstructed
+        from the lecture and from the figure on slide~17; the final table is the one on slide~18.
+  \item That inlining does not work with recursion, that dependency checking concerns libraries with known
+        vulnerabilities, and that the model extractor uses non-determinism to cover several compilers are statements
+        made only orally.
+  \item The model values shown by Z3 in the demo (all 0 on the \code{a==x} branch) and the script typed in class are
+        not in the slides. Backward execution and angr's use of dynamic symbolic execution are also oral only.
+  \item The lecturer's comment on the table of theories (``with only addition and equality it is decidable but very
+        complex'') should be read in light of slide~45 (Presburger: EXP with quantifiers, NP-complete without).
+  \item The time thresholds of the chart on slide~55 (seconds, minutes, hours) are indicative: the chart has no
+        numeric scale.
+  \item The summary box on the parallel between theorem proving / abstraction / ProVerif and the overview table are a
+        reorganization of the course material, not tables from the slides.
+\end{itemize}
+\end{tocheck}
+
+\begin{summary}
+\begin{itemize}
+  \item Static analysis: does not execute the code, reasons on \textbf{all} inputs; white-box (source, code review) or
+        black-box (binaries, less ambiguous). Formal approaches (most SAST tools) and AI-based ones.
+  \item It is \textbf{formal verification}: model extractor $\to$ formal model, verified against the tool's knowledge
+        base. Source code has informal semantics: the model is an interpretation and an abstraction.
+  \item Increasingly rich models: \textbf{tokens} (token scanners, imprecise), \textbf{AST + symbol table}
+        (structural, type, style, dependency checking), \textbf{CFG + CG} (data/control flow analysis),
+        \textbf{state transition model} (model checking, theorem proving).
+  \item \textbf{Data flow analysis}: transfer function $D'=f_B(D)$, connection equations, iteration up to the fixed
+        point; reaching definitions $out[B]=Gen[B]\cup(in[B]-Kill[B])$. Over-approximated results.
+        Inter-procedural: inlining or alternating local/global steps along the CG.
+  \item Checks properties $\Box(cs{=}X\Rightarrow P)$; \textbf{taint analysis} (source, pass-through, propagation,
+        cleaning, sink; taint as a collection of flags) for injection and leakage; buffer overflows also need
+        $\mathit{alloc\_size}(dst)\le n$.
+  \item \textbf{Abstraction} $K^*=\alpha(K)$: sound ($K^*\models f^*\Rightarrow K\models f$, false positives),
+        complete ($\Leftarrow$, false negatives), strongly preserving ($\Leftrightarrow$). $f$ = absence of the
+        vulnerability. \textbf{Over-approximation} $\Rightarrow$ sound (like ProVerif and like the sound theory of
+        theorem proving); under-approximation $\Rightarrow$ complete.
+  \item \textbf{Program slicing}: cone of influence, elimination of variables and instructions, non-deterministic
+        decisions $\Rightarrow$ over-approximation.
+  \item \textbf{Symbolic execution}: state $(cs,\sigma,\pi)$, SMT solver for branch feasibility and for the inputs of
+        the counterexample. Limitations: path explosion, undecidable or expensive theories, nonlinearity, external
+        libraries.
+  \item \textbf{Concolic}: dynamic symbolic execution (no FPs, FNs possible; angr) and selective symbolic execution
+        (executable but unavailable code, FNs).
+  \item Tools: metrics precision, depth/scope, time; OWASP benchmark (TPR, FPR, score = distance from the diagonal),
+        NIST SARD, WAVSEP (DAST). Cycle plan, run, review, fix; report with explanation and risk estimate.
+\end{itemize}
+\end{summary}

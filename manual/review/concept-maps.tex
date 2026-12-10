@@ -1,0 +1,171 @@
+% =====================================================================
+\chapter{Concept maps}
+\label{cap:concept-maps}
+% =====================================================================
+
+How to use them: cover the leaves (on the right) and try to rebuild them starting from the parent node, then check. Each map points
+to the chapter of the manual where the topic is explained. The ``which choice when'' tables are in Ch.~\ref{cap:cheat-sheets}.
+
+% ---------------------------------------------------------------------
+\section{Overall course map}
+\begin{center}
+\begin{tikzpicture}[mindmap, grow cyclic, every node/.style={concept, execute at begin node=\hskip0pt},
+  concept color=polblu, text=white,
+  root concept/.append style={font=\large\bfseries, minimum size=3.1cm, text width=2.6cm},
+  level 1/.append style={level distance=4.6cm, sibling angle=60, font=\small\bfseries, minimum size=2.3cm, text width=2.0cm},
+  level 2/.append style={level distance=2.75cm, sibling angle=34, font=\scriptsize, minimum size=1.6cm, text width=1.5cm}]
+\node[root concept] {Security Verifi\-cation \& Testing}
+  child[concept color=defcol] { node {Assess\-ment}
+    child { node {Vulnera\-bility} }
+    child { node {CVE, CWE, CVSS} }
+    child { node {Tech\-niques} } }
+  child[concept color=red!60!black] { node {Formal methods}
+    child { node {Speci\-fication, LTL} }
+    child { node {Model checking} }
+    child { node {Theorem proving} } }
+  child[concept color=esecol] { node {Proto\-cols}
+    child { node {Dolev-Yao} }
+    child { node {ProVerif} }
+    child { node {Secrecy, corres\-pondence} } }
+  child[concept color=brown!70!black] { node {Code}
+    child { node {Static analysis} }
+    child { node {C vuln.} }
+    child { node {Java vuln.} } }
+  child[concept color=orange!80!black] { node {VAPT and binaries}
+    child { node {nmap, GVM, Metasploit} }
+    child { node {Binary exploit.} }
+    child { node {Reverse engin.} }
+    child { node {Fuzzing, angr} } }
+  child[concept color=violet!60!black] { node {Standards and defense}
+    child { node {Common Criteria} }
+    child { node {Classifi\-cations} }
+    child { node {Software protection} } };
+\end{tikzpicture}
+\end{center}
+
+% ---------------------------------------------------------------------
+\clearpage
+\section{Security assessment \normalfont\small(Chs.~\ref{cap:assessment}, \ref{cap:vulnerabilities})}
+\begin{center}
+\begin{forest} conceptmap
+[Vulnerabilities
+  [Concepts
+    [{Asset, threat, vulnerability, risk, security control. \textbf{Weakness} = class (e.g.\ SQL injection), \textbf{vulnerability} = instance in a product or version; \textbf{exploit} = practical way to take advantage of it. A non-exploitable bug is not a vulnerability.}]]
+  [Databases and metrics
+    [{\textbf{CVE} (identifiers), \textbf{CWE} (weakness classes), NVD; \textbf{CVSS}: base metrics (time-independent, the ones to study) and the other groups. CVSS 4.0 and EPSS (exploitation probability) in Ch.~\ref{cap:va}.}]]
+  [Classifications
+    [{Seven Kingdoms; \textbf{CWE Top 25} (frequency $\times$ severity); CWE Top 10 KEV (only exploited vulnerabilities); \textbf{OWASP Top 10} (web, broader categories, data + survey).}]]
+  [Techniques
+    [{Testing (shows the presence of bugs, not their absence), formal verification, static analysis, VA/PT: none is enough on its own.}]]
+]
+\end{forest}
+\end{center}
+
+% ---------------------------------------------------------------------
+\section{Formal methods \normalfont\small(Chs.~\ref{cap:formal-spec}, \ref{cap:formal-verif})}
+\begin{center}
+\begin{forest} conceptmap
+[Formal\\verification
+  [Models
+    [{State systems, LTS, Kripke structure; product of LTSs for concurrent systems; \textbf{state explosion}.}]]
+  [Specification
+    [{Logic, satisfiability and validity; temporal logic \textbf{LTL}; specification patterns with scope.}]]
+  [Model checking
+    [{Exhaustive exploration of the model: answer TRUE, or FALSE with a \textbf{counterexample}.}]]
+  [Theorem proving
+    [{Translation of the system into a theory and search for the proof; if it does not find one it answers ``proof not found'', not ``false''. \textbf{Soundness} essential, completeness desirable.}]]
+  [Limits
+    [{The model is not the system; abstraction and approximations (sound or complete); cost.}]]
+]
+\end{forest}
+\end{center}
+
+% ---------------------------------------------------------------------
+\clearpage
+\section{Protocols and ProVerif \normalfont\small(Ch.~\ref{cap:protocols})}
+\begin{center}
+\begin{forest} conceptmap
+[ProVerif
+  [Model
+    [{\textbf{Dolev-Yao} attacker (controls the network, perfect cryptography); applied pi-calculus; constructors and destructors for encryption, signature, hash; \textbf{typed} version (used in the lab).}]]
+  [Properties
+    [{\textbf{Secrecy} (\code{attacker(s)}); \textbf{correspondence} for authentication and integrity, non-injective and injective (\code{inj-event}); phases and forward secrecy; observational equivalence, strong secrecy, weak secret.}]]
+  [How it works
+    [{Translation into Horn clauses: \textbf{over-approximation}, sound but not complete, hence possible \textbf{false attacks}. Outcomes: property true, false with attack trace, cannot be proved.}]]
+  [Usage
+    [{Events after the checks in the receiver and before the \code{out} in the sender; fix the protocol, not the query; Secure SOME/IP case.}]]
+]
+\end{forest}
+\end{center}
+
+% ---------------------------------------------------------------------
+\section{Static analysis \normalfont\small(Ch.~\ref{cap:static-analysis})}
+\begin{center}
+\begin{forest} conceptmap
+[Static\\analysis
+  [Structural models
+    [{Token scanner (Flawfinder), structural checker on AST and symbol table.}]]
+  [Flows
+    [{CFG and call graph; data flow (reaching definitions), intra- and inter-procedural analysis; \textbf{taint analysis}: source, propagation, sanitization, sink.}]]
+  [Abstraction
+    [{Over-approximation = sound (no false negatives, possible false positives); under-approximation = error preserving; program slicing.}]]
+  [Symbolic execution
+    [{State (cs, $\sigma$, $\pi$) and SMT solver; limits: loops, path explosion, pointers, libraries. \textbf{Concolic}: concrete + symbolic, no false positives.}]]
+  [Tools
+    [{Metrics and benchmarks (OWASP Benchmark: TPR, FPR, distance from the diagonal), usage process and reporting.}]]
+]
+\end{forest}
+\end{center}
+
+% ---------------------------------------------------------------------
+\clearpage
+\section{Code vulnerabilities \normalfont\small(Chs.~\ref{cap:vuln-c}, \ref{cap:vuln-java})}
+\begin{center}
+\begin{forest} conceptmap
+[Vulnerable\\code
+  [C: memory
+    [{Stack and heap/BSS overflow (CWE-121, 122), read overflow (CWE-125), addresses of local variables (CWE-562), use after free, double free, initialization, memory leak. Severity: \textbf{write-what-where}.}]]
+  [C: integers
+    [{Wraparound (unsigned) and overflow (signed), implicit conversions; prevention: larger types, input validation, checks that do not themselves overflow.}]]
+  [C: other
+    [{Format string (CWE-134: constant formats), path traversal, chroot without chdir, local and remote tainted sources; CERT C, ISO/IEC TS 17961, MISRA C.}]]
+  [Java
+    [{Memory safety and defined semantics, but untrusted programmer; sources (servlet, socket, Spring) and sinks; SQL injection and prepared statements; SpotBugs + FindSecBugs.}]]
+]
+\end{forest}
+\end{center}
+
+% ---------------------------------------------------------------------
+\section{VA, binaries and fuzzing \normalfont\small(Chs.~\ref{cap:va}, \ref{cap:binary}, \ref{cap:dynamic-analysis}, \ref{cap:fuzzing})}
+\begin{center}
+\begin{forest} conceptmap
+[Offensive\\side
+  [Vulnerability assessment
+    [{nmap (hosts and services), GVM (scanner), Metasploit (confirmation, false positives); then management: NIST IR 8011, patch management, risk assessment, CAPEC, ATT\&CK, D3FEND, SCAP.}]]
+  [Binary exploitation
+    [{Stack frame, buffer overflow, shellcode; mitigations DEP/W\^{}X, canary, ASLR/PIE; code reuse: ROP and return-to-libc.}]]
+  [Reverse engineering
+    [{ELF, GOT/PLT and RELRO, format string; disassembler (linear sweep, recursive traversal), decompiler, debugger (software and hardware breakpoints), tracing.}]]
+  [Fuzzing
+    [{Seed corpus, harness, oracle; coverage-guided (AFL++, libFuzzer), OSS-Fuzz; no guarantee of finding bugs; concolic and angr to get past hard checks.}]]
+]
+\end{forest}
+\end{center}
+
+% ---------------------------------------------------------------------
+\clearpage
+\section{Certification and software protection \normalfont\small(Chs.~\ref{cap:certification}, \ref{cap:protection})}
+\begin{center}
+\begin{forest} conceptmap
+[Assurance\\and defense
+  [Common Criteria
+    [{TOE, TSF, Protection Profile, Security Target; functional (SFR) and assurance (SAR) requirements in classes, families, components; \textbf{EAL1--7}; evaluation and certification, CCRA.}]]
+  [Sector standards
+    [{ISO-SAE 21434 for automotive, V-model.}]]
+  [MATE attacker
+    [{Has the software in their own environment; protection must hold out long enough (diversity, renewability); economics of the attack.}]]
+  [Techniques
+    [{Obfuscation of code and data, white-box crypto, anti-debugging, code guards, attestation, code mobility, diversification; layered protections.}]]
+]
+\end{forest}
+\end{center}

@@ -1,0 +1,84 @@
+% =====================================================================
+\lecture{23/09/2026}{Vulnerability lifecycle, CVSS and assessment techniques}
+  {Prof.~Riccardo Sisto}
+  {vulnerability lifecycle; vulnerability repositories (CVE, CWE, NVD, CERT); zero-days; disclosure policies;
+   CVSS; classification of assessment techniques; shift left; certification; formal verification; auditing;
+   introduction to VA/PT}
+\label{lec:2026-09-23}
+% =====================================================================
+
+\begin{note}[Source]
+Reviewed automatic transcript of the recording (about 149 minutes). Slides: \emph{02-SecurityAssessmentIntro},
+slides~5--34 (slide~34 is only introduced at the end and resumed the next day). During the first part the lecturer
+showed the CVE, CWE, NVD and CERT websites and the CVSS calculator live.
+\end{note}
+
+\section{Summary}
+Second lecture, on vulnerabilities and then on the map of security assessment techniques. The lecturer follows a
+vulnerability from creation to ``death'' (patch applied almost everywhere), shows where public information is found
+(CVE, CWE, NVD, CERT) and how severity is measured with \textbf{CVSS}, and compares responsible and full disclosure
+via the risk curve. He then classifies the techniques and presents formal verification and auditing. The message:
+assessing security means looking for vulnerabilities as early as possible and with several techniques together.
+
+\section{Practical notices}
+\begin{itemize}
+  \item Tools that automatically query public vulnerability databases and look for exploits will be presented by
+        Prof.~Basile next week and used in the \textbf{first lab}.
+  \item Tomorrow (24/09) there is the \textbf{extra lecture in virtual classroom}, online only (no room could be
+        obtained in the first weeks). It is the only time; questions can be asked through the virtual classroom.
+  \item The warning on the legality of security testing will be repeated during the labs: security testing is
+        \textbf{illegal} without the explicit consent of the system owner, even a non-agreed port scan
+        (Ch.~\ref{cap:assessment}).
+\end{itemize}
+
+\begin{exam}[CVSS base metrics]
+The lecturer said that the base metrics are ``the main ones we study'', because they are the ones reported in public
+repositories and do not depend on time. Know their names, meaning and values.
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Vulnerabilities that are not bugs.} A weak or hard-coded password violates no functional
+        specification but is a vulnerability (Ch.~\ref{cap:assessment}).
+  \item \textbf{Vulnerability lifecycle.} Events (creation, discovery, disclosure, exploit, patch\ldots), the three
+        sequential flows and the state diagram colored by risk; zero-days as \emph{known unknowns}, with a study
+        quoted orally (tens of new zero-days per day, active for about 150 days) (Ch.~\ref{cap:assessment}).
+  \item \textbf{Repositories.} CVE, CWE, NVD, CERT notes and private repositories, with a live demo of a CVE record
+        for an SQL injection linked to CWE-89; since CVSS sometimes appears only in NVD, it pays to check several
+        databases (Ch.~\ref{cap:assessment}).
+  \item \textbf{Disclosure policies.} Responsible vs full disclosure, grace time, bug bounty programs, vulnerability
+        window and the area under the risk curve. Criticisms raised in class: a long grace time lets companies
+        postpone fixes and leaves users unaware of their exposure, so the choice depends heavily on its length
+        (Ch.~\ref{cap:assessment}).
+  \item \textbf{CVSS.} Score 0--10 managed by FIRST, versions 1 to 4, vector and calculator; base metrics
+        (exploitability and impact, Scope in v3, vulnerable/subsequent system in v4) and the optional groups
+        (Ch.~\ref{cap:assessment}).
+  \item \textbf{Assessment techniques.} Common idea and mix of techniques, classification by type of system and goal,
+        V\&V in the development cycle, cost of defects (NIST 2002 study) and shift left, security certification
+        (Common Criteria, SSE-CMM), static vs dynamic, white/black/grey box (Ch.~\ref{cap:assessment}).
+  \item \textbf{Formal verification and auditing.} Exhaustive analysis of a formal model, whose proof holds for the
+        model and not the real system; use in every phase and model extraction; auditing as manual, white-box,
+        independent review (Ch.~\ref{cap:assessment}, Ch.~\ref{cap:formal-spec}, Ch.~\ref{cap:formal-verif}).
+  \item \textbf{Security testing of networked systems.} VA and PT are introduced (continued on
+        \lec{2026-09-24}{24/09}); static analysis of models extracted from firewall configurations is a research
+        topic of the lecturer's group (Ch.~\ref{cap:va}).
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item CVE demo: the recording has a gap (about 20:00--22:00) and the record shown cannot be heard; the affected
+        versions are transcribed as ``two seven and eight'' (maybe ``up to 2.7.8''). To be checked.
+  \item SSVC: the system for the exploitation status is transcribed as ``SSBC''; it does not appear in the slides.
+  \item The database shown ``with numbering different from CVE'' seems to be the CERT one (slide~6): the ASR is unclear.
+  \item Zero-day study (``tens per day'', ``about 150 days'', three years): numbers only said in class, the paper is
+        not given in the slides.
+  \item Slide~9 diagram (states and legend p, e, d, de, pp): the extracted text is unreadable and the oral explanation
+        follows the paths pointed at; better to reconstruct it from the PDF.
+  \item Slide~27 says ``static analysis more expensive''; in class the lecturer specified that it depends on how the
+        dynamic analysis is done.
+  \item A question from the class about examples of attack requirements remained unanswered (``we will see it with
+        concrete vulnerabilities'').
+  \item The part right after the break (about 01:27) is transcribed unintelligibly.
+\end{itemize}
+\end{tocheck}

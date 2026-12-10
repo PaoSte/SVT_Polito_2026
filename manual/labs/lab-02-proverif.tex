@@ -1,0 +1,164 @@
+\chapter{Lab 2 -- Protocol verification with ProVerif}
+\label{cap:lab-2}
+
+\begin{note}[Sources and limits of this chapter]
+The official lab text is \textbf{not} among the sources of this manual: the assignment is reconstructed from
+Prof.~Sisto's announcements in the ProVerif lectures (\lec{2026-10-07}{07/10}, \lec{2026-10-13}{13/10},
+\lec{2026-10-14}{14/10}), from the deck \emph{05-ProtocolVerification} and from the examples handed out in
+class (folder \code{proverifExamples}, with its \code{readme.txt}). The lab was not recorded. As for the
+other labs, there are \textbf{no} solutions here: in particular, we do not say how to fix the handshake so
+that it satisfies injective correspondence, which is explicitly a lab task. For the details, the text
+published on the portal is authoritative.
+\end{note}
+
+\section{Context and goals}
+This is the second lab of the course and the first of Prof.~Sisto's part: for the first group it took place
+on Thursday 15/10, for the second one the following week (\lec{2026-10-14}{14/10}). It uses
+\textbf{ProVerif}, the automatic theorem prover for cryptographic protocols in the Dolev-Yao model presented
+in class, to model protocols, express their security properties and interpret the results, including the
+reconstructed attacks. Concretely, the goals are to:
+\begin{itemize}
+  \item write and run models in the \textbf{typed version} of the language, the only one used in the lab
+        because type checking helps a lot in debugging (\lec{2026-10-07}{07/10});
+  \item verify secrecy, authentication and integrity (correspondence), and the variants seen in class
+        (injective correspondence, forward secrecy, strong secrecy, weak secret);
+  \item read an \textbf{attack trace}, textual and graphical, until you understand what the attacker does
+        step by step;
+  \item modify a protocol to eliminate an attack and verify all properties again;
+  \item use queries as a \textbf{debugging} tool for the model (reachability of the end of the roles).
+\end{itemize}
+
+\section{Assignment (paraphrase)}
+What was announced in class; the full list of tasks is in the official text.
+\begin{description}[style=nextline,leftmargin=1.2em]
+\item[Preparation]
+  Install ProVerif following the ``getting started'' file in the material; the lecturer uses and recommends
+  Visual Studio Code, which has syntax highlighting for ProVerif. The examples seen in class are in the
+  folder \code{proverifExamples}; each file is run with \code{proverif filename}.
+\item[Handshake and injective correspondence]
+  Task explicitly announced on \lec{2026-10-13}{13/10}: on the handshake with the authentication query in
+  \textbf{injective} form, (1) understand the attack trace produced by ProVerif, (2) understand why the
+  protocol does not satisfy injective correspondence, (3) modify the protocol so that it satisfies it.
+\item[Other properties]
+  Experiments with the other properties seen in class on the same examples or on variants: simple secrecy,
+  non-injective correspondence, termination of the roles, forward secrecy, strong secrecy, weak secret.
+\end{description}
+
+\begin{example}[the examples handed out, from \code{readme.txt}]
+\begin{tabular}{@{}ll@{}}
+\toprule
+File & Content \\
+\midrule
+\code{handshake1.pv}    & handshake with secrecy query \\
+\code{handshake1c.pv}   & plus authentication/integrity queries \\
+\code{handshake1ci.pv}  & as the previous one, with injective correspondence \\
+\code{handshake1cie.pv} & plus queries on process termination \\
+\code{handshake1fs.pv}  & handshake with forward secrecy query \\
+\code{handshake1ss.pv}  & handshake with strong secrecy query \\
+\code{handshake1ssw.pv} & plus resistance to offline guessing \\
+\code{hash.pv}          & example protocol subject to offline guessing \\
+\code{someip/}          & scripts of the Secure SOME/IP protocol \\
+\bottomrule
+\end{tabular}
+\end{example}
+
+\section{Related theory}
+\begin{itemize}
+  \item How ProVerif works (pi-calculus $\to$ Horn clauses $\to$ resolution), possible outcomes, attack
+        reconstruction, false attacks due to over-approximation: Ch.~\ref{cap:protocols},
+        \lec{2026-10-07}{07/10}; basics of logic programming in Ch.~\ref{cap:formal-verif}.
+  \item Typed syntax: types, public free names and \code{[private]}, \code{fun} and \code{reduc} for
+        constructors and destructors, processes (\code{new}, \code{in}, \code{out}, \code{let} with patterns,
+        \code{if}, \code{!}, \code{|}, \code{event}), process macros: Ch.~\ref{cap:protocols},
+        slides~25--32.
+  \item Secrecy (\code{query attacker(s).}) and its definition with respect to S-Adversaries:
+        slides~33--34.
+  \item Non-injective and injective correspondence, position and arguments of events, declarations in
+        queries, chains and alternatives, non-reachability queries: \lec{2026-10-13}{13/10}, slides~40--45.
+  \item Phases and forward secrecy; observational equivalence, strong secrecy (\code{noninterf}), weak secret
+        (\code{weaksecret}): \lec{2026-10-14}{14/10}, slides~46--53.
+  \item Complete real model: Secure SOME/IP, slides~54--62.
+\end{itemize}
+
+\section{General method}
+\begin{enumerate}
+  \item \textbf{Start from a model you understand.} Read \code{handshake1.pv} in the order in which it is
+        written (types, free names, constructors and destructors, queries, role macros, main process) and run
+        it: the secrecy of \code{s} must turn out true. Every subsequent experiment is a controlled change to
+        a model that works.
+  \item \textbf{Check that the protocol runs to completion.} Before trusting a ``true'', add an event at the
+        end of each role and ask that it never happens: these queries are expected to be \textbf{false}. If
+        they turn out true, a role gets stuck (for example because of a mismatch between what one sends and
+        what the other expects) and the ``true'' properties are true for the wrong reason
+        (\lec{2026-10-13}{13/10}).
+  \item \textbf{Put the events in the right place.} The receiver's event goes \textbf{after} the checks that
+        entitle it to believe the message; the sender's \textbf{before} the \code{out}, so that ProVerif does
+        not find interleavings that produce false attacks. The arguments must identify who, towards whom and,
+        for integrity, which data.
+  \item \textbf{Read the whole output.} ProVerif rewrites the processes with line numbers, which it then uses
+        in the description of the attack; at the end there is the summary per query. With the option
+        \code{-graph} followed by a directory you also get the PDF of the attack, in which every message on the
+        public channel goes through the attacker.
+  \item \textbf{Reconstruct the attack in words.} For injective correspondence the question is: how many
+        times did A execute the begin event and how many times did B execute the end event, and how did the
+        attacker obtain the difference? A trace is understood when you can tell it message by message,
+        without the graph in front of you.
+  \item \textbf{Fix the protocol, not the query.} The change must alter what the roles send and check,
+        consistently with the protocol narration; then events and queries are updated if the data involved
+        have changed.
+  \item \textbf{Re-verify everything.} After each change rerun all queries: secrecy, correspondence
+        (non-injective and injective) and reachability of the end. A fix that breaks another property, or
+        that blocks a role, is not a fix.
+  \item \textbf{For the ``advanced'' properties} start from the examples \code{fs}, \code{ss}, \code{ssw}:
+        understand what is revealed in phase~1 (forward secrecy) and what the output means (for
+        \code{weaksecret}, ``true'' means that the secret is \textbf{not} weak).
+\end{enumerate}
+
+\section{Common pitfalls}
+\begin{warning}[mistakes to avoid]
+\begin{itemize}
+  \item Trusting a ``true'' without having checked that the roles reach the end: a model that gets stuck
+        trivially satisfies secrecy and correspondence.
+  \item Taking every attack at face value: the translation into Horn clauses is sound but not complete, so a
+        reported attack must always be checked (the false attack case of slide~39).
+  \item Interpreting ``cannot be proved'' as ``false'': if attack reconstruction does not find an attack,
+        nothing is known; an analysis that does not terminate gives no information either.
+  \item Putting the sender's event after the \code{out} or the receiver's before the checks: you get false
+        attacks or properties that do not say what you wanted.
+  \item Events without arguments or with insufficient arguments: the property no longer says \emph{who} did
+        \emph{what} with \emph{whom}.
+  \item Forgetting declarations: events must be declared with the types of their arguments, and the
+        variables of correspondences in the query.
+  \item Confusing non-injective and injective: the latter rules out replay, but does \textbf{not} impose a
+        one-to-one correspondence between occurrences.
+  \item ``Fixing'' by changing the query (for example going back to the non-injective version) instead of the
+        protocol.
+  \item Expecting the typed model to find type confusion attacks: only the untyped language finds them.
+  \item Reading ``weak secret s is true'' as ``s is weak''.
+\end{itemize}
+\end{warning}
+
+\section{Checklist}
+\begin{itemize}
+  \item[$\square$] Starting model run and understood; output and summary read in full.
+  \item[$\square$] Queries on reachability of the end of the roles present and turned out false.
+  \item[$\square$] Events justified in position and arguments; declarations of events and variables correct.
+  \item[$\square$] Attack trace of the injective correspondence told step by step, with the reason why the
+        property is violated.
+  \item[$\square$] Protocol change described as a narration (who sends what) as well as code.
+  \item[$\square$] After the change: injective correspondence true, secrecy and the other queries still as
+        expected, roles reaching the end.
+  \item[$\square$] Every reported attack checked (true or false attack?).
+  \item[$\square$] For forward, strong and weak secrecy: what is revealed or compared, and what the outcome
+        means.
+\end{itemize}
+
+\begin{tocheck}
+\begin{itemize}
+  \item The official lab text is not available among the sources: list and order of the tasks, any
+        protocols other than the handshake and submission of a report must be checked on the portal.
+  \item The ``getting started'' file for the installation is mentioned in class but is not among the
+        sources.
+  \item The date of the second group (``the following week'' after 15/10) was not specified in class.
+\end{itemize}
+\end{tocheck}

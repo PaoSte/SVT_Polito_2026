@@ -1,0 +1,211 @@
+\chapter{Lab 4 -- Static analysis of C code with Flawfinder and PVS-Studio}
+\label{cap:lab-4}
+
+\begin{note}[Sources and limits of this chapter]
+The official lab text is \textbf{not} among the sources of this manual: the assignment is reconstructed from
+Prof.~Sisto's announcements (\lec{2026-11-11}{11/11} and \lec{2026-11-18}{18/11}) and from the demonstration
+of the two tools given in class on 18/11 (transcript from about 01:52 to the end), with slides~52--61 of
+\emph{08-StaticAnalysis} (tools, metrics, process, reporting) and the deck \emph{09-CVulnerabilities} (the
+vulnerabilities to recognize). The lab was not recorded. As for the other labs, there are \textbf{no}
+solutions here: we do not say which findings on the lab programs are true or false positives. The only case
+discussed in detail is the one shown by the lecturer in class. For the details (programs to analyze, name of
+the script, submission of a report), the text published on the portal is authoritative. The static analysis
+lab on Java (SpotBugs with FindSecBugs) has not yet taken place and is not covered here.
+\end{note}
+
+\section{Context and goals}
+Fourth lab of the course, second of Prof.~Sisto's part: the first group did it on Thursday 19/11, the second
+the following week (\lec{2026-11-18}{18/11}). It is the first of the source-code static analysis labs and is
+about \textbf{C}. It uses two tools that sit at opposite ends of the TPR/FPR diagram seen in class:
+\begin{itemize}
+  \item \textbf{Flawfinder}, a free lexical scanner (token scanner): many false positives but high coverage;
+  \item \textbf{PVS-Studio}, a commercial tool that analyzes the compiled code with deeper techniques: few
+        false positives, but also false negatives.
+\end{itemize}
+The purpose stated by the lecturer is not running the tools, which is the easy part, but the next step:
+examining what they report and \textbf{telling true positives from false positives}, using what was seen on
+C vulnerabilities (conditions that make them possible, severity) and techniques such as taint analysis. The
+typical process for using static analysis tools (slide~60 of \emph{08-StaticAnalysis}) is followed up to a
+report of the results.
+
+\begin{exam}[stressed in class]
+Any analysis tool, including an LLM, is never entirely precise and produces false positives. Being able to
+verify whether a finding is real, with the conditions of the vulnerability, the assessment of severity and
+taint analysis, is the central task of the lab (\lec{2026-11-18}{18/11}).
+\end{exam}
+
+\section{Environment and tools}
+\begin{description}[style=nextline,leftmargin=1.2em]
+\item[Flawfinder]
+  It tokenizes the source and analyzes it token by token, so it \textbf{does not require the code to
+  compile}: it also works on fragments or on code still being written. It is installed from the package
+  managers of many Linux distributions, without a license, and is run from the command line on the file to
+  analyze. The output is a list of \textbf{hits}: for each one, line number, function involved,
+  explanation, CWE reference and fix suggestion, followed by a summary (including the number of hits). Hits
+  are sorted by \textbf{severity}, not by line number: the first ones are the most important to examine.
+\item[PVS-Studio]
+  Multi-language; structural analysis, data/control flow, type inference and symbolic execution
+  (slide~59). \textbf{Compilation is mandatory}: the tool does not compile by itself but hooks into the
+  compilation process of an external compiler, intercepts its output and builds the control flow graph and
+  abstract syntax tree. In practice several steps are needed (compilation together with a trace command
+  linking compiler and analyzer, temporary file, actual analysis), so the course provides a \textbf{script}
+  that does everything from the command line: you pass it the name of the \textbf{target}, because it runs
+  \code{make}, then it generates the trace file, analyzes it and reports the outcome. If it finds problems it
+  produces an \textbf{HTML report} (a directory with an \code{index} file) from which you can open the source
+  at the reported point and reach the PVS-Studio page that describes the type of problem and the possible
+  fixes. If it finds nothing, there is no message at all.
+\end{description}
+
+\begin{warning}[PVS-Studio license]
+This year the PVS-Studio educational program changed: the licenses of past years no longer work and, following
+the public instructions with the free license, the tool does \textbf{not} work (\lec{2026-11-11}{11/11}). The
+lecturer then obtained an \textbf{educational license} in his name, which he shares with the students
+(\lec{2026-11-18}{18/11}). Rules: it may be used \textbf{only for the course's teaching activities} and it
+must not be passed on to other people; the lecturer warned that there are checks.
+\end{warning}
+
+\section{Assignment (paraphrase)}
+Reconstructed from what was announced and shown in class (the lecturer described the work as ``run the tool,
+analyze the hits, write the report''), not from the text; the list of programs and tasks is in the official
+text.
+\begin{description}[style=nextline,leftmargin=1.2em]
+\item[Preparation]
+  Have Flawfinder and PVS-Studio with the course license available; for PVS-Studio use the provided script,
+  which runs \code{make} on the given target (details in the lab text).
+\item[Analysis with Flawfinder]
+  Run Flawfinder on the proposed C programs and examine the hits one by one, starting from the most severe,
+  establishing for each whether it is a true or false positive and why.
+\item[Analysis with PVS-Studio]
+  Analyze the same programs with PVS-Studio, read the HTML report and classify the findings in the same way.
+\item[Comparison and report]
+  Compare the results of the two tools (what only one of them reports, what each one misses) and write a
+  report of the analysis, as indicated by the lecturer: ``you run the tool, you analyze the hits, you write
+  the report''.
+\end{description}
+
+\begin{example}[the case shown in class (NIST benchmark)]
+This is the only case whose outcome was discussed publicly, useful as a model of reasoning. The program comes
+from the NIST benchmark for static analysis tools on C: each file contains a \emph{bad} function (vulnerable)
+and a \emph{good} one (correct), so if a tool reports both, one finding is a true positive and the other a
+false positive. A struct contains a 16-character array and two pointers; in the bad version a \code{memcpy}
+copies a constant string into the array using as size that of the whole struct.
+\begin{itemize}
+  \item Flawfinder reports three hits. \code{srand}: not suitable for cryptographic uses, but here it only
+        serves to randomize the execution of the test cases, so \textbf{false positive}. The statically sized
+        array in the struct, always reported as a potential overflow. The \code{memcpy} of the bad version:
+        the size includes the two pointers in addition to the destination array, so \textbf{true positive}.
+        The \code{memcpy} of the good version, which uses the size of the destination alone, is \textbf{not}
+        reported: from the single statement the tool already sees that the \code{sizeof} refers to the
+        destination.
+  \item PVS-Studio reports \textbf{a single problem}, the same \code{memcpy} of the bad version, indicating
+        the buffer that overflows.
+\end{itemize}
+\end{example}
+
+\section{Related theory}
+\begin{itemize}
+  \item Static analysis techniques (lexical scanning, structural checking, control/data-flow analysis,
+        temporal logic checking, symbolic execution), metrics (precision, depth/scope, execution time),
+        relationship between scope and time: Ch.~\ref{cap:static-analysis}, slides~53--55 of
+        \emph{08-StaticAnalysis}, \lec{2026-11-11}{11/11}.
+  \item Benchmarks (OWASP Benchmark, NIST SARD, WAVSEP) and OWASP scoring system with TP, FP, FN, TN,
+        $\mathrm{TPR}=\mathrm{TP}/(\mathrm{TP}+\mathrm{FN})$ and $\mathrm{FPR}=\mathrm{FP}/(\mathrm{FP}+\mathrm{TN})$,
+        TPR/FPR diagram: slides~56--58, Sec.~\ref{sec:sa-tool}.
+  \item Table of tools (Flawfinder, Cppcheck, PVS-Studio, SpotBugs/FindSecBugs, SonarQube): slide~59.
+  \item Usage process (plan, run tools, review code, fix code; raw results and reported findings) and
+        reporting: slides~60--61, Sec.~\ref{sec:sa-use}.
+  \item Taint analysis, also applied to buffer overflows, to decide by hand whether attacker-controlled data
+        reaches a dangerous operation: Secs.~\ref{sec:sa-taint} and~\ref{sec:sa-taint-bof}.
+  \item C weaknesses (deck \emph{09-CVulnerabilities}, Ch.~\ref{cap:vuln-c}): overview and
+        write-what-where (slides~8--9, \lec{2026-11-11}{11/11}); buffer overflow on stack, BSS and heap,
+        out-of-bounds read, returning addresses of stack variables (slides~10--15); use after free, double
+        free, initialization errors, memory leaks (slides~16--21, \lec{2026-11-12}{12/11}); integers,
+        wraparound and overflow and their prevention (slides~22--34, \lec{2026-11-12}{12/11},
+        \lec{2026-11-17}{17/11}, \lec{2026-11-18}{18/11}); format string, path traversal, chroot jail,
+        tainted sources and sockets, guidelines (CERT C, ISO/IEC TS 17961, MISRA C) (slides~35--45,
+        \lec{2026-11-18}{18/11}).
+\end{itemize}
+
+\section{General method}
+\begin{enumerate}
+  \item \textbf{Plan.} For each program decide with which tools and in which order to analyze it
+        (slide~60): Flawfinder gives the ``wide'' view, PVS-Studio the ``deep'' one. First read the program
+        enough to know what it does and where its inputs come from.
+  \item \textbf{Run the tools and keep the raw results.} For Flawfinder save the full output with the
+        summary; for PVS-Studio check that the compilation succeeded (no compilation, no analysis) and open
+        the HTML report. A ``no message'' from PVS-Studio does not mean ``no vulnerability''.
+  \item \textbf{Examine the hits in order of severity.} For each one: open the source at the indicated line,
+        read the proposed explanation and CWE, and ask \emph{which conditions} would make the vulnerability
+        real (for a buffer overflow: size of the destination compared to the amount written; for a format
+        string: whether the format is constant or contains tainted data; for integers: whether an operation
+        can overflow or wrap around before being used as a size or index).
+  \item \textbf{Follow the data.} Do a small taint analysis by hand: from which source (local or remote) the
+        value comes, through which assignments and checks, down to the reported sink. If no controllable data
+        reaches it, or if a check correctly constrains it, the finding is probably a false positive; if it
+        reaches it without adequate constraints, it is a true positive.
+  \item \textbf{Consider the context of use.} As for \code{srand} in the class example, a function that is
+        ``dangerous'' in itself can be harmless in the specific use: the classification depends on what the
+        value is used for, not only on the name of the function.
+  \item \textbf{Assess the severity} of the true positives: what the attacker can do (read, write,
+        \emph{what} and \emph{where}, crash), whether the source is local or remote. The lecturer always asks
+        to reason about write-what-where (\lec{2026-11-11}{11/11}).
+  \item \textbf{Compare the two tools.} For each real problem: who reports it, who does not. For each finding
+        of only one of the two, ask whether it is a false positive of one or a false negative of the other.
+        Place the tools qualitatively in the TPR/FPR diagram.
+  \item \textbf{Fix and rerun} (if required): after the fix, rerun the tools to see whether the finding has
+        disappeared and whether the fix has introduced new ones (cycle of slide~60).
+  \item \textbf{Write the report} (slide~61): for each finding the explanation of the problem, the reference
+        (CWE, violated rule), the justified true/false positive classification and a risk estimate to rank
+        them; the severity given by the tool is only a starting point.
+\end{enumerate}
+
+\section{Common pitfalls}
+\begin{warning}[mistakes to avoid]
+\begin{itemize}
+  \item Copying the tools' output into the report without classifying the hits: the required work is
+        precisely the manual review of the raw results.
+  \item Considering every Flawfinder hit true: it is a token scanner and reports every use of certain
+        functions (for example \code{strncat}) or every statically sized array, regardless of how they are
+        used.
+  \item Considering every ``noisy'' hit false out of habit: the same function can be used well in one place
+        and badly in another.
+  \item Reading the absence of PVS-Studio findings as the absence of vulnerabilities: it has a low TPR,
+        incomplete coverage and sometimes does not recognize as real a vulnerability it does cover.
+  \item Reading Flawfinder's output as if it were sorted by line: it is sorted by severity.
+  \item Forgetting that PVS-Studio requires a program that compiles, while Flawfinder does not: a
+        compilation error in the script makes the analysis ``disappear''.
+  \item Classifying a hit by looking only at the reported line when the decision depends on data coming from
+        elsewhere (sizes, indices, input): you need to follow the flow.
+  \item Using an LLM to classify the hits for you: according to the lecturer it also gives false positives,
+        and being able to recognize them is exactly what the lab wants to train.
+  \item Using the PVS-Studio license outside the course or sharing it.
+\end{itemize}
+\end{warning}
+
+\section{Checklist}
+\begin{itemize}
+  \item[$\square$] Flawfinder and PVS-Studio working (course license active, provided script that compiles
+        the target correctly).
+  \item[$\square$] Raw results saved for each program and each tool.
+  \item[$\square$] Every hit classified as true or false positive, with a justification that cites the
+        conditions of the vulnerability and the data flow.
+  \item[$\square$] For true positives: CWE, data source (local or remote), consequences (read, write,
+        write-what-where, crash) and risk estimate.
+  \item[$\square$] Comparison between the tools: false positives of Flawfinder, possible false negatives of
+        PVS-Studio, problems found by both.
+  \item[$\square$] If the code is fixed: new run of the tools after the fix.
+  \item[$\square$] Report with explanation of the problems, references and priorities.
+\end{itemize}
+
+\begin{tocheck}
+\begin{itemize}
+  \item The official lab text is not available among the sources: programs to analyze, order of tasks, any
+        code fixing and report format must be checked on the portal.
+  \item Name of the PVS-Studio script: the ASR says ``pdsrun''; the example target is transcribed as
+        ``CWE1211''. Exact names to be verified in the lab text.
+  \item How the PVS-Studio license is distributed and which version of the tool is used in the lab were not
+        stated in class.
+  \item The NIST benchmark of the example is not named explicitly (slide~56 mentions NIST SARD).
+  \item The date of the second group (``the following week'' after 19/11) was not specified in class.
+\end{itemize}
+\end{tocheck}

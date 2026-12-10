@@ -1,0 +1,77 @@
+% =====================================================================
+\lecture{12/11/2026}{C vulnerabilities: heap, dynamic memory and integers}
+  {Prof.~Riccardo Sisto}
+  {BSS and heap buffer overflows; dlmalloc metadata; BSS overflow demos; read overflow; use after free; double
+   free; initialization errors; memory leaks; integer types and portable range; overflow and wraparound;
+   wraparound checks}
+\label{lec:2026-11-12}
+% =====================================================================
+
+\begin{note}[Source]
+Automatic transcript of the recording, revised. Slides: \emph{09-CVulnerabilities}, slides~12--29. Extra
+three-hour lecture (13:00--16:00, room~9T) instead of the lab. Much of the time is spent on examples from the CWE
+pages and two demos, discussed with the class: their code is not on the slides and is described in words. Several
+passages of the transcript are unintelligible (see the last section).
+\end{note}
+
+\section{Summary}
+The C vulnerabilities deck (Ch.~\ref{cap:vuln-c}) continues after \lec{2026-11-11}{11/11}. \textbf{BSS and heap
+buffer overflows} are as serious as stack ones (variables, function pointers, GOT entries, allocator metadata).
+Then come the \textbf{read overflow}, dynamic memory errors (\textbf{use after free}, \textbf{double free},
+\textbf{initialization}, \textbf{memory leaks}) and \textbf{integer vulnerabilities}: types and portable range,
+\textbf{wraparound} (unsigned, defined) vs.\ \textbf{overflow} (signed, undefined), and checks that themselves wrap
+around. For each example the lecturer asks the class where the vulnerability is, how severe it is and how to fix
+it.
+
+\begin{exam}[stressed in class]
+\begin{itemize}
+  \item For each vulnerability assess severity with the \textbf{write-what-where} conditions: is there a write
+        (not just a read)? does the attacker control \emph{what} is written, via tainted data? is the
+        overwritable space sufficient?
+  \item An overflow in BSS or heap is as serious as one on the stack.
+  \item An overflow or wraparound check must not itself contain operations that can overflow or wrap around.
+\end{itemize}
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{BSS and heap write overflow (CWE-122)}: function pointers, GOT, dlmalloc \code{unlink}; the CWE
+        examples (\code{\&} to \code{\&amp;} encoding) and two demos (overflow between two BSS arrays; overwriting
+        a file name, a ``write-what-where in the file system'') (Sec.~\ref{sec:vc-overflow}).
+  \item \textbf{Read overflow (CWE-125)}: the negative index in \code{getValueFromArray}
+        (Sec.~\ref{sec:vc-overflow}).
+  \item \textbf{Dynamic memory errors}: use after free, double free, uninitialized reads (CWE-908, CWE-244, with
+        \code{calloc} and \code{memset\_s}), memory leaks (CWE-401) (Sec.~\ref{sec:vc-dynamic}).
+  \item \textbf{Integer types and portable range}, \textbf{overflow and wraparound (CWE-190)}, the
+        \code{malloc}-size and OpenSSH~3.3 examples, and correct vs.\ useless wraparound checks (slide~29)
+        (Sec.~\ref{sec:vc-integers}).
+\end{itemize}
+
+\section{Remarks from class}
+\begin{itemize}
+  \item Prevention habit suggested by the lecturer: assign \code{NULL} to the pointer right after every
+        \code{free} (prevents both use after free and double free).
+  \item Class exercise on the file-system demo: with a measured distance of 32 between the arrays and 10
+        characters already in the buffer, $32-10=22$ characters are needed before the chosen file name (one off
+        in the live attempt).
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item The lecture stops at slide~29 (wraparound check for addition); the lecturer will complete the topic in
+        the next lecture (slide~30 onward: subtraction, check after the operation, signed overflow).
+  \item The CWE examples and the demos are not on the slides: sizes (20, 10, 13, 32, 22 characters; 500 bytes;
+        8 bytes per address) and code details come from the transcript only. In the second CWE-122 example the
+        class's numerical reasoning about the loop bounds is largely ASR noise.
+  \item In the file-system demo the transcript names a system file (``etc.hosts'') that ``gives login permission
+        to other hosts'': the exact name is unclear.
+  \item On the advice of setting the pointer to \code{NULL} after \code{free}, the transcript says that a second
+        \code{free} on \code{NULL} ``returns an error'': statement to be checked.
+  \item Slide~23: the maximum value given for \code{unsigned long} (``4,284,967,295'') seems to contain a typo; it
+        was not reported.
+  \item The lecturer speaks of silent overflow ``on a circle'' pointing at a blackboard drawing not on the slides.
+  \item Short meaningless ASR passages (about 00:18, 00:29, 00:32, 00:41, 00:54, 01:30, 01:39, 01:45, 02:20 of the
+        recording) were ignored.
+\end{itemize}
+\end{tocheck}

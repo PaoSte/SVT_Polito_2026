@@ -1,0 +1,189 @@
+% =====================================================================
+% Preamble -- Security Verification and Testing manual
+% =====================================================================
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.4cm,headheight=14pt]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{multicol}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{mindmap,trees,positioning,arrows.meta,shapes.geometric,shapes.misc,calc,fit,backgrounds}
+\usepackage[edges]{forest}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!50!black,
+  urlcolor=blue!60!black,
+  pdftitle={Security Verification and Testing -- Course Manual}
+}
+\usepackage{bookmark}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.25}
+\setcounter{tocdepth}{1}
+\setlength{\emergencystretch}{3em}
+
+% ---------------------------------------------------------------------
+% Colours and headers
+% ---------------------------------------------------------------------
+\definecolor{polblu}{HTML}{1F3A5F}
+\definecolor{defcol}{HTML}{2E6DA4}
+\definecolor{esecol}{HTML}{2E8B57}
+\definecolor{codebg}{HTML}{F5F7FA}
+\definecolor{codekw}{HTML}{0B5394}
+\definecolor{codecm}{HTML}{6A8759}
+\definecolor{codestr}{HTML}{A64D79}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textsc{Security Verification and Testing}}
+\fancyhead[R]{\small\nouppercase{\leftmark}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ---------------------------------------------------------------------
+% Source boxes (shared by all manuals of the pipeline)
+% ---------------------------------------------------------------------
+% Point the lecturer flagged as relevant for the exam (optional title)
+\newtcolorbox{exam}[1][]{breakable,colback=red!4,colframe=red!60!black,
+  fonttitle=\bfseries,title={For the exam\ifx&#1&\else: #1\fi}}
+
+% Generic note (optional title)
+\newtcolorbox{note}[1][Note]{breakable,colback=gray!6,colframe=gray!60!black,
+  fonttitle=\bfseries,title={#1}}
+
+% Information not confirmed in class or reconstructed by us: to be checked
+\newtcolorbox{tocheck}{breakable,colback=orange!6,colframe=orange!80!black,
+  fonttitle=\bfseries,title=To be checked}
+
+% Solution of quizzes, exercises and mock exams (optional title)
+\newtcolorbox{solution}[1][Solution]{breakable,colback=green!4,colframe=green!45!black,
+  fonttitle=\bfseries,title={#1}}
+
+% Editors' addition: content NOT said in class and NOT in the slides
+\newtcolorbox{addition}[1][]{breakable,colback=violet!5,colframe=violet!60!black,
+  fonttitle=\bfseries,title={Addition -- not from the course\ifx&#1&\else: #1\fi}}
+
+% Placeholder for parts still to be written
+\newcommand{\tobecompleted}[1]{%
+  \begin{tcolorbox}[colback=yellow!8,colframe=yellow!60!black,
+    fonttitle=\bfseries,title=To be completed]#1\end{tcolorbox}}
+
+% ---------------------------------------------------------------------
+% Teaching boxes (from the course)
+% ---------------------------------------------------------------------
+\tcbset{svtbox/.style={enhanced,breakable,boxrule=0.6pt,arc=2pt,
+  left=6pt,right=6pt,top=4pt,bottom=4pt,fonttitle=\bfseries\small,
+  before skip=8pt,after skip=8pt}}
+\newtcolorbox{definition}[1][]{svtbox,colback=defcol!5,colframe=defcol,
+  title={Definition\ifx&#1&\else: #1\fi}}
+\newtcolorbox{example}[1][]{svtbox,colback=esecol!5,colframe=esecol,
+  title={Example\ifx&#1&\else: #1\fi}}
+\newtcolorbox{warning}[1][]{svtbox,colback=red!3,colframe=red!45!black,
+  title={Warning\ifx&#1&\else: #1\fi}}
+\newtcolorbox{summary}[1][]{svtbox,colback=polblu!4,colframe=polblu,
+  title={In short\ifx&#1&\else: #1\fi}}
+
+% ---------------------------------------------------------------------
+% Header of a lecture-log entry
+%   \lecture{date}{title}{lecturers}{topics}
+% ---------------------------------------------------------------------
+\newcommand{\lecture}[4]{%
+  \chapter[#1 -- #2]{#2}%
+  \markboth{\chaptername\ \thechapter: lecture of #1}{}% short running head
+  \begin{tcolorbox}[colback=blue!3,colframe=blue!50!black,
+    fonttitle=\bfseries,title=Lecture card]
+  \textbf{Date:} #1\\
+  \textbf{Lecturers:} #3\\
+  \textbf{Topics:} #4
+  \end{tcolorbox}}
+
+% Clickable reference to a lecture-log entry: \lec{YYYY-MM-DD}{DD/MM}
+\newcommand{\lec}[2]{\hyperref[lec:#1]{lec.~#2}}
+
+% ---------------------------------------------------------------------
+% Quiz: numbered question + options (a), (b), ...
+% ---------------------------------------------------------------------
+\newcounter{question}
+\newenvironment{question}[1][]{%
+  \refstepcounter{question}\par\medskip\noindent
+  \textbf{Question \thequestion}\ifx&#1&\else\ \textit{(#1)}\fi\textbf{.}~}%
+  {\par}
+\newenvironment{options}{\begin{enumerate}[label=(\alph*),nosep,leftmargin=2.2em]}{\end{enumerate}}
+
+% ---------------------------------------------------------------------
+% Code (Python by default; C with [style=c], shell with [style=sh])
+% ---------------------------------------------------------------------
+\lstdefinestyle{py}{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{codekw}\bfseries,
+  commentstyle=\color{codecm}\itshape,
+  stringstyle=\color{codestr},
+  backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{black!15},
+  numbers=left, numberstyle=\tiny\color{black!45}, numbersep=6pt,
+  breaklines=true, breakatwhitespace=true,
+  showstringspaces=false, columns=fullflexible, keepspaces=true,
+  tabsize=4, xleftmargin=14pt, framexleftmargin=12pt,
+  morekeywords={self, True, False, None},
+  literate={à}{{\`a}}1 {è}{{\`e}}1 {é}{{\'e}}1 {ì}{{\`i}}1 {ò}{{\`o}}1 {ù}{{\`u}}1
+}
+\lstdefinestyle{c}{style=py,language=C,morekeywords={size_t,uint8_t,uint32_t,NULL}}
+\lstdefinestyle{sh}{style=py,language=bash,numbers=none}
+\lstset{style=py}
+
+% ---------------------------------------------------------------------
+% Macro
+% ---------------------------------------------------------------------
+\newcommand{\term}[1]{\textit{#1}}           % technical term
+\newcommand{\code}[1]{\texttt{\small #1}}    % inline code
+\newcommand{\R}{\mathbb{R}}
+% Sources of a topic chapter: \sources{lectures}{slides}
+\newcommand{\sources}[2]{%
+  \noindent{\small\color{black!60}\textbf{Lectures:} #1 \quad\textbf{Slides:} #2}\par\medskip}
+
+% ---------------------------------------------------------------------
+% Slide images: \slidefig[width]{DECK/pNN}{caption}
+%   file: figures/slides/DECK/pNN.jpg (rendered from the course slides)
+% ---------------------------------------------------------------------
+\graphicspath{{figures/}}
+\newcommand{\slidefig}[3][0.72]{%
+  \par\begin{center}
+  \fcolorbox{black!25}{white}{\includegraphics[width=#1\linewidth]{slides/#2}}\\[3pt]
+  \parbox{0.85\linewidth}{\centering\footnotesize\color{black!65}#3}
+  \end{center}}
+
+% ---------------------------------------------------------------------
+% Concept maps (forest)
+% ---------------------------------------------------------------------
+\forestset{
+  conceptmap/.style={
+    for tree={grow'=0, draw=black!35, rounded corners=2pt, node options={align=left},
+      font=\scriptsize, inner sep=2.5pt, l sep=5mm, s sep=1.2mm,
+      edge={draw=black!45, thin}, anchor=west, child anchor=west, parent anchor=east},
+    forked edges,
+    where level=0{fill=polblu!18, font=\small\bfseries, text width=2.4cm}{},
+    where level=1{fill=defcol!10, font=\scriptsize\bfseries, text width=3.0cm}{},
+    where level=2{fill=white, text width=8.6cm}{},
+  },
+  conceptmap3/.style={
+    conceptmap,
+    where level=2{fill=esecol!6, text width=3.2cm}{},
+    where level=3{fill=white, text width=5.2cm}{},
+  }
+}

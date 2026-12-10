@@ -1,14 +1,15 @@
-# Whitelist: nel repo vanno SOLO i sorgenti LaTeX del manuale e il README.
-# Video, audio, trascrizioni, slide e materiale del corso restano in locale (copyright).
+# Whitelist: the repo contains ONLY the LaTeX sources of the manual, the slide images it uses, and the README.
+# Videos, audio, transcripts, full slide decks and lab material stay local.
 /*
 !/.gitignore
 !/README.md
-!/manuale/
+!/manual/
 
-/manuale/**
-!/manuale/**/
-!/manuale/**/*.tex
-!/manuale/latexmkrc
+/manual/**
+!/manual/**/
+!/manual/**/*.tex
+!/manual/latexmkrc
+!/manual/figures/**/*.jpg
 !/.github/
 /.github/**
 !/.github/workflows/

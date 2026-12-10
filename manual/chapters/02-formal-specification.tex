@@ -1,0 +1,706 @@
+% =====================================================================
+\chapter{Formal specification: operational models and logics}
+\label{cap:formal-spec}
+\sources{\lec{2026-09-24}{24/09}, \lec{2026-09-29}{29/09}, \lec{2026-09-30}{30/09}}{03-FormalSpecification, slides 1--53}
+% =====================================================================
+
+Study reference given in the slides: D.~Basin, \emph{Formal Methods for Security}, CyBOK~1.1 (2021),
+ch.~2. The chapter covers the first half of formal methods, i.e.\ how to \emph{write} a mathematical model of
+a system and of its properties; how to \emph{verify} it is the topic of Chapter~\ref{cap:formal-verif}.
+
+\section{Formal methods and formal specifications}
+Formal methods are divided into two complementary activities (slide~2):
+\begin{itemize}
+  \item \textbf{formal specification}: building a formal, i.e.\ mathematical, model of the system. Every model is
+        an \textbf{abstraction}: it represents only the aspects of interest. It is used in different development phases:
+        requirements specification, structural specifications (modules and interfaces) and behavioral specifications at various levels of
+        abstraction;
+  \item \textbf{formal verification}: checking the self-consistency of a model, that a design or
+        implementation model satisfies the formal requirements specification, or the mutual consistency of two models at
+        different levels of abstraction.
+\end{itemize}
+
+\begin{definition}[properties of a formal specification]
+A formal specification must be (slide~3):
+\textbf{unambiguous} (it admits only one interpretation), \textbf{consistent} (it contains no internal contradictions)
+and \textbf{complete} (it represents all the relevant information).
+\end{definition}
+
+For hardware the formal model is natural: a combinational circuit is a Boolean function, a sequential
+circuit a finite state machine. For software and systems the choice of model is less immediate, and it is the
+topic of this chapter.
+
+\subsection{Specification styles}
+Behavioral models are written in two styles (slide~4).
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries}l X X}
+\toprule
+ & Operational (imperative) & Descriptive (declarative) \\
+\midrule
+What it describes & the \emph{actions} of the system (for example a state machine) & the \emph{properties} that the
+  behavior satisfies \\
+Typical use & design and implementation models & requirements models \\
+Square of $x$ & ``multiply $x$ by itself and return the result'' & $y = x^2$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Transformational and reactive systems}
+The choice of formalism also depends on the type of behavior (slides~5--7).
+
+\begin{definition}[classification of behaviors]
+A \textbf{computational} (or \textbf{transformational}) system receives an input $X$, produces the corresponding
+output $Y$ and terminates. Operationally it is described by an algorithm that computes $Y$ from $X$; descriptively
+by the mathematical function or relation that links $Y$ to $X$.
+
+A \textbf{reactive} system must interact with the environment in a predefined way, respecting timing constraints, and
+may not terminate (protocols, graphical interfaces). Its specification describes the possible \emph{sequences} of
+interactions: operationally with a state machine (\textbf{state-transition} model), descriptively with
+(temporal) logic formulas.
+\end{definition}
+
+\begin{example}[question asked in class]
+Is a computational system a special case of a reactive system? Yes: it is a reactive system that reads the input
+at the beginning and writes the output at the end. Reactive systems are therefore a superclass of computational ones, and
+the same holds for specification techniques: those for reactive systems also cover computational ones.
+\end{example}
+
+\begin{warning}[two independent classifications]
+Transformational/reactive has nothing to do with sequential/concurrent: reactive systems are often concurrent but
+not always, and a computation can also be carried out by a concurrent algorithm (slide~7).
+\end{warning}
+
+\section{State-transition models}
+\begin{definition}[TS and LTS, slide~8]
+A \textbf{transition system} (TS) is a triple $(S, \mathit{init}, \rho)$ where $S$ is the set of states,
+$\mathit{init}\in S$ the initial state and $\rho\subseteq S\times S$ the transition relation: if
+$(s_1,s_2)\in\rho$ the system can move from $s_1$ to $s_2$.
+
+A \textbf{labelled transition system} (LTS) is a quadruple $(S, \mathit{init}, L, \rho)$ with in addition a set $L$
+of \term{labels} (i.e.\ events) and $\rho\subseteq S\times L\times S$: if $(s_1,l,s_2)\in\rho$ the system can
+move from $s_1$ to $s_2$ with the event $l$.
+\end{definition}
+
+A TS is enough when only the sequence of states matters; an LTS is needed when events matter (actions
+performed, messages exchanged), as in concurrent systems that synchronize.
+
+\subsection{From the control flow graph to the transition system}
+For a sequential program the starting point is the \textbf{control flow graph} (CFG): a directed graph with
+\term{entry}, \term{exit}, \term{assignment} and \term{test} nodes (slide~9). ``Assignment'' is meant in a broad sense:
+any step that modifies the state, for example a read from input. A sequence of assignments without tests
+is collected in a single node, the \textbf{basic block}.
+
+\begin{example}[CFG of the subtraction algorithm, slide~10]
+\begin{lstlisting}[language=C,basicstyle=\ttfamily\small]
+int f(int a, int b) {
+  while (a!=b) {
+    if (a>b) a = a-b;
+    else     b = b-a;
+  }
+  return(a);
+}
+\end{lstlisting}
+The CFG has a test \code{a!=b}: the \emph{false} branch leads to \code{return(a)} and to the exit, the \emph{true} branch to
+the test \code{a>b}, from which the two assignments start; the two branches rejoin and go back to the loop test. The
+paths of the graph show the possible executions (loop a certain number of times and then exit), but which
+path is taken depends on the values of the variables.
+\end{example}
+
+\slidefig[0.6]{03-FormalSpecification/p10}{Slide 10, Formal Specification: control flow graph of the subtraction algorithm.}
+
+The CFG captures only the \textbf{control flow} of a single sequential program: the values of the
+variables are missing. The contents of variables are modeled as elements of sets (slide~11): an \code{int} variable
+with the set of integers (in the slides $N$), two variables $a,b$ with the Cartesian product $N\times N$; in
+general $V$ is the set of all possible contents of the variables.
+
+\begin{definition}[full model of a sequential program, slide~12]
+The program is a TS $(S,\mathit{init},\rho)$ in which:
+\begin{itemize}
+  \item the states are pairs $\langle s, v\rangle$, where $s$ is the \textbf{control state}, i.e.\ an \textbf{edge} of the
+        CFG (the state ``between'' one instruction and the next: the nodes represent the execution of instructions), and
+        $v\in V$ is the content of the variables;
+  \item the initial state is $\langle s_0, v_{0i}\rangle$, with $s_0$ the edge leaving the entry node and $v_{0i}\in V$,
+        for example the element corresponding to ``all variables uninitialized'' or the values of the
+        parameters;
+  \item the transitions are determined by the \textbf{semantics of the instructions}: an assignment changes control
+        state and variables, a test changes only the control state.
+\end{itemize}
+\end{definition}
+
+\begin{example}[execution with initial values 0,1, slide~13]
+The edges of the CFG are numbered: $s_0$ (entry $\to$ \code{a!=b}), $s_1$ and $s_2$ (true/false branches of the loop test),
+$s_3$ and $s_4$ (true/false branches of \code{a>b}), $s_5$ and $s_6$ (exits of the two assignments), $s_7$ (return to the
+test), $s_8$ (\code{return(a)} $\to$ exit). With $a=0$, $b=1$:
+\begin{center}
+\begin{tikzpicture}[node distance=6mm and 9mm, st/.style={draw,ellipse,minimum width=19mm,font=\small},
+  >={Stealth}]
+  \node[st] (a) {$s_0,(0,1)$};
+  \node[st,right=of a] (b) {$s_1,(0,1)$};
+  \node[st,right=of b] (c) {$s_4,(0,1)$};
+  \node[st,right=of c] (d) {$s_6,(0,1)$};
+  \node[st,below=of d] (e) {$s_7,(0,1)$};
+  \draw[->] ($(a.west)+(-6mm,0)$) -- (a);
+  \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d); \draw[->] (d) -- (e);
+  \draw[->] (e.west) -| (b.south);
+\end{tikzpicture}
+\end{center}
+\code{a!=b} is true ($s_1$), \code{a>b} is false ($s_4$), \code{b=b-a} leaves $b=1$ ($s_6$), the rejoining point is
+reached ($s_7$) and the test leads back to $\langle s_1,(0,1)\rangle$, already visited: with input $0,1$ the program
+\textbf{loops forever} and never reaches the exit. This is found by exploring the TS, something that cannot be seen
+on the CFG alone.
+\end{example}
+
+\slidefig{03-FormalSpecification/p13}{Slide 13, Formal Specification: CFG and corresponding TS for initial values 0,1.}
+
+\subsection{Non-determinism}
+A TS built for a single input describes a single execution. To describe all of them one uses
+\textbf{non-determinism}, with which abstract models represent what is not known a priori (slide~14):
+\begin{itemize}
+  \item the program \textbf{inputs};
+  \item the \textbf{scheduling} of concurrent processes by the operating system;
+  \item the different \textbf{implementation choices} allowed by a design.
+\end{itemize}
+
+\begin{example}[inputs read with \code{scanf}, slide~15]
+If the program starts by reading $a$ and $b$ from input with \code{scanf}, the initial state is $\langle s_{00},(u,u)\rangle$ ($u$ =
+uninitialized) and from it the TS can go, non-deterministically, to a state $\langle s_0,(a,b)\rangle$
+for each pair of integers. The $(0,1)$ branch repeats the infinite loop seen above; in the $(0,0)$ branch the test
+\code{a!=b} is false and $\langle s_8,(0,0)\rangle$, i.e.\ the exit, is reached. The number of states grows a lot and can
+become infinite (think of dynamic memory allocation without a known bound). By exploring the TS one can
+look for undesired behaviors, for example infinite loops.
+\end{example}
+
+\slidefig{03-FormalSpecification/p15}{Slide 15, Formal Specification: non-deterministic TS when the inputs are read with \texttt{scanf}.}
+
+\subsection{Concurrent programs and product TS}
+In a concurrent system each sequential process has its own TS; the whole system is the \textbf{product TS}
+(slide~16):
+\[
+S = S_1\times S_2\times\cdots,\qquad \mathit{init} = \langle \mathit{init}_1,\mathit{init}_2,\ldots\rangle,
+\]
+\[
+\rho(\langle s_1,s_2,\ldots\rangle,\langle s_1',s_2',\ldots\rangle) \iff \rho_i(s_i,s_i') \text{ for some } i
+\text{ and } s_j=s_j' \text{ for all other } j.
+\]
+At each step only one process advances (\term{interleaving}). The exception is \textbf{synchronization}: when two
+processes take part in the same event (one writes what the other reads), they change state together. With LTSs
+synchronization is naturally expressed as an event common to the two processes.
+
+\section{Guided example: the ATM as an LTS}
+The system (not only software) is made of concurrent and asynchronous processes: \textbf{controller}, \textbf{card
+reader}, \textbf{display}, \textbf{dispenser} and \textbf{user} (slide~17). The interactions are events exchanged among
+the processes (slide~18):
+
+\slidefig[0.6]{03-FormalSpecification/p17}{Slide 17, Formal Specification: the ATM as a set of concurrent processes.}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X l X}
+\toprule
+Event & Meaning & Event & Meaning \\
+\midrule
+\code{er} & enable reader (controller $\to$ reader) & \code{ic} & insert card (user) \\
+\code{cl} & card locked & \code{tc} & take card (user) \\
+\code{ec} & eject card & \code{sc} & stored card \\
+\code{rc(x)} & the controller reads data $x$ from the card (parametric event) & \code{d(x)} & shows $x$ on the display \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The user is unconstrained: its model has a single state in which \code{ic} and \code{tc} are always possible
+(provided that the reader accepts them). From the security point of view it is the process that represents the attacker,
+and indeed no behavior is imposed on it. The display is trivial too: its state is just the last value
+shown.
+
+\begin{example}[LTS of card reader and controller, slide~19]
+\textbf{Card reader}: $0$~D (disabled) $\xrightarrow{er}$ $1$~E (enabled) $\xrightarrow{ic}$ $2$~I (card
+inserted); from~2, \code{tc} leads back to~1 while \code{cl} leads to $3$~L (card locked). Only in~3 are the
+reads \code{rc(x)} possible. With \code{ec} one goes to $4$~J (card ejected): if the user takes the card (\code{tc}) one returns
+to~0, otherwise a \code{timeout} (internal event) leads to $5$~S (storing card) and \code{sc} leads back to~0.
+
+\textbf{Controller}: $0\xrightarrow{er}1\xrightarrow{cl}2\xrightarrow{rc(x)}3$; if $x$ is valid it goes to~4 (what follows
+is not modeled in the slides), otherwise to~5, then $5\xrightarrow{d(err)}6\xrightarrow{ec}7\xrightarrow{d(home)}0$.
+The model is abstract: only the events of interest appear.
+\end{example}
+
+\slidefig{03-FormalSpecification/p19}{Slide 19, Formal Specification: LTSs of the card reader and of the controller.}
+
+\subsection{The product LTS}
+Each global state is a pair (reader state, controller state). An event belonging to a single process
+moves only that process; a common event (\code{er}, \code{cl}, \code{rc(x)}, \code{ec}) makes both advance.
+The transitions of the product shown in slide~20 are:
+
+\begin{center}
+\small
+\begin{tabular}{l l l @{\qquad} l l l}
+\toprule
+From & Event & To & From & Event & To \\
+\midrule
+$(0,0)$ & \code{er} & $(1,1)$ & $(4,7)$ & \code{d(home)} & $(4,0)$ \\
+$(1,1)$ & \code{ic} & $(2,1)$ & $(4,7)$ & \code{tc} & $(0,7)$ \\
+$(2,1)$ & \code{tc} & $(1,1)$ & $(4,7)$ & \code{timeout} & $(5,7)$ \\
+$(2,1)$ & \code{cl} & $(3,2)$ & $(4,0)$ & \code{tc} & $(0,0)$ \\
+$(3,2)$ & \code{rc(x)} & $(3,3)$ & $(4,0)$ & \code{timeout} & $(5,0)$ \\
+$(3,3)$ & $x$ valid & $(3,4)$ & $(0,7)$ & \code{d(home)} & $(0,0)$ \\
+$(3,3)$ & $x$ invalid & $(3,5)$ & $(5,7)$ & \code{sc} & $(0,7)$ \\
+$(3,5)$ & \code{d(err)} & $(3,6)$ & $(5,7)$ & \code{d(home)} & $(5,0)$ \\
+$(3,6)$ & \code{ec} & $(4,7)$ & $(5,0)$ & \code{sc} & $(0,0)$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Note that from $(4,7)$ the two processes proceed independently: the reader can see \code{tc} or
+\code{timeout}, the controller \code{d(home)}, in any order. It is interleaving that multiplies the states.
+
+\slidefig{03-FormalSpecification/p20}{Slide 20, Formal Specification: product LTS of card reader and controller.}
+
+\begin{tocheck}
+In the diagram of slide~20 the ``card locked'' event is labeled \code{lc}, while in slide~18 and in the text it is
+\code{cl}: \code{cl} is used here. The table is reconstructed by reading the arrows of the diagram; the branch from $(3,4)$
+(``$x$ valid'') is not developed in the slides.
+\end{tocheck}
+
+\subsection{State explosion}
+In the worst case the number of states of the product is the \emph{product} of the numbers of states of the individual processes;
+synchronizations can reduce it, as in the example. With many concurrent processes the number of states and
+transitions still tends to grow uncontrollably: this is \textbf{state explosion} (slide~21), which requires
+dedicated strategies discussed with verification (Sec.~\ref{sec:fv-limits} of Chapter~\ref{cap:formal-verif}).
+
+\begin{exam}[lecturer's indication, \lec{2026-09-29}{29/09}]
+What matters about the product LTS is \textbf{being able to build the model} of a concurrent system starting from the LTSs of the
+components; handling state explosion will be seen with the verification techniques.
+\end{exam}
+
+\section{Descriptive specifications: propositional logic}
+In the descriptive approach a property of the system is a \textbf{logic formula} (slide~22). Different
+logics can be used: \textbf{propositional logic}, the basis of the others; \textbf{predicate logic} (first
+order); \textbf{temporal logics}; other first-order logics that specialize predicate logic.
+
+Every logic has a \textbf{syntax} (which formulas can be written) and a \textbf{semantics} (how a truth value is
+assigned to them).
+
+\subsection{Syntax}
+Propositional logic has no data: only \textbf{atomic propositions} (AP), similar to Boolean variables, combined
+with operators. A minimal definition (slide~23):
+\[
+\mathit{formula} ::= P \mid Q \mid R \mid \ldots \mid \neg\,\mathit{formula} \mid \mathit{formula}\lor\mathit{formula}
+\mid (\,\mathit{formula}\,)
+\]
+The other operators are \textbf{derived}:
+\[
+f_1\land f_2 \equiv \neg((\neg f_1)\lor(\neg f_2)),\qquad
+f_1\Rightarrow f_2 \equiv (\neg f_1)\lor f_2,\qquad
+f_1\Leftrightarrow f_2 \equiv (f_1\Rightarrow f_2)\land(f_2\Rightarrow f_1).
+\]
+Example formula: $(P\land\neg Q)\Rightarrow\neg R$.
+
+\subsection{Semantics: the interpretation}
+The semantics has two components (slide~25):
+\begin{itemize}
+  \item the \textbf{interpretation of the APs}, a function $I: AP\to\{F,T\}$ that depends on the modeled system;
+  \item the \textbf{interpretation of the operators}, fixed, given by the truth tables:
+\end{itemize}
+\begin{center}
+\small
+\begin{tabular}{cc@{\qquad\qquad}ccc}
+\toprule
+$f$ & $\neg f$ & $f_1$ & $f_2$ & $f_1\lor f_2$ \\
+\midrule
+F & T & F & F & F \\
+T & F & F & T & T \\
+  &   & T & F & T \\
+  &   & T & T & T \\
+\bottomrule
+\end{tabular}
+\end{center}
+One writes $I\models f$ to say that $f$ is true under the interpretation $I$. These formulas talk only about the
+\emph{current} state, without references to past or future.
+
+\begin{example}[ATM properties, slides~24--27]
+APs: $CR_i$ = ``the card reader is in state $i$'', $C_j$ = ``the controller is in state $j$''. Formulas:
+\[
+\begin{array}{ll}
+(1)\ CR_0\Rightarrow\neg CR_1\land\neg CR_2\land\neg CR_3\land\neg CR_4\land\neg CR_5 &
+(2)\ (C_3\lor C_5\lor C_6)\Rightarrow CR_3\\
+(3)\ C_2\Rightarrow CR_3 & (4)\ CR_0\Rightarrow C_0
+\end{array}
+\]
+With $I_1$ (only $CR_0$ and $C_0$ true, the initial state) all four are true; (2) and (3) are true because the
+premise is false (an implication with a false premise is true). With $I_2$ ($CR_0$ and $C_7$ true) the first three remain
+true, but $I_2\not\models CR_0\Rightarrow C_0$.
+\end{example}
+
+\subsection{Abstract reasoning: satisfiability and validity}
+Since the operators have a fixed interpretation, one can reason about a formula \emph{independently} of
+how the APs are interpreted (slides~28--29).
+
+\begin{definition}[tautology, contradiction, satisfiability, validity]
+\begin{itemize}
+  \item \textbf{Tautology}: formula that is always true, whatever the interpretation of the APs. Examples:
+        $Q\Rightarrow(P\Rightarrow Q)$, $P\lor(\neg P)$.
+  \item \textbf{Contradiction}: formula that is always false (negation of a tautology). Example: $P\land(\neg P)$.
+  \item A formula is \textbf{satisfiable} if it is true for \emph{at least one} interpretation of the APs.
+  \item A formula is \textbf{valid} if it is true for \emph{all} interpretations of the APs, i.e.\ it is a tautology.
+\end{itemize}
+\textbf{Duality}: \quad $f$ is valid $\iff$ $\neg f$ is not satisfiable.
+\end{definition}
+
+Duality allows reducing one problem to the other: to know whether $f$ is valid it suffices to look for an interpretation
+that satisfies $\neg f$; if none exists, $f$ is valid; if one exists, that interpretation is a counterexample.
+
+\begin{exam}[lecturer's indication, \lec{2026-09-29}{29/09}]
+The definitions of \textbf{satisfiability} and \textbf{validity} must be understood well: one of the formal
+verification techniques, \term{Satisfiability Modulo Theories} (SMT), is based precisely on satisfiability.
+\end{exam}
+
+\section{Predicate logic}
+Predicate logic (first-order, the logic of mathematics) extends propositional logic
+(slides~30--32): APs are replaced by \textbf{predicates} (functions from data to Booleans) and
+\textbf{constants}, \textbf{variables}, \textbf{functions}, \textbf{relations} and the quantifiers $\forall$ and
+$\exists$ appear. Example:
+\[
+\forall k.\ \big((1\le k\le n)\Rightarrow(v(k)<v(k+1))\big)
+\]
+where $1$ is a constant, $k$ and $n$ are variables, $v$ and $+$ functions, $\le$ and $<$ relations. With predicate
+logic one can specify declaratively a transformational program as a relation between input and output
+(for the square, $y = x\cdot x$).
+
+\subsection{Syntax}
+\begin{align*}
+\mathit{term} &::= a \ (\text{constant}) \mid x \ (\text{variable}) \mid f(\mathit{term},\ldots,\mathit{term})
+  \ (\text{function}) \mid (\,\mathit{term}\,)\\
+\mathit{atomic\ formula} &::= A(\mathit{term},\ldots,\mathit{term}) \ (A \text{ predicate})\\
+\mathit{formula} &::= \mathit{atomic\ formula} \mid \neg\,\mathit{formula} \mid \mathit{formula}\lor\mathit{formula}
+  \mid \forall x.\ \mathit{formula} \mid (\,\mathit{formula}\,)
+\end{align*}
+\term{Terms} represent data, formulas represent assertions. Besides the derived connectives of propositional
+logic, the existential quantifier is derived: $(\exists x)\,f\equiv\neg(\forall x.\ (\neg f))$.
+
+A variable introduced by a quantifier is \textbf{bound} ($k$ in the example), otherwise it is \textbf{free}
+($n$).
+
+\subsection{Semantics}
+The interpretation (slides~33--34) fixes:
+\begin{itemize}
+  \item a \textbf{domain} $D$, the set of possible values of the terms;
+  \item the interpretation of constants ($C\to D$), functions ($F\to\mathrm{fun}(D)$) and predicates
+        ($P\to\mathrm{rel}(D)$);
+  \item the connectives, interpreted as in propositional logic;
+  \item $\forall x.\ f$, true if and only if $f$ is true for every substitution of $x$ with any term.
+\end{itemize}
+A \textbf{closed} formula (without free variables) is mapped onto $\{F,T\}$; an \textbf{open} formula with $n$
+free variables is mapped onto a relation on $D^n$.
+
+\begin{example}[slide~34]
+With the domain of integers, the usual interpretation of $1$, $\le$, $<$, $+$ and the function $v(i)=i$, we have
+$I\models\forall k.\ ((1\le k\le n)\Rightarrow(v(k)<v(k+1)))$. With a $v$ that is not monotonically increasing the same
+formula can be false.
+\end{example}
+
+\begin{tocheck}
+Slide~22 lists both ``Predicate (I order) logic'' and ``I order logics (specializations of predicate logic)'':
+in class the lecturer mentions the latter as specializations, but the distinction from predicate logic is not
+explained.
+\end{tocheck}
+
+\section{Formal systems, theorems and proofs}
+On infinite domains (integers, reals) an interpretation cannot be given by listing the values: a finite
+representation is needed. The alternative is to define the logic as a \textbf{formal system}.
+
+\begin{definition}[formal system (theory), slide~35]
+A \textbf{formal system} is defined by:
+\begin{itemize}
+  \item a \textbf{formal language} (``which formulas can I write?''): an alphabet of symbols and a set of
+        \textbf{well-formed formulas} (wff), sequences of symbols of the language;
+  \item a \textbf{deductive apparatus} (``how do I assign a truth value?''): a set of \textbf{axioms},
+        formulas true by definition, and a set of \textbf{inference rules}, each of which says that
+        a formula is a direct consequence of certain others.
+\end{itemize}
+\end{definition}
+
+\begin{example}[\L{}ukasiewicz's system for propositional logic, slide~36]
+Language: the propositional syntax with only the primitive operators $\Rightarrow$ and $\neg$. Axioms:
+\begin{align*}
+\text{A1)}\quad & f_1\Rightarrow(f_2\Rightarrow f_1)\\
+\text{A2)}\quad & (f_1\Rightarrow(f_2\Rightarrow f_3))\Rightarrow((f_1\Rightarrow f_2)\Rightarrow(f_1\Rightarrow f_3))\\
+\text{A3)}\quad & (\neg f_2\Rightarrow\neg f_1)\Rightarrow(f_1\Rightarrow f_2)
+\end{align*}
+A single inference rule, \term{modus ponens}: \quad $\dfrac{f_1,\quad f_1\Rightarrow f_2}{f_2}$ \quad (premises
+above, consequence below).
+
+A1--A3 are schemas: $f_1,f_2,f_3$ can be replaced by any formula. It can be proved that this system
+assigns the same truth values as the tables; there are many equivalent systems.
+\end{example}
+
+\begin{definition}[proof and theorem, slide~37]
+A \textbf{proof} is a sequence of wff $f_1,\ldots,f_n$ in which each $f_i$ is an axiom or a direct consequence
+of some preceding formulas according to an inference rule. A \textbf{theorem} is a wff $f$ for which there exists a
+proof ending with $f$. One writes $\vdash f$.
+\end{definition}
+
+\begin{example}[proof of $P\Rightarrow P$, slide~38]
+\begin{center}
+\small
+\begin{tabular}{r l l}
+\toprule
+& Formula & Justification \\
+\midrule
+1. & $P\Rightarrow((Q\Rightarrow P)\Rightarrow P)$ & A1 with $f_1=P$, $f_2=Q\Rightarrow P$ \\
+2. & $\begin{array}[t]{@{}l@{}}(P\Rightarrow((Q\Rightarrow P)\Rightarrow P))\Rightarrow{}\\
+      \quad((P\Rightarrow(Q\Rightarrow P))\Rightarrow(P\Rightarrow P))\end{array}$
+   & A2 with $f_1=P$, $f_2=Q\Rightarrow P$, $f_3=P$ \\
+3. & $(P\Rightarrow(Q\Rightarrow P))\Rightarrow(P\Rightarrow P)$ & from 1 and 2 by modus ponens \\
+4. & $P\Rightarrow(Q\Rightarrow P)$ & A1 with $f_1=P$, $f_2=Q$ \\
+5. & $P\Rightarrow P$ & from 4 and 3 by modus ponens \\
+\bottomrule
+\end{tabular}
+\end{center}
+The sequence 1--5 is the proof; the last formula is the theorem: $\vdash(P\Rightarrow P)$. Note that the proof is
+purely syntactic: symbols are manipulated by applying axioms and rules, without ever computing truth values.
+\end{example}
+
+\begin{warning}[two symbols not to be confused]
+$I\models f$: $f$ is true in a specific interpretation (semantics). $\vdash f$: $f$ is a theorem of the formal
+system (deduction). Model checking and theorem proving (Chapter~\ref{cap:formal-verif}) correspond
+respectively to these two notions.
+\end{warning}
+
+\begin{exam}[lecturer's indication, \lec{2026-09-29}{29/09}]
+The concepts of \textbf{proof} and \textbf{theorem} are needed to understand how \term{theorem provers} work,
+tools that search for proofs in a formal system.
+\end{exam}
+
+\section{Temporal properties}
+Propositional and predicate logic describe \textbf{static} facts. Facts related to the execution of
+a program or to a dynamic system instead vary over time: if one refers to a single state (for example
+the initial or final state of a run) static properties are enough, otherwise \textbf{temporal properties} are needed
+(slide~39).
+
+\begin{example}[temporal properties, slide~40]
+\begin{itemize}
+  \item Variable $x$ has a positive value during the whole execution of the program.
+  \item In no ATM session (from the insertion of the card to the return of the home page) does a user obtain
+        money without having entered the correct PIN of the card.
+  \item Less than 30 seconds elapse between the start and the end of a purchase operation (quantitative time).
+\end{itemize}
+\end{example}
+
+Two possible solutions (slide~41):
+\begin{enumerate}
+  \item predicate logic with a variable $t$ interpreted as time (continuous or discrete), for example
+        $\forall t\,(x(0)>0\Rightarrow x(t)>0)$. It is expressive, but makes proving theorems very difficult,
+        hence not very practical for verification;
+  \item a specialized logic, \textbf{temporal logic}.
+\end{enumerate}
+
+\section{Temporal logic and LTL}
+Temporal logics extend classical logics to describe the evolution of facts over time. There are
+many of them, which differ along several axes (slide~42):
+\begin{itemize}
+  \item propositional or first-order basis;
+  \item discrete or continuous, implicit or real time, \textbf{linear} or \textbf{branching};
+  \item based on events or on states, on instants or intervals, with past or future modalities.
+\end{itemize}
+``Linear'' means that a formula talks about each single run and must hold for all runs; a
+\emph{branching} logic can instead express properties about the set of runs, for example that there \emph{exists} at least one run
+in which a property eventually becomes true.
+
+The \textbf{Linear Temporal Logic} (LTL) presented in the course is propositional, discrete-time and linear, state-based,
+with future modalities: each formula talks about the current state and the following ones.
+
+\subsection{Operators}
+\begin{definition}[LTL temporal operators, slides~43--44]
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+Operator & Name & Meaning \\
+\midrule
+$\bigcirc f$ & X, \term{next} & $f$ is true in the next state \\
+$\Box f$ & G, \term{always (globally)} & $f$ is true in all future states, starting from the current one \\
+$\Diamond f$ & F, \term{eventually} & $f$ is true in at least one future state \\
+$f_1\,\mathcal{U}\,f_2$ & \term{until} & $f_1$ stays true until $f_2$ becomes true \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{definition}
+
+\slidefig[0.6]{03-FormalSpecification/p44}{Slide 44, Formal Specification: the LTL operators next, always, eventually and until on a run.}
+
+For until, in the state where $f_2$ becomes true $f_1$ is no longer constrained, and $f_2$ must actually become
+true sooner or later. LTL has no \textbf{quantitative time}: one cannot say ``within 30 seconds'' (there are other
+temporal logics that allow it). In the slides the operators are written $\bigcirc$, \texttt{[]}, $\Diamond$ and
+\texttt{U}; here $\bigcirc$, $\Box$, $\Diamond$ and $\mathcal{U}$ are used.
+
+\subsection{Syntax}
+Minimal syntax (slide~45):
+\begin{align*}
+\mathit{formula} ::={} & P\mid Q\mid R\mid\ldots\mid\neg\,\mathit{formula}\mid\mathit{formula}\lor\mathit{formula}\\
+  & \mid\bigcirc\,\mathit{formula}\mid\mathit{formula}\ \mathcal{U}\ \mathit{formula}\mid(\,\mathit{formula}\,)
+\end{align*}
+Next and until suffice; the other temporal operators are derived:
+\[
+\Diamond f\equiv T\;\mathcal{U}\;f,\qquad \Box f\equiv\neg\Diamond\neg f.
+\]
+In $T\,\mathcal{U}\,f$ the first argument (``true'') imposes no constraints, so only the obligation that $f$ becomes
+true remains; $\Box f$ says that it will never happen that $f$ becomes false.
+
+\begin{tocheck}
+In slide~45 the until line is written ``$\mid$ U \emph{formula}'', i.e.\ without the first argument: it was assumed
+to be a typo for $\mathit{formula}\ \mathcal{U}\ \mathit{formula}$, consistent with slides~43 and~47.
+\end{tocheck}
+
+\subsection{Semantics: Kripke structure and paths}
+\begin{definition}[Kripke structure, slide~46]
+The interpretation of an LTL formula is a \textbf{Kripke structure} $K=(S,\mathit{init},\rho,I)$: a TS
+$(S,\mathit{init},\rho)$ plus the interpretation of the APs in each state, $I: S\times AP\to\{T,F\}$.
+\end{definition}
+
+The TS inside $K$ defines the \textbf{paths} (i.e.\ the runs): linear sequences of states linked by the
+relation $\rho$. A formula is true in $K$ if it is true on \emph{every} path:
+\[
+K\models f\iff\pi\models f\ \text{ for every path } \pi \text{ of } K.
+\]
+For a path $\pi$, denoting by $\pi_k$ the sub-path starting from the $(k+1)$-th state (slide~47):
+\begin{align*}
+\pi\models P &\iff P \text{ is true in the \emph{first} state of } \pi \text{ according to } I\\
+\pi\models\bigcirc f &\iff \pi_1\models f \quad(\pi_1\text{: sub-path from the \emph{second} state})\\
+\pi\models f_1\,\mathcal{U}\,f_2 &\iff \exists k\ge0 \mid \big((\pi_k\models f_2)\land(\forall\,0\le i<k)\ \pi_i\models f_1\big)
+\end{align*}
+Boolean operators are interpreted with the usual truth tables. The first rule holds for any formula
+without temporal operators: without $\Box$ or $\Diamond$, a formula talks only about the first state.
+
+\subsection{Examples}
+\begin{example}[LTL formulas, slide~48]
+\begin{itemize}
+  \item ``$x$ has a positive value during the whole execution'': $\Box\,x\_positive$. Without $\Box$ the formula
+        would only say that $x$ is positive in the initial state.
+  \item ``When the controller is in state~2, the card reader is in state~3'': $\Box(C_2\Rightarrow CR_3)$.
+        The implication must hold in every state, hence the $\Box$.
+  \item ``After the card is inserted, if the user does not take it back, the reader retains it'':
+        $\Box\big((ic\land\neg(\Diamond tc))\Rightarrow(\Diamond sc)\big)$.
+\end{itemize}
+\end{example}
+
+The third example uses \textbf{events} as APs, although LTL is state-based: the AP of an event (for example
+$ic$) is interpreted as true in the state reached right after the event has occurred. The outer $\Box$ ensures that
+the implication holds every time a card is inserted, not only the first time.
+
+\begin{example}[the Kripke structure of the ATM, slide~49]
+$K=(S,\mathit{init},\rho,I)$ with $S=S_{CR}\times S_C$, $S_{CR}=\{CR_0,\ldots,CR_5\}$, $S_C=\{C_0,\ldots,C_7,\ldots\}$;
+$\mathit{init}=(CR_0,C_0)$; $\rho$ given by the product LTS; $AP=\{CR_0,\ldots,CR_5,C_0,\ldots,C_7,\ldots\}$ and
+\[
+I((CR_i,C_j),CR_k)=T\iff i=k,\qquad I((CR_i,C_j),C_k)=T\iff j=k.
+\]
+\begin{itemize}
+  \item $K\models\Box(C_2\Rightarrow CR_3)$: in the product LTS the only state with the controller in~2 is $(3,2)$, in which
+        the reader is in~3.
+  \item $K\not\models\Box(CR_3\Rightarrow C_2)$: the states with the reader in~3 are $(3,2)$, $(3,3)$, $(3,4)$,
+        $(3,5)$, $(3,6)$, and only in the first one is the controller in~2. A path that reaches, for example,
+        $(3,3)$ is enough to violate the formula.
+\end{itemize}
+\end{example}
+
+This way of checking a formula on the TS that acts as interpretation is exactly \textbf{model checking}
+(Chapter~\ref{cap:formal-verif}).
+
+\section{Specification patterns}
+Temporal logics are \textbf{not user-friendly} (slide~50): simple properties are easy to write and read,
+but when the formula must hold only in a portion of the run (not always, as with $\Box$, but in an
+interval of states) it becomes easy to make mistakes. One strategy is to use \textbf{specification patterns}: mappings
+between natural-language-like sentences and formulas, which cover the vast majority of the temporal properties of
+interest and are available for several temporal logics (website given in the slides:
+\url{https://matthewbdwyer.github.io/psp/}).
+
+The procedure has two steps: recognize the \textbf{pattern}, then the \textbf{scope}.
+
+\subsection{Patterns}
+The classification (slide~51) divides properties into two families.
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+Family & Pattern & Meaning \\
+\midrule
+\multirow{4}{*}{Occurrence} & Absence & something must never happen \\
+ & Universality & something must always hold (the opposite of absence) \\
+ & Existence & there is a state in which something happens \\
+ & Bounded existence & like existence, with an additional constraint \\
+\midrule
+\multirow{4}{*}{Order} & Precedence & if a condition holds, another one must have held before \\
+ & Response & if a condition holds, another one will have to hold afterwards (cause-effect) \\
+ & Chain precedence & precedence between chains of several conditions \\
+ & Chain response & response between chains of several conditions \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\slidefig[0.6]{03-FormalSpecification/p51}{Slide 51, Formal Specification: classification of specification patterns.}
+
+\subsection{Scope}
+The scope is the part of the run in which the property must hold (slide~52):
+\begin{itemize}
+  \item \textbf{globally}: the whole run (in LTL, from the current state onwards);
+  \item \textbf{before $Q$}: from the beginning up to the \emph{first} occurrence of $Q$;
+  \item \textbf{after $Q$}: after the first occurrence of $Q$;
+  \item \textbf{between $Q$ and $R$}: in every interval that starts with $Q$ and ends with $R$;
+  \item \textbf{after $Q$ until $R$}: after the occurrence of $Q$ and until $R$ becomes true; from there the
+        property is no longer required, and if $Q$ recurs a new interval opens.
+\end{itemize}
+On the website, for each pattern, there is a description and the formula for each scope and for each logic (in class
+the \emph{absence} page was shown).
+
+\slidefig{03-FormalSpecification/p52}{Slide 52, Formal Specification: classification of scopes over a run.}
+
+\begin{tocheck}
+The difference between \emph{between $Q$ and $R$} and \emph{after $Q$ until $R$} is shown only in the diagram of
+slide~52 and described orally only briefly: in class it was not specified what happens, in the two scopes, to an interval
+opened by $Q$ in which $R$ never arrives.
+\end{tocheck}
+
+\begin{example}[response between $Q$ and $R$, slide~53]
+``Between the end of initialization ($Q$) and the beginning of the system restart ($R$), each service request ($S$)
+is followed by a state in which condition $P$ holds''.
+
+Pattern: \textbf{response} ($P$ responds to $S$); scope: \textbf{between $Q$ and $R$}. The corresponding LTL formula
+is copied from the website, substituting the APs:
+\[
+\Box\big((Q\land\neg R\land\Diamond R)\Rightarrow(S\Rightarrow(\neg R\;\mathcal{U}\;(P\land\neg R)))\;\mathcal{U}\;R\big)
+\]
+\end{example}
+
+\begin{tocheck}
+In the formula of slide~53 the precedence between $\Rightarrow$ and the outer $\mathcal{U}$ is not made explicit by
+parentheses: the expected reading is $(Q\land\neg R\land\Diamond R)\Rightarrow\big((S\Rightarrow\ldots)\,\mathcal{U}\,R\big)$.
+To be compared with the ``response, between $Q$ and $R$'' formula on the patterns website.
+\end{tocheck}
+
+\begin{exam}[point stressed, \lec{2026-09-30}{30/09}]
+With specification patterns the formula is copied already correct: the only remaining source of error is recognizing the
+wrong \textbf{pattern} or \textbf{scope}.
+\end{exam}
+
+\begin{summary}
+\begin{itemize}
+  \item A formal specification is an unambiguous, consistent and complete mathematical model (abstraction).
+        \textbf{Operational} style (actions, state machines: design) or \textbf{descriptive} style (properties, logic:
+        requirements).
+  \item \textbf{Transformational} systems (input $\to$ output, they terminate) $\subset$ \textbf{reactive} systems
+        (continuous interaction, may not terminate); classification independent of sequential/concurrent.
+  \item TS $(S,\mathit{init},\rho)$ and LTS $(S,\mathit{init},L,\rho)$. A program is a TS with states
+        $\langle$CFG edge, variable values$\rangle$; \textbf{non-determinism} models inputs,
+        scheduling and implementation choices.
+  \item Concurrent system = \textbf{product TS/LTS}: at each step one process advances, except for
+        synchronizations. States up to the product of the states: \textbf{state explosion}.
+  \item Propositional logic: minimal syntax ($\neg$, $\lor$), interpretation $I: AP\to\{F,T\}$, $I\models f$.
+        Satisfiable = true for at least one $I$; valid = true for all; $f$ valid $\iff$ $\neg f$ not satisfiable.
+  \item Predicate logic: terms, predicates, $\forall$/$\exists$, free/bound variables, domain $D$.
+  \item Formal system = language + axioms + inference rules; proof = sequence of wff; theorem $\vdash f$.
+  \item Temporal properties $\to$ \textbf{LTL}: $\bigcirc$, $\Box$, $\Diamond$, $\mathcal{U}$ (minimal: $\bigcirc$ and
+        $\mathcal{U}$); semantics on a \textbf{Kripke structure}, $K\models f$ iff every path satisfies $f$.
+  \item \textbf{Specification patterns}: recognize the pattern (occurrence/order) and the scope (globally, before, after,
+        between, after-until), then copy the formula.
+\end{itemize}
+\end{summary}

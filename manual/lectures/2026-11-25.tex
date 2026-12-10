@@ -1,0 +1,85 @@
+% =====================================================================
+\lecture{25/11/2026}{Coverage, concolic analysis and angr; introduction to software protection}
+  {Prof.~Cataldo Basile}
+  {fuzzing campaigns, gcov and lcov; evil fuzzing, anti-fuzzing, LLMs; concolic analysis; driller; angr
+   architecture; SMT and Z3; Man-at-the-End attacker; least resistance path; attack environments; goal:
+   delaying the attacker}
+\label{lec:2026-11-25}
+% =====================================================================
+
+\begin{note}[Source]
+Automatic transcript of the recording (\code{20261125\_lecture\_23}, about 81 minutes: shortened lecture, as
+announced in class), revised. Slides: \emph{\_05\_Fuzzying\_Concolic}, slides~24--41 (end of the deck), and
+\emph{\_06\_SoftwareProtection}, slides~1--6, with an oral preview of slides~8--11 (PDF page numbering). In the
+transcript ``Enger'', ``Hangar'', ``anger'' stand for angr, ``Clarify'' for Claripy, ``5x''/``PIVX'' for PyVEX,
+``G-Cove'' for gcov.
+\end{note}
+
+\section{Summary}
+Prof.~Basile closes fuzzing (\lec{2026-11-24}{24/11}) with external coverage (\textbf{gcov}, \textbf{lcov}),
+evil fuzzing and LLM-assisted fuzzing. He introduces \textbf{concolic analysis} with the ``PK'' example, its use
+with fuzzing (driller) and the architecture of \textbf{angr}, the tool of the next lab and of the final
+challenges. In the last half hour he opens \textbf{software protection}: the \textbf{Man-at-the-End} attacker,
+why it cannot be modeled formally, the least resistance path and the goal of protections, which is to delay the
+attack, not prevent it (Chs.~\ref{cap:fuzzing} and~\ref{cap:protection}).
+
+\section{Practical notices}
+\begin{itemize}
+  \item \textbf{Lecture length}: this lecture and next Wednesday's (\lec{2026-12-02}{02/12}) end after about an
+        hour and a half. The lecturer removed from the schedule the parts devoted to the evaluation of the
+        challenges (CTF), which will be scheduled later. The new calendar was ready but not yet uploaded.
+  \item For the \textbf{evaluation of the challenges} of his part, the lecturer will ask students for their
+        availability on other days.
+  \item The \textbf{challenges} of Prof.~Basile's part start the next day (26/11), after the lab.
+  \item \textbf{angr} is the tool of the last lab supervised by the lecturer (Ch.~\ref{cap:lab-5}). The final
+        challenges are designed to force students to learn angr well: hard with standard commands, quick if
+        angr is given the right hints after studying the code. He advises working interactively with IPython and
+        then writing a script to make the exploit reproducible.
+  \item Software protection is the last topic of his part and has \textbf{no lab}; it continues the following
+        week.
+\end{itemize}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Campaigns and external coverage}: gcov (more precise but slower than the fuzzer's internal
+        metric), lcov/genhtml (Sec.~\ref{sec:fuzz-coverage}).
+  \item \textbf{Evil fuzzing, anti-fuzzing and LLM-assisted fuzzing} (OSS-Fuzz-gen) (Sec.~\ref{sec:fuzz-evil}).
+  \item \textbf{Concolic analysis}: concrete run, negated branch condition, SMT solver, concretization; the
+        ``PK'' example (Sec.~\ref{sec:fuzz-concolic}).
+  \item \textbf{Fuzzing plus concolic}: driller, CmpLog, the hard case of hashes (Sec.~\ref{sec:fuzz-driller}).
+  \item \textbf{angr}: Project, CLE, archinfo, PyVEX, SimEngine and SimulationManager, SimOS, Claripy; Cyber Grand
+        Challenge (Sec.~\ref{sec:fuzz-angr}).
+  \item \textbf{Z3 and SMT} (Sec.~\ref{sec:fuzz-z3}).
+  \item \textbf{Man-at-the-End attacker}: capabilities, no formal model, least resistance path (mobile apps),
+        attack environments, why OS mitigations do not help, goal of delaying the attacker
+        (Sec.~\ref{sec:sp-mate}).
+\end{itemize}
+
+\section{Remarks from class}
+\begin{itemize}
+  \item Q\&A: with a branch condition made of several ANDed clauses, the whole condition is negated, since the
+        goal is only to enter the other branch; function calls inside the condition complicate things.
+  \item The lecturer admits he is ``doing marketing'' for angr because he likes it, but recognizes it is not
+        mainstream: a solver can take days where a static analysis answers in seconds.
+  \item Examples of protection lifetimes: a new video game must resist a couple of weeks (when most copies are
+        sold); a banking OTP generator until the next update.
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item Calendar notice: the transcript says the ``CF assessment'' parts were removed and ``will be scheduled
+        after the individual parts''; the exact meaning (oral evaluation of the challenges? after which parts?)
+        is to be checked on the updated calendar.
+  \item ``my part will just start tomorrow after the lab'': interpreted as the opening of Prof.~Basile's
+        challenges on 26/11, after the lab.
+  \item The lecturer mentions a ``Cyber Monday'' where software protection would be discussed: event not
+        identified.
+  \item Data only stated orally: Cyber Grand Challenge in 2015 (the slide only says ``3rd place''), Ghent project
+        ended about eight years ago, cost of the attack equipment ``a few thousand'' or about 10,000 euros.
+  \item The lecturer says SMT ``is known to be fast'' and right after ``is not exactly fast'': the point is that
+        solving may take a long time, but Z3 is freely available.
+  \item Slides~8--11 (economics of MATE attacks) are only previewed orally: they are explained in the
+        \lec{2026-12-02}{02/12 lecture}. The lecture stops after slide~6 of \emph{\_06}.
+\end{itemize}
+\end{tocheck}

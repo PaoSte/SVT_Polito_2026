@@ -1,0 +1,78 @@
+% =====================================================================
+\lecture{04/11/2026}{Data flow analysis, taint analysis and abstraction}
+  {Prof.~Riccardo Sisto}
+  {CFG and call graph; data flow analysis and reaching definitions; precision and inter-procedural analysis;
+   assertion checking; taint analysis; buffer overflow and format strings; pointer aliasing; memory leaks;
+   abstraction; over- and under-approximation}
+\label{lec:2026-11-04}
+% =====================================================================
+
+\begin{note}[Source]
+Automatic transcript of the recording (\code{20261104\_lecture\_16}), revised. Slides: \emph{08-StaticAnalysis},
+slides~11--37. Some stretches (about 01:12, 01:19--01:27, 02:00, 02:17) are ASR noise; the class discussion on
+buffer overflows is reconstructed mostly from the lecturer's answers. The lecturer said some mathematical
+symbols on slides~30--31 were not displayed correctly.
+\end{note}
+
+\section{Summary}
+Static analysis continues from \lec{2026-11-03}{03/11} with \textbf{behavioral} models (CFG, call graph) and
+\textbf{data flow analysis}, shown on \textbf{reaching definitions} (transfer functions, iterative solution to the
+fixed point, over-approximation, inter-procedural extension). It is then applied to vulnerabilities: assertion
+checking and \textbf{taint analysis} for injection and leakage, combined with other predicates for buffer
+overflows and format strings. Properties such as memory leaks need model checking on state transition models,
+made tractable by \textbf{abstraction} (sound, complete, over/under-approximation, as in ProVerif).
+
+\section{Practical notices}
+\begin{itemize}
+  \item \textbf{PhD day} on the afternoon of \textbf{10 November}: event for those interested in the doctorate
+        (research program after the master's degree, with a scholarship). Everyone is invited.
+  \item \textbf{12 November}: instead of the lab (not scheduled that day) there is a \textbf{lecture from 13:00 to
+        16:00 in room 9T}, not from 11:30. It is already in the official timetable; the lecturer will also update
+        the calendar on the teaching portal.
+  \item Probably next week the lecturer will present the first \textbf{projects}, which can replace part of the
+        exam.
+\end{itemize}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{CFG and call graph}: behavioral models shared with compilers and decompilers (Sec.~\ref{sec:sa-cfg}).
+  \item \textbf{Data flow analysis and reaching definitions}: $out[B] = Gen[B] \cup (in[B] - Kill[B])$, iterative
+        solution on the example of slides~12 and~17--18 (Sec.~\ref{sec:sa-dataflow}).
+  \item \textbf{Precision and inter-procedural analysis}: over-approximation (e.g.\ \code{f(x,x)}), inlining
+        vs.\ alternating local/global steps (Sec.~\ref{sec:sa-precision}).
+  \item \textbf{Assertion checking} with data flow analysis, e.g.\ uninitialized \code{malloc} length
+        (Sec.~\ref{sec:sa-vuln-dataflow}).
+  \item \textbf{Taint analysis}: sources, propagation, sanitization, sinks, several kinds of taint
+        (Sec.~\ref{sec:sa-taint}).
+  \item \textbf{Taint for buffer overflows and format strings}: taint alone is not enough, it must be combined
+        with a size predicate (\code{strncpy}); pointer aliasing (Sec.~\ref{sec:sa-taint-bof}).
+  \item \textbf{State transition models and abstraction}: memory leaks, sound/complete/strongly preserving
+        abstractions, the counter example (Sec.~\ref{sec:sa-abstraction}).
+  \item \textbf{Over- and under-approximation} and the parallel with ProVerif (Sec.~\ref{sec:sa-approximations}).
+\end{itemize}
+
+\section{Remarks from class}
+\begin{itemize}
+  \item Asked by the lecturer whether taint analysis serves buffer overflows: an overflow is a vulnerability only
+        if the attacker controls what is written; otherwise it is a plain bug.
+  \item ``Tainted'' means potentially attacker-controlled; the analysis is conservative (unknown means tainted).
+  \item $f$ is the condition of \emph{absence} of the vulnerability, hence ``correctness-preserving''; sound
+        abstractions are preferred, at the price of false positives.
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item In the step-by-step execution of reaching definitions the transcript is confused (``ADB'' for $d_a, d_b$):
+        the final table is the one on slide~18; the intermediate values of the iterations are not reported.
+  \item The class discussion on buffer overflows (about 01:19--01:27) is largely unintelligible; only the
+        lecturer's conclusions are clear.
+  \item In the explanation of the \code{strncpy} example the transcript at one point says ``the source is tainted,
+        so it is not tainted'': the reconstructed meaning is ``if the source is not tainted, the attacker cannot
+        trigger the overflow''.
+  \item The symbols on slides~30--31 ($\models$, $\Rightarrow$, $\Leftarrow$, $\Leftrightarrow$) were rendered badly in
+        the PDF; the lecturer said he will regenerate the slides: check the updated version.
+  \item Valgrind is cited only orally.
+  \item The lecture stops at slide~37; the next one starts from program slicing (slide~38).
+\end{itemize}
+\end{tocheck}

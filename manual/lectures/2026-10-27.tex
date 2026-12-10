@@ -1,0 +1,77 @@
+% =====================================================================
+\lecture{27/10/2026}{Risk assessment, MITRE sources and a first buffer overflow}
+  {Prof.~Cataldo Basile}
+  {risk assessment; CAPEC, ATT\&CK, D3FEND; risk response; SCAP; executables, stack and registers;
+   32-bit calling convention; buffer overflow with \code{gets}; shellcode}
+\label{lec:2026-10-27}
+% =====================================================================
+
+\begin{note}[Source]
+Automatic transcript of the recording (\code{20261027\_lecture\_13}), revised. Slides: \emph{\_02\_VA\_PartII},
+slides~29--39 (end of the deck), and \emph{\_03\_BunaryExploitation}, slides~1--21 (PDF page numbering).
+\end{note}
+
+\section{Summary}
+The first half hour closes the vulnerability assessment deck (from \lec{2026-10-20}{20/10}): the VA provides
+evidence on weaknesses and exposure, and \textbf{risk assessment} links it to threat scenarios with likelihood and
+impact; Prof.~Basile presents CAPEC, MITRE ATT\&CK, MITRE D3FEND and SCAP. The \textbf{binary exploitation} part
+then starts: executables, stack, registers, the 32-bit stack frame, and a \code{gets} overflow that first
+overwrites a variable, then the return address, up to injecting a \textbf{shellcode}.
+
+\section{Practical notices}
+\begin{itemize}
+  \item The next lab is about basic attacks against binaries; on 28/10 the lecture continues with mitigations,
+        advanced techniques and reverse engineering tools (disassemblers, decompilers, debuggers).
+  \item The lecturer asks students not to use LLMs on these attacks at first (to steer an AI you must be able to
+        do the task yourself). There will also be a course CTF.
+\end{itemize}
+
+\begin{exam}[Prof.~Basile's indications]
+LLMs cannot be used at the exam and there is no Internet access: the techniques must be learned.
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Completing the risk assessment}: threat scenarios, likelihood, impact and a coarse risk score
+        (reason in orders of magnitude, few levels) (Sec.~\ref{sec:va-risk-assessment}).
+  \item \textbf{CAPEC, MITRE ATT\&CK, D3FEND}: attack patterns, adversary tactics and techniques, and the
+        knowledge graph of countermeasures; ATT\&CK is today the most used source for threat modelling
+        (Sec.~\ref{sec:va-sources}).
+  \item \textbf{Risk response}: avoid, reduce, share/transfer, accept; residual risk
+        (Sec.~\ref{sec:va-risk-assessment}).
+  \item \textbf{SCAP}: the NIST suite of languages, report formats, enumerations (CPE, CCE, CVE), scoring
+        (CVSS, CCSS) and integrity (TMSAD) (Sec.~\ref{sec:va-scap}).
+  \item \textbf{Executables, stack, heap, registers, little endian} (Sec.~\ref{sec:bin-recap}).
+  \item \textbf{Calling convention and 32-bit stack frame}, with the AMD64 System V note
+        (Sec.~\ref{sec:bin-stack}).
+  \item \textbf{Exploiting the overflow}: overwriting \code{response}, then the return address, then injecting
+        NOPs and a shellcode for remote code execution (Sec.~\ref{sec:bin-overflow}).
+\end{itemize}
+
+\section{Remarks from class}
+\begin{itemize}
+  \item Risk management is criticized for its uncertainty, but it is mandatory for ISO 27K and critical
+        infrastructure; in practice it ends up in huge Excel files, and impacts must be translated into costs to
+        talk to management.
+  \item ``Generous'' buffer sizing protects against users' mistakes, not against attackers.
+  \item Writing a shellcode needs assembly, but ready-made catalogs and Python libraries return the bytes
+        directly.
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item The South Korean case is cited from memory (``SKU'' in the transcript) with an estimated loss of
+        ``about 5 billion'': company name and figure are not on the slides.
+  \item The remarks on budget cuts to US government organizations and on CAPEC's maintenance status are the
+        lecturer's opinions; the slide only says ``not quite maintained recently''.
+  \item On slide~17 the value to write is given as \code{"\textbackslash x2a\textbackslash x00\textbackslash
+        x00\textbackslash x00"}, but the Python command writes only \code{\textbackslash x2a} followed by a
+        newline: the lecturer does not comment on the difference.
+  \item In the AMD64 passage the transcript associates the values 3, 2, 1 with the registers in a confusing
+        way; the register order of slide~15 is followed.
+  \item The Python library for generating shellcode is not named in the transcript.
+  \item The lecture stops at slide~21 (shellcode); the example shellcode of slide~22 is discussed at the
+        start of \lec{2026-10-28}{28/10}.
+\end{itemize}
+\end{tocheck}

@@ -1,0 +1,949 @@
+% =====================================================================
+% Course manual -- Chapter: software protection (Prof. Basile)
+% Sources: lectures 25/11 (second part), 02/12;
+%          slides _06_SoftwareProtection, 1--59 (51--59 not covered in class)
+% =====================================================================
+\chapter{Software protection}
+\label{cap:protection}
+\sources{\lec{2026-11-25}{25/11} (second part), \lec{2026-12-02}{02/12}}{\_06\_SoftwareProtection, slides 1--59
+(51--59 not covered in class)}
+
+The last topic of Prof.~Basile's part reverses the perspective of the previous chapters. So far the attacker was
+remote: the man-in-the-middle of protocols (Ch.~\ref{cap:protocols}) or whoever exploits a buffer overflow in a
+service (Ch.~\ref{cap:binary}). Here the attacker \textbf{owns} the device on which the software runs and has all the
+tools seen in the course (disassemblers, debuggers, fuzzers, angr). Against such an attacker the goal is not to
+prevent the attack, which sooner or later succeeds, but to \textbf{delay} it enough to make it unprofitable.
+
+The chapter follows the deck: the attacker model (\textbf{Man-at-the-End}), the economics of attacks and the practical
+principles, the evaluation of protections (\textbf{potency} and Collberg's criteria), then the techniques: code and
+data obfuscation (with \textbf{white-box cryptography}), attacks on obfuscation, anti-debugging, anti-tampering, code
+mobility, client-server code splitting and diversification. Slides~51--59, not covered in class, close the chapter.
+Software protection has no dedicated lab (\lec{2026-11-25}{25/11}).
+
+\begin{exam}[Prof.~Basile's guidance, \lec{2026-12-02}{02/12}]
+\begin{itemize}
+  \item The lecturer covers only anti-tampering protections \textbf{without secure hardware}. Those based on secure
+        hardware and coprocessors, i.e., \textbf{remote attestation} (slide~47), belong to another course (Advanced
+        Information Systems Security) and are \textbf{not part of the syllabus} of Security Verification and Testing.
+  \item Final message: the individual techniques look trivial or attackable, but combined in many layers they serve
+        to resist for the time the business needs. This is the common thread to remember.
+\end{itemize}
+\end{exam}
+
+% ---------------------------------------------------------------------
+\section{The Man-at-the-End attacker}
+\label{sec:sp-mate}
+% ---------------------------------------------------------------------
+\begin{definition}[Man-at-the-End, MATE (slide~2)]
+An attacker with \textbf{full access and privileges on one of the endpoints}:
+\begin{itemize}
+  \item \textbf{physical access} to the devices where the software runs, with full control over all the components;
+  \item \textbf{unlimited access to analysis tools}: static (disassemblers, decompilers), dynamic (debuggers,
+        fuzzers), symbolic and concolic; simulators, virtualizers, emulators; full control of the main memory; side
+        channels and fault injection; dedicated hardware.
+\end{itemize}
+Tools are indispensable because they \textbf{represent data in a useful way} (control flow graph, data dependency
+graph, call graph, symbolic and concolic states): the bottleneck is the \textbf{human mind}, a limit partially
+overcome with genAI.
+\end{definition}
+
+The comparison with the man-in-the-middle clarifies the difference (\lec{2026-11-25}{25/11}): the MitM acts on data in
+transit but does not control the endpoints, and good cryptography greatly reduces its possibilities. The MATE
+\emph{is} an endpoint: the secrets the program uses (keys, data to generate OTPs) sooner or later are in the clear in
+its memory, and cryptography against the MitM does not help. The lecturer's examples of goals: cracks to use software
+without a license; cheats in video games (seeing enemies through walls, aimbots, teleporting across the map), relevant
+also in eSports where large prizes are at stake; extraction of secrets.
+
+\subsection{An attacker that is hard to model}
+MitM operations have been \textbf{formally modeled} and can be checked with different formal methods (slide~3; this is
+what ProVerif does, Ch.~\ref{cap:protocols}). MATE attacks are much harder to model: there is no consolidated formal
+model and no automatic verification, only \textbf{partial models} (attack graphs, Petri nets, decision support). The
+reason, for the lecturer, is that the attacker uses their own mind to understand the code and invent strategies to
+bypass the protections.
+
+A taxonomy of the concepts related to attackers is being built \textbf{empirically}, from human experience:
+professional penetration testers and participants in an open challenge. LLMs seemed a good way to model them, but so
+far they are failing (slide~3). Practical consequence: one cannot say precisely how long a piece of software resists,
+as one does with the length of a key (\lec{2026-11-25}{25/11}).
+
+\subsection{The least resistance path}
+Software is often available for several platforms and attackers start from the \textbf{most vulnerable} one, usually
+\textbf{mobile apps} (slide~4), even though fewer tools exist there. The lecturer explains why (\lec{2026-11-25}{25/11}):
+protections must also run on low-power devices, and a single version is usually tuned for the weakest ones; streaming
+services, for example, provide only low quality on the less protected devices. The scarcity of tools is not a real
+obstacle: with development boards that emulate the phone, connected to a computer, all desktop tools can be used.
+
+Slides~5--6 show two attack environments (photographs). The ``old'' one (slide~5) includes software analysis tools,
+development boards, a \textbf{JTAG debugger} (hardware breakpoints that do not touch the software), an \textbf{FPGA
+sampler} and an \textbf{oscilloscope} to read data on the buses. The ``modern'' one (slide~6), the lecturer comments,
+is often a web interface to an LLM; side-channel attacks on cryptography, however, still need physical tools, which are
+nonetheless within reach of cybercrime.
+\slidefig{06_SoftwareProtection/p05}{Slide 5, Software Protection: an ``old'' MATE attack environment (analysis tools,
+FPGA sampler, oscilloscope, development boards, JTAG debugger).}
+
+\subsection{Why operating system mitigations are not enough}
+DEP, ASLR and stack canaries (Sec.~\ref{sec:bin-mitigations}) work against a remote attacker who does not control the
+machine configuration. The MATE owns the operating system: they can disable them or recompile it. Protections
+\textbf{inside the software} are therefore needed, with a different goal: not to prevent the attack but to
+\textbf{delay and discourage} it. The lecturer's examples: a video game must resist a couple of weeks, the period in
+which it sells most of its copies; a banking OTP generator must resist until the next update, after which the attacker
+has to start over. If with AI the crack arrives earlier, the defender loses (\lec{2026-11-25}{25/11}).
+
+% ---------------------------------------------------------------------
+\section{What is protected and why it pays off}
+\label{sec:sp-economics}
+% ---------------------------------------------------------------------
+\subsection{The assets}
+Software protection protects the \textbf{assets} contained in applications (slide~7), property of the company that
+develops them, but also reputation and marketing:
+\begin{itemize}
+  \item \textbf{intellectual property}: algorithms, methods, architectures, protocols, patents;
+  \item \textbf{data}: private, sensitive, personal; secrets, cryptographic secrets, passwords;
+  \item \textbf{other company values}: GDPR compliance, halted production.
+\end{itemize}
+Protections \textbf{mitigate the risks} associated with software attacks. The lecturer's examples
+(\lec{2026-12-02}{02/12}): features of a commercial photo-editing program that appear shortly afterwards in an
+open-source competitor (perhaps reimplemented, perhaps obtained by reverse engineering), which pushes some vendors
+towards cloud versions; the secret with which an app generates OTPs, which, once extracted, allows one to build one's
+own generator.
+
+\subsection{The economics of MATE attacks}
+Cybercrime reasons like a business (according to the lecturer, a turnover that exceeded a trillion years ago): if a
+few days of work yield millions it attacks, if months are needed for a few euros it gives up. Against state-funded
+attackers there is little to be done; against the others one can act on profitability (\lec{2026-12-02}{02/12}).
+
+Slides~8--10 represent this with a euro/day chart over time: an \textbf{attack building} phase (investment, negative
+euros) followed by an \textbf{exploitation} phase (gain). Each family of protections acts on a part of the curve:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+Protection & What it does & Effect on the curve \\
+\midrule
+\textbf{anti-reverse engineering} & makes it harder to use tools to reverse engineer and represent data & lengthens
+  and shifts the building phase forward \\
+\textbf{obfuscation} & makes the code harder to understand & lengthens and shifts the building phase forward \\
+\textbf{anti-tampering} & makes modifications harder (detect, prevent, react) & lengthens and shifts the building
+  phase forward \\
+\textbf{diversification} & limits the copies affected by an attack & reduces the gain (slide~9) \\
+\textbf{renewability} & updates the software and its protections & interrupts exploitation (slide~10) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\slidefig{06_SoftwareProtection/p08}{Slide 8, Software Protection: euro/day over time, attack building versus
+exploitation; anti-reverse engineering, obfuscation and anti-tampering delay the building phase.}
+\slidefig[0.6]{06_SoftwareProtection/p09}{Slide 9, Software Protection: diversification limits the copies affected
+and reduces the exploitation gain.}
+\slidefig[0.6]{06_SoftwareProtection/p10}{Slide 10, Software Protection: renewability interrupts the exploitation
+phase.}
+
+The lecturer adds (\lec{2026-12-02}{02/12}): without working tools the attacker must adapt them or write new ones,
+which takes days (less with AI, but still time); diversification makes the same patch work only on a fraction of the
+copies; renewability can also be dynamic, on the server's initiative, so that a crack stops working even before the
+full update. \textbf{Time} matters more than cost, because the people who can work on a piece of software are few.
+One can also tolerate a single user breaking their own copy, as long as a large-scale crack is not possible.
+
+\begin{definition}[practical principle of software protection (slide~11)]
+Most attackers are driven by \textbf{monetization}: ``if your code is too complex to attack, I'll find another one''.
+The defender's aim is to \textbf{discourage} attackers by giving the (maybe true) impression that the software is
+well protected and hard to compromise, so that they will compromise some other company's code.
+\end{definition}
+
+% ---------------------------------------------------------------------
+\section{The market and the categories of protections}
+\label{sec:sp-market}
+% ---------------------------------------------------------------------
+\subsection{How software is protected nowadays}
+Software is protected by relying on \textbf{specialized companies} (slide~12), which may follow development from the
+design of the application, select and apply \textbf{proprietary} protections (security through obscurity and
+extremely aggressive licenses), and are not cheap at all (the slide's examples: Digital.ai, ex Arxan, Guardsquare,
+Promon). Few companies can afford them: streaming and content delivery, banks and insurance companies, games and
+eSports. There are also \textbf{open-source} protections developed at some universities, but they are far from the
+real world and often unusable by companies: they require high expertise, are not compliant with industrial
+standards, and are hard to use, apply, automate and maintain.
+
+The lecturer adds (\lec{2026-12-02}{02/12}) that protected code must be hard to understand, the opposite of software
+engineering principles, and that the market is concentrating into a few large players. Public protections have one
+more flaw: the attacker knows their transformations. The companies' security through obscurity, ``wrong'' in
+principle, buys a few more days or weeks, which is precisely the goal.
+
+\subsection{Categories}
+Protections are classified in three ways (slide~13):
+\begin{itemize}
+  \item \textbf{by attack step prevented}:
+  \begin{itemize}
+    \item \textbf{anti-reverse engineering}: prevent the use of specific classes of tools; without tools, an attack
+          task cannot be finished in time;
+    \item \textbf{obfuscation}: make the program much harder for a human being to understand;
+    \item \textbf{anti-tampering}: avoid, detect or even react to unauthorized changes to the code or behavior;
+  \end{itemize}
+  \item \textbf{by where they are enforced}: \textbf{online} (remote, with a part on a trusted server) or
+        \textbf{offline} (local). The lecturer notes the limit of the former: without a connection, for example in the
+        subway, the paid software does not work;
+  \item \textbf{by abstraction level}: on \textbf{source code} or on \textbf{binaries}. According to the lecturer,
+        those on source code are easier to implement but fragile, because the compiler can remove or undo them; those
+        on binaries are much harder to implement but considered more powerful, because they are applied after the
+        compiler and linker.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Evaluating protections}
+\label{sec:sp-evaluation}
+% ---------------------------------------------------------------------
+Companies claim that what they have protected has never been broken within the expected period (marketing, but
+probably true); from a scientific point of view, however, a measure would be needed (\lec{2026-12-02}{02/12}).
+
+\begin{definition}[potency (slide~14)]
+An idea introduced by \textbf{Collberg}: an abstract measure of how good a protection is, i.e., of how much harder it
+makes it for a human being to understand and modify the code. However, \textbf{no} valid formula has been defined to
+measure it.
+\end{definition}
+
+Two approaches (slide~14):
+\begin{enumerate}
+  \item \textbf{objective metrics}: lines of code, Halstead complexity, cyclomatic complexity, I/O calls, etc. (up to
+        44 theoretical metrics in a recent paper), and potency formulas based on them;
+  \item \textbf{empirical experiments}: controlled experiments with people (for example students) in which times and
+        successes are measured and an assessment of effectiveness is derived. One of these, with PoliTO students,
+        proved for the first time that objective metrics may allow evaluating potency.
+\end{enumerate}
+The lecturer recounts that that experiment (about seven years ago) lasted only four hours, so only toy examples could
+be used, and that the participants were compared with a group without protections (``placebo'')
+(\lec{2026-12-02}{02/12}).
+
+\paragraph{Limitations (slide~15).}
+\begin{itemize}
+  \item High values of the metrics do not necessarily correspond to what people perceive as complex; worse, some
+        experts are able to see patterns in code considered complex: the metrics work only in the average case.
+  \item Measuring effectiveness with experiments would require very many subjects to reach statistical
+        significance: the application-specific characteristics must be isolated, it is hard to involve many people
+        and even harder to involve experts, and the composition of different techniques may have effects that must be
+        evaluated separately.
+  \item It is an \textbf{open research issue}: finding meaningful measures of potency and formulas that work in
+        practice, mixing objective metrics and the empirical approach, using predictive approaches, updating
+        everything now that attackers use AI.
+\end{itemize}
+The lecturer adds that in the attackers' world, as soon as someone finds the solution, they share it with everyone,
+and that an LLM can ``read'' millions of lines of code for a few thousand euros (\lec{2026-12-02}{02/12}).
+
+\subsection{Collberg's criteria}
+\begin{definition}[criteria for obfuscating transformations (slide~16)]
+Collberg et~al.\ (1997) propose four criteria:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Criterion & Meaning \\
+\midrule
+\textbf{potency} & how much harder the code becomes for a \textbf{human} to understand \\
+\textbf{resilience} & how well it resists \textbf{automatic deobfuscators}: effort to build the deobfuscator plus
+  effort to run it \\
+\textbf{stealth} & how well the protected code blends with the rest of the program: a recognizable protection tells
+  the attacker where to look \\
+\textbf{cost} & execution time and space overhead \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{definition}
+
+\begin{warning}[the criteria may conflict (slide~16)]
+\begin{itemize}
+  \item \textbf{high potency, low resilience}: for example arithmetic opaque predicates, hard for a human but removed
+        by SMT solvers (Sec.~\ref{sec:sp-attacks});
+  \item \textbf{high resilience, high cost}: for example virtualization.
+\end{itemize}
+\end{warning}
+
+\begin{example}[stealth, \lec{2026-12-02}{02/12}]
+In 10 million lines, the asset takes up a few hundred lines. If a single block looks strange and complicated, the
+attacker goes straight there: the protection ends up pointing to the asset instead of hiding it.
+\end{example}
+
+\subsection{Layered protection}
+Since the goal is to delay the attacker, \textbf{a single protection is usually not enough} (slide~17): applying more
+than one, even on the same piece of code, has proven to be much more effective, and some have complementary
+behaviors. Anti-tampering and various forms of obfuscation work very well together: obfuscation delays
+\textbf{comprehension}, anti-tampering delays \textbf{modifications}; and it is worth involving remote techniques if
+feasible.
+
+The lecturer adds two remarks (\lec{2026-12-02}{02/12}): obfuscation on top of obfuscation may work poorly, because
+the transformations can cancel each other out; and companies, he jokes, add layers until performance becomes
+unacceptable and then remove some, ``like at the deli counter''.
+
+\begin{example}[Skype before the Microsoft acquisition (slides~17 and~43)]
+Skype was a peer-to-peer system that managed call credit without a central server: a cracked client could have
+increased its own credit. It was protected by \textbf{many obfuscated integrity checks executed randomly}, which
+protected one another. According to the lecturer, they all had to be removed together, and a researcher reportedly
+took about a year, while new versions came out in less than a month (\lec{2026-12-02}{02/12}).
+\end{example}
+
+\subsection{Overhead}
+Protection \textbf{does not come for free} (slide~18): compared to the original application, it adds complex code,
+less optimized than the original; pieces of bogus code; code for integrity checks; communications with remote servers;
+extra data, needed only by the protections; switches to other processes (anti-tampering code, built-in debuggers).
+The overhead depends on both the protections and the original code (bandwidth and RTT, CPU cycles, memory), but
+developers often reason in terms of \textbf{user experience}, which is hard to relate to these basic metrics. The
+lecturer comes back to mobile apps: computing power varies a lot between a high-end phone and a cheap one, and nobody
+waits five minutes to open the bank's app (\lec{2026-12-02}{02/12}).
+
+Slide~19 contains only the title ``SW protections'' and a figure (not reproduced) that introduces the survey of
+techniques.
+
+% ---------------------------------------------------------------------
+\section{Code obfuscation}
+\label{sec:sp-obfuscation}
+% ---------------------------------------------------------------------
+\begin{definition}[obfuscation (slide~20)]
+A family of protection techniques that aim at \textbf{reducing the understandability of the code}, to delay the
+attacker. High-level methods and principles are well known and stable; new versions, i.e., implementations, are
+presented continuously (security through obscurity by the companies). Public obfuscators are few:
+\begin{itemize}
+  \item \textbf{diablo} (Ghent University), for binaries, no longer maintained;
+  \item \textbf{Tigress} (University of Arizona), for C source code, free but not open source;
+  \item \textbf{O-LLVM} (Obfuscator-LLVM) and its forks (for example Hikari, Pluto/Polaris).
+\end{itemize}
+\end{definition}
+
+\paragraph{The theoretical limit.} A 2001 paper (``On the (im)possibility of obfuscating programs'') ended the dream of
+perfect obfuscation (slide~20): \textbf{no general virtual black-box obfuscator exists}, because some programs cannot
+be obfuscated; \term{indistinguishability obfuscation} (iO) is theoretically possible but far from practical. The
+lecturer draws a comparison with the one-time pad, which is perfect for encryption: for obfuscation the equivalent
+does not exist (\lec{2026-12-02}{02/12}).
+
+\paragraph{Obfuscation as anti-static analysis.} Some techniques are used as protection against static analysis
+(slide~20): the CPU executes correctly, but reverse engineering tools do not reconstruct a correct representation.
+All the information is there, but obtaining it requires dynamic analysis, which is much more expensive. The
+attacker's first step will be to attempt \textbf{deobfuscation}, to get back to something similar to the source code
+(\lec{2026-12-02}{02/12}).
+
+\subsection{Aims and categories}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X l}
+\toprule
+Family & Aim & Techniques \\
+\midrule
+code obfuscation & make the control flow unintelligible & control flow flattening, branch functions \\
+ & add bogus control flow & opaque predicates \\
+ & manipulate functions to hide their signatures & split/merge \\
+ & avoid static reconstruction, force dynamic analysis & just-in-time techniques, virtualization \\
+\midrule
+data obfuscation & hide constants and values & simple forms (encodings) \\
+ & hide keys in code & white-box cryptography \\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slide~21.)
+
+\subsection{Obfuscation in practice}
+The most common protections are often \textbf{the simplest} (slide~22):
+\begin{itemize}
+  \item \textbf{identifier renaming}: meaningless names for classes, methods, fields (for example ProGuard/R8 for Java
+        and Android). A function called ``get key'' immediately points to the asset; according to the lecturer,
+        renaming works against humans, not against LLMs;
+  \item \textbf{string and resource encryption}, decrypted only when used: it hides URLs, keys and messages that guide
+        the attacker (\code{strings} no longer finds them). Sooner or later, however, the data are in the clear in
+        memory: it protects against static analysis, not against dynamic analysis;
+  \item \textbf{stripping symbols and debug information}.
+\end{itemize}
+\textbf{The language matters} (slide~22):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Language & Situation \\
+\midrule
+Java, .NET & bytecode is decompiled almost perfectly: obfuscation is essential \\
+JavaScript & shipped as source: obfuscation and minification (according to the lecturer they help little, given the
+  semantic richness of the language) \\
+WebAssembly & low-level, but readable after decompilation \\
+native code (C/C++) & the hardest starting point for the attacker \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Control flow flattening}
+\begin{definition}[control flow flattening, CFF (slide~23)]
+Transforms the code so that it \textbf{hides its original control flow}: it increases the time and effort the attacker
+needs to understand the logic of the protected function and forces the attacker to run dynamic analysis, whereas
+usually the CFG is obtained with static analysis. Technical details:
+\begin{itemize}
+  \item there are different types of \textbf{dispatch} functions, i.e., ways of selecting the next block: switch,
+        goto, indirect jump, call;
+  \item the order of the blocks can be randomized;
+  \item basic blocks can be kept intact or split up into single statements.
+\end{itemize}
+\textbf{Symbolic execution}, however, can undo it.
+\end{definition}
+\slidefig{06_SoftwareProtection/p23}{Slide 23, Software Protection: control flow flattening, from the original CFG to
+the flattened one with a dispatcher.}
+
+The lecturer explains it on the CFG (\lec{2026-12-02}{02/12}): the original CFG, produced for example by IDA Pro or
+radare2, immediately shows the structure (a test, a branch, a loop). After flattening, the original blocks are ``flat''
+and a \textbf{dispatcher} selects the next one based on state variables: reading the disassembly statically, one
+cannot tell which block is executed first. The order can be reconstructed with the debugger, but dynamic analysis
+requires, according to the lecturer, 1000 to 10,000 times the effort of static analysis; and this is precisely the
+advantage, given that one must resist a couple of weeks. With scripts, CFF can still be recognized. The images on the
+slides about the transformations come from the Tigress website or from Regano's PhD thesis (note on slide~23).
+
+\subsection{Branch functions}
+\begin{definition}[branch functions (slide~24)]
+They transform \textbf{direct jumps into indirect ones}: the jump is replaced by a call to a branch function that
+transfers control to the target, computing it for example with perfect hash tables or with an offset passed as an
+argument. Objective: decrease the accuracy of \textbf{static disassemblers}.
+\end{definition}
+A \textbf{static} disassembler analyzes the machine code in the binary; with branch functions its edges disappear and
+the CFG fills up with ``cuts''. A \textbf{dynamic} disassembler, instead, observes the execution with a debugger and
+builds traces, translating into assembly only the instructions actually executed: it overcomes branch functions, but
+the inputs must be selected carefully (slide~24).
+\slidefig[0.6]{06_SoftwareProtection/p24}{Slide 24, Software Protection: a branch function replaces the direct jump
+\code{jmp L} with a call that computes the target.}
+
+\subsection{Opaque predicates}
+\begin{definition}[opaque predicate, OP (slide~25)]
+Boolean expressions that are \textbf{always true or always false} (tautologies or contradictions), known to the
+obfuscator but hard to determine statically. Proposed by Collberg et~al.\ in 1997--98, they rely on invariants added
+to the code. Variant: \textbf{two-way} predicates ($P^?$) may be true or false, but the two branches perform the same
+computation.
+\end{definition}
+The predicate is constructed so that it is hard to see, automatically or statically, that one of the two branches
+will never be executed. The dead branch holds bogus code similar to the original (for example a subtraction instead of
+an addition); with thousands of predicates the CFG becomes huge, impossible to view on a single screen
+(\lec{2026-12-02}{02/12}). Slide~26 shows graphical examples of opaque predicates (below).
+\slidefig[0.6]{06_SoftwareProtection/p25}{Slide 25, Software Protection: an opaque predicate $P^T$, whose false branch
+is never taken.}
+\slidefig{06_SoftwareProtection/p26}{Slide 26, Software Protection: examples of opaque predicates inserting bogus
+instructions and inflating the CFG.}
+
+How they are attacked (slide~25):
+\begin{itemize}
+  \item many, for example \textbf{arithmetic} ones, can be removed statically with \textbf{SMT solvers}
+        (Sec.~\ref{sec:sp-attacks});
+  \item others require \textbf{dynamic analysis}, if adequate coverage is reached: by running the program many times
+        one sees which branches are never taken;
+  \item scripts for that purpose exist for most disassemblers.
+\end{itemize}
+For the lecturer, the defender gains a few hours: one lets the solver work overnight and in the morning the predicates
+have been removed, but those are still hours taken away from the attack (\lec{2026-12-02}{02/12}).
+
+\subsection{Split/merge}
+They hide the semantics by changing the functions' code (slide~27):
+\begin{itemize}
+  \item \textbf{split}: divide a function into smaller ones, for example breaking up a large (or virtualized)
+        function; there are different splitting methods (split the top-level list of statements in two, split a basic
+        block into two functions, split nested control structures, \ldots);
+  \item \textbf{merge}: merge multiple functions into one, adding the control flow logic that allows computing the
+        correct one.
+\end{itemize}
+The lecturer's example: twenty getters and setters, trivial when taken one by one, aggregated into a single complex
+function. These transformations, he warns, do not scare LLMs, which are good at probabilistically reconstructing the
+calls (\lec{2026-12-02}{02/12}).
+\slidefig{06_SoftwareProtection/p27}{Slide 27, Software Protection: split and merge transformations on functions.}
+
+\subsection{Virtualization obfuscation}
+\begin{definition}[virtualization obfuscation (slide~28)]
+Transforms the code to protect so that the \textbf{real opcodes are hidden}: instructions are translated into a
+specially devised instruction set, with different opcodes (for example randomly selected). It is similar to executing
+code in a custom virtual machine: the function becomes an \textbf{interpreter}, whose bytecode language is
+specialized for that function, so as to induce as much diversity as possible (each interpreter variant differs in
+code structure and execution pattern). At run time, execution is delegated to the interpreter, which translates each
+instruction to be executed from the ``virtual'' instruction set to the original one, executed by the actual CPU.
+\end{definition}
+The disassembler does not know the virtual CPU and fails. The attacker must reconstruct the \textbf{mapping} between
+the virtual and the original instruction set (slide~29); the mapping can be automated with dynamic analysis, and
+deobfuscators exist for most obfuscations (for virtualization: Rolles, 2009, and symbolic approaches). Against a
+one-to-one mapping, which is too easy to reconstruct, \textbf{superoperators} are used: virtual instructions that
+translate into \emph{sequences} of real instructions.
+
+\subsection{Just-in-time opcode generation}
+\begin{definition}[just-in-time opcode generation (slide~30)]
+The code that runs \textbf{is not the code on disk}: a function $F$ is rewritten at run time into a new function $F'$.
+Each block prepares the next one:
+\begin{itemize}
+  \item by XOR-ing a piece of code with a mask or with data;
+  \item by decrypting the next basic block with a key computed by the current one (\textbf{CryptoGuards});
+  \item JIT variant: the code is continuously modified and updated at run time.
+\end{itemize}
+Blocks are decrypted just before they run.
+\end{definition}
+\begin{itemize}
+  \item \textbf{Cost}: memory must be writable and executable, which violates W\^{}X (or requires \code{mprotect}, see
+        Sec.~\ref{sec:bin-mitigations}) and is not allowed on iOS.
+  \item \textbf{Approaches}: Aucsmith, Cappaert, Kanzaki, Madou, Collberg; Tigress has a JIT compiler (MyJit).
+  \item \textbf{Limit}: once ``unpacked'', the code can be copied from memory (dump). One must, however, find the
+        right spot for the breakpoint, which with gdb can take days (\lec{2026-12-02}{02/12}).
+\end{itemize}
+The XOR variant is the most common, because XOR is extremely fast (\lec{2026-12-02}{02/12}).
+\slidefig{06_SoftwareProtection/p30}{Slide 30, Software Protection: just-in-time opcode generation, each block
+decrypts the next one just before it runs.}
+
+\subsection{Packing and commercial protectors}
+\begin{definition}[packer (slide~31)]
+The \textbf{packer} compresses or encrypts the executable and adds an unpacking \textbf{stub}: at run time the stub
+restores the original code in memory and jumps to the \textbf{original entry point} (OEP). Originally meant to reduce
+size (for example UPX), today it serves mostly to hinder static analysis.
+\end{definition}
+\begin{itemize}
+  \item \textbf{Commercial protectors} combine packing with other protections: for example VMProtect and Themida with
+        virtualization, anti-debugging and integrity checks.
+  \item \textbf{Generic attack}: let the stub do the work. Run until the OEP, dump the memory, rebuild the import table
+        and proceed with static analysis on the unpacked image.
+  \item Packing is widely used by \textbf{malware}, to avoid showing suspicious primitives to analysis tools: this is
+        why packed binaries are often flagged by antivirus software.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Data obfuscation and white-box cryptography}
+\label{sec:sp-data}
+% ---------------------------------------------------------------------
+\begin{definition}[data obfuscation (slide~32)]
+Obfuscation that works on data, with two objectives: preventing understanding of the value of the
+\textbf{constants} present in the source code during static analysis, and of the value of \textbf{variables} during
+execution, i.e., during dynamic analysis.
+\begin{itemize}
+  \item \textbf{constants}: ad hoc techniques depending on the data type; for example systems of equations for
+        integers, automata that generate the strings;
+  \item \textbf{variables}: their representation in memory is changed with ad hoc encodings based on mathematical
+        functions, compatible with the operations (for example affine, MBA).
+\end{itemize}
+\end{definition}
+\begin{lstlisting}[language={},numbers=none]
+MBA (Mixed Boolean-Arithmetic):   a + b  =  (a ^ b) + 2 * (a & b)
+\end{lstlisting}
+\slidefig{06_SoftwareProtection/p32}{Slide 32, Software Protection: data obfuscation, encoded constants and an MBA
+encoding of $x+y$.}
+The lecturer mentions the binary exploitation lab in which the password was written in the clear in the binary
+(Ch.~\ref{cap:lab-3}): this is exactly what data obfuscation should prevent. The limit is always the same: sooner or
+later the true value is needed and appears in memory, and the attacker only has to find where to put the breakpoint
+(\lec{2026-12-02}{02/12}).
+
+\subsection{White-box cryptography}
+\begin{definition}[white-box cryptography (slide~33)]
+Data obfuscation that \textbf{hides a symmetric key in the encryption code}: it outputs the same results as the
+crypto algorithm with that key, but with completely different code, obtained by selected obfuscations of the code and
+mathematical code transformations. Changing the key (\term{rekeying}) is difficult: the code must be replaced.
+\begin{itemize}
+  \item \textbf{Goal}: protect the key even when the attacker controls the device. The \textbf{white-box attacker
+        model} assumes full access to code, memory and execution (as in a MATE scenario); a black-box cipher instead
+        relies on a trusted environment that hides the key.
+  \item \textbf{How}: cipher and key are merged into a \textbf{network of lookup tables} with random encodings, so
+        that no single table shows the key. First scheme: Chow et~al.\ (2002), for AES and DES.
+  \item \textbf{Typical uses}: DRM, mobile payments, license and app protection.
+\end{itemize}
+\end{definition}
+The lecturer's intuition (\lec{2026-12-02}{02/12}): a cryptographic algorithm performs different operations depending
+on the key bits; if the key is known in advance, one can generate only the code of the branches actually taken, which
+behaves like the cipher with that key without ever using it explicitly, and then scramble it.
+
+\paragraph{Weaknesses (slide~34).} \textbf{All the public schemes have been compromised}: this is why companies do not
+publish theirs, so it is not known whether they are effective; better, it is known that they are not, but they buy
+defenders some time. It is pure security through obscurity.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+Attack & How it works & Countermeasures \\
+\midrule
+\textbf{DCA} (Differential Computation Analysis) & like DPA on smart cards, but on software execution traces: run the
+  code on many random inputs recording each trace (for example memory accesses); guess one key byte and predict an
+  intermediate value (for example an S-box output); the correct guess is the one that correlates best with the
+  traces; repeat byte by byte & masking, noise \\
+\textbf{DFA} (Differential Fault Analysis) & get the correct output and then a faulty one for the same input, by
+  injecting a fault that alters an intermediate value in a late round (memory, code, registers); the difference
+  between the two outputs restricts the last round key. For AES a few faulty outputs suffice, then the key schedule is
+  inverted & redundancy, checks \\
+\textbf{code lifting} & the key is not extracted: the whole implementation is used as an \textbf{oracle}, by extracting
+  the routine and calling it from one's own program, on any device & external encodings, binding to the device \\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slides~34--35.) DCA and DFA use the code as is: DCA needs traces, DFA a few faulty outputs. They are possible because
+the attacker can \textbf{observe and alter the execution}. Against code lifting the lecturer adds the idea of
+scattering the cryptographic code across different points of the application, so that it cannot be isolated
+(\lec{2026-12-02}{02/12}).
+
+% ---------------------------------------------------------------------
+\section{Attacking obfuscation}
+\label{sec:sp-attacks}
+% ---------------------------------------------------------------------
+This section draws on the tools of Ch.~\ref{cap:fuzzing}: SMT solvers, symbolic execution, angr.
+
+\subsection{Solvers}
+An opaque predicate is a \textbf{claim}: ``this condition is always true''. An SMT solver can check it by asking
+whether its \textbf{negation is satisfiable} (slide~36):
+\[
+(x \cdot (x+1)) \bmod 2 = 0 \quad\rightarrow\quad \text{negation \emph{unsat}} \quad\rightarrow\quad
+\text{dead branch, remove it}.
+\]
+The tools are the same as in the angr lab: \textbf{Claripy} and \textbf{Z3} (Sec.~\ref{sec:fuzz-z3},
+Ch.~\ref{cap:lab-5}).
+
+\textbf{MBA} (\term{Mixed Boolean-Arithmetic}) expressions hide simple operations behind complex ones:
+\code{(a \^{} b) + 2 * (a \& b)} is just \code{a + b}. Dedicated simplifiers exist (SSPAM, MBA-Blast, SiMBA, GAMBA),
+and solvers verify a candidate simplification with an \textbf{equivalence} check (slide~36).
+
+\begin{warning}[high potency, low resilience (slide~36)]
+These techniques have \textbf{high potency against humans} and \textbf{low resilience against tools}: this is why, the
+lecturer observes, Collberg distinguishes the two measures. Defenders respond with predicates that are hard for
+solvers, for example based on \textbf{pointer aliasing} or on \textbf{unsolved conjectures} (Collatz-based loops).
+\end{warning}
+
+\subsection{Symbolic execution}
+Obfuscation \textbf{preserves semantics}, and symbolic execution \textbf{follows semantics} (slide~37):
+\begin{itemize}
+  \item \textbf{control flow flattening}: execute each block symbolically from the dispatcher, find which value of the
+        state variable selects the next block and rebuild the original CFG (\term{deflattening});
+  \item \textbf{virtualization}: identify the interpreter (VPC, dispatcher, handlers), execute it symbolically and
+        simplify, obtaining the original logic (for example Salwan et~al., DIMVA 2018, on the Tigress challenges).
+\end{itemize}
+Defenses then target \textbf{the analysis itself}: path explosion (many paths through dispatchers, nested VMs) and
+constraints hard for the solver (hashes, cryptographic checks). These are the same limitations of symbolic execution
+seen in Sec.~\ref{sec:sa-symbolic} and the hash case discussed for driller (Sec.~\ref{sec:fuzz-driller}).
+
+\subsection{Tools and LLMs}
+Some deobfuscation tools (slide~38):
+\begin{itemize}
+  \item frameworks: \textbf{angr}, Triton, Miasm;
+  \item disassembler/decompiler plugins: for example D-810 for IDA (CFF, MBA);
+  \item dynamic instrumentation: \textbf{Frida}, Intel Pin, which work on a running program and allow observing or
+        changing calls, arguments and memory without touching the source code.
+\end{itemize}
+\textbf{LLMs} act as reverse engineering assistants: they explain decompiled code, suggest names, recover the intent.
+Limits: they give confident but wrong answers and are weaker on heavy obfuscation; results must be verified, for
+example by executing or solving. And the attacker does not need the original program back: understanding or modifying
+it ``well enough'' is all that matters (slide~38). The lecturer insists on the change of scale: where previously a
+failing tool required a human to step in, now an LLM or an agent answers thousands of questions a day
+(\lec{2026-12-02}{02/12}).
+
+% ---------------------------------------------------------------------
+\section{Other techniques: anti-debugging and anti-tampering}
+\label{sec:sp-anti}
+% ---------------------------------------------------------------------
+Slide~39 organizes the protections that are not obfuscation:
+\begin{itemize}
+  \item protections that \textbf{prevent the use of specific tools}, such as \textbf{anti-debugging};
+  \item \textbf{anti-tampering}: local checks (\textbf{code guards}) and remote techniques (\textbf{software} and
+        \textbf{remote attestation}), which use a remote server to verify the integrity of the data produced by the
+        client;
+  \item techniques that \textbf{limit the code available to the client}: without the full code there is no static
+        analysis, and no ``stand-alone'' dynamic analysis, because pieces of code (possibly diversified) reach the
+        client only after the program starts (\textbf{code mobility}) or some functions are executed only on the
+        server (\textbf{client-server code splitting}).
+\end{itemize}
+
+\subsection{Anti-debugging}
+\begin{definition}[anti-debugging (slide~40)]
+Prevents debuggers from being attached to the program, exploiting the fact that \textbf{only one debugger at a time
+can be attached} (check \code{ptrace()}).
+\end{definition}
+This is the \code{ptrace} limitation seen in Ch.~\ref{cap:dynamic-analysis}: each tracee has a single tracer
+(\lec{2026-11-24}{24/11}).
+\begin{itemize}
+  \item \textbf{Trivial methods are not effective}: attaching a dummy debugger is not enough, because it is easy to
+        disconnect the internal debugger and attach one's own.
+  \item \textbf{Self-debugging} is more effective: a \code{ptrace()} instance inside the code, and part of the
+        application code translated to be executed in the debugger, with context switches during execution. The
+        attacker cannot simply disconnect the debugger, because it contains meaningful code.
+\end{itemize}
+If the attacker disconnects it, the program is missing pieces and does not work: the attacker must reverse engineer
+the tracer process and rebuild the application. It is not impossible, but it takes time; and since obfuscation forces
+dynamic analysis, the attacker must first neutralize the anti-debugging (\lec{2026-12-02}{02/12}): an example of
+protections that reinforce each other.
+
+\subsection{Anti-tampering}
+\begin{definition}[anti-tampering (slide~41)]
+A category of protections that aim at making code changes more complex: every change should come with a
+non-negligible cost. Security property: \textbf{integrity} (for example of the code) or \textbf{execution
+correctness}, much more complex to obtain. Families:
+\begin{itemize}
+  \item \textbf{local} (all the components are in the program) or \textbf{remote} (they resort to external
+        components, for example servers as the root of trust);
+  \item \textbf{with or without secure hardware} or secure coprocessors: when available, some computations can be
+        offloaded to hardware that cannot be tampered with without local physical intervention.
+\end{itemize}
+\end{definition}
+Examples of tampering goals according to the lecturer: bypassing the license check, getting ``superpowers'' in games
+(\lec{2026-12-02}{02/12}). As stated in the exam box, the course covers only techniques \textbf{without secure
+hardware}.
+
+\subsection{Code guards}
+\begin{definition}[code guards (slide~42)]
+Pieces of code \textbf{injected into the application} that check other pieces of the same program for specific
+properties; if the checks pass, the program is assumed to be uncompromised. Examples of checks:
+\begin{itemize}
+  \item hash of bytes in memory (code or data);
+  \item hash of the executed instructions, for unconditional code blocks;
+  \item \textbf{crypto guards}: the next block is correctly decrypted only if the previously executed blocks are the
+        correct ones.
+\end{itemize}
+\end{definition}
+If a check fails, \textbf{reactions} prevent the correct execution of the rest of the application (slide~42):
+\textbf{graceful degradation}, faults or crashes. Reactions must be \textbf{delayed}, so that the attacker does not
+defeat them, or resort to remote servers. The lecturer explains why: if the crash comes right after the check, the
+attacker immediately traces it back to the guard; if it comes after a while, they must reconstruct the chain
+backwards. Examples: crashes that appear ``randomly'' in cracked versions of a piece of software; a cracked game that
+becomes slower and slower, until the player loses and goes back to the original copy (\lec{2026-12-02}{02/12}).
+
+\paragraph{Problems (slide~43).}
+\begin{itemize}
+  \item The \textbf{correct values} are somewhere in the code: they can be read and defeated with static or dynamic
+        attacks.
+  \item Guards are vulnerable to attacks that \textbf{change the execution environment}: with \textbf{split memory}
+        (Wurster, van Oorschot, Somayaji) the checksums read the original code while the CPU executes the modified
+        one.
+\end{itemize}
+The remedy is \textbf{layering}: guards that protect other guards, more guards on partially overlapping pieces of
+code, so that the attacker is forced to remove them \textbf{all} together. This is the Skype case
+(Sec.~\ref{sec:sp-evaluation}).
+
+\subsection{Software attestation}
+\begin{definition}[software attestation (slide~44)]
+Verifying that a program running on another system is behaving as expected, \textbf{without secure hardware} (not
+used or not available): suited to portable devices, IoT, embedded systems. It is usually implemented as
+\textbf{application integrity}, under the hypothesis that, if the binaries are correct, the behavior is correct too:
+\begin{itemize}
+  \item checksum of the binary or of the configuration files in the file system;
+  \item checksum of the binary loaded in memory;
+  \item checked at load time or at run time.
+\end{itemize}
+\end{definition}
+It is vulnerable to several attacks (slide~44): \textbf{dynamic code injection} (with debuggers) and \textbf{parallel
+execution} of an untampered version of the program (\term{cloning attack}). Slide~45 shows the architecture (below).
+The lecturer describes it as the evolution of code guards (\lec{2026-12-02}{02/12}): in local guards, hash
+computation, verification and reaction are all inside the application; with software attestation the
+\textbf{verifier} moves to a \textbf{trusted server}, which stores the correct values, and the attacker can no longer
+alter them. What remains to be protected are the messages with which the server orders the reaction (for example
+graceful degradation), which the attacker might block. And if the attacker executes the modified code in a separate
+process, injecting it with a debugger, the hash computed on the original memory stays correct.
+\slidefig{06_SoftwareProtection/p45}{Slide 45, Software Protection: software attestation architecture, with the
+verifier and reaction manager on a trusted remote server and the attester in the client.}
+
+\paragraph{Execution correctness (slide~46).} Attesting execution correctness would be much better, but evidence of
+correct execution is much harder to obtain. The approaches in the literature are built on different roots of trust
+and types of evidence (the properties that distinguish a sound application from a compromised one) and require a
+\textbf{formal model} of the behavior, usually not available or available only for very small pieces. Examples:
+\begin{itemize}
+  \item measuring the time spent executing a particular piece of code;
+  \item monitoring \term{likely invariants}, an approach that a work in the literature proved ineffective;
+  \item checking that the CFG branches are executed in the correct order, often in a trivial way (for example with
+        counters).
+\end{itemize}
+For the lecturer these approaches are better than standard checks and increase the delay, but none really guarantees
+execution correctness: it is ``a dream that we will probably not reach'' in a MATE scenario
+(\lec{2026-12-02}{02/12}).
+
+\subsection{Remote attestation (not in the syllabus)}
+\begin{note}[slide~47: for completeness only]
+The lecturer did not explain it and declared it \textbf{not part of the syllabus} (exam box at the beginning of the
+chapter). From the slide: \textbf{remote attestation} verifies the behavior of a remote program using \textbf{secure
+hardware as the root of trust}: TPM or other secure coprocessors (including open designs, for example on RISC-V) and
+TEEs (ARM TrustZone, Intel TDX, AMD SEV-SNP; SGX is no longer present on client CPUs). The most widespread approach is
+the Trusted Computing Group's: TPM~2.0 with well-defined components, architecture and protocols; \textbf{secure boot}
+(only signed components are executed); \textbf{measured boot} (each stage measures the next one into the TPM: BIOS
+$\rightarrow$ loader $\rightarrow$ operating system $\rightarrow$ security-sensitive applications);
+\textbf{attestation} (the TPM signs the measurements, \term{quote}, and a remote verifier checks them; example
+Keylime, TPM plus Linux IMA). Current methodologies limit functionality: virtualization and containers are harder to
+attest (vTPM for VMs, shared kernel for containers), and in the fully TCG-compliant approach usability is heavily
+affected.
+\end{note}
+
+% ---------------------------------------------------------------------
+\section{Limiting the code available to the client}
+\label{sec:sp-online}
+% ---------------------------------------------------------------------
+\subsection{Code mobility}
+\begin{definition}[code mobility (slide~48)]
+An \textbf{online} anti-reverse engineering and anti-tampering technique: the program is shipped \textbf{without some
+pieces of code}.
+\begin{itemize}
+  \item a local \textbf{binder} understands when a piece of code needs to be executed;
+  \item a \textbf{downloader} obtains it from a trusted server;
+  \item the downloaded blocks become part of the application and may be discarded when the application is stopped.
+\end{itemize}
+Mobile blocks are usually security-sensitive pieces of code: they may themselves be protected and can be replaced,
+using diversification techniques to obtain sets of blocks with the same semantics and with ``cuts'' that are not
+always the same (for example \term{barrier slicing}).
+\end{definition}
+The application received, the lecturer says, is ``like a Swiss cheese'': the attacker cannot perform a complete static
+analysis, and must wait for the pieces to arrive and intervene with manual patches (\lec{2026-12-02}{02/12}).
+
+\subsection{Client-server code splitting}
+\begin{definition}[client-server code splitting (slide~49)]
+The code of the application to protect is split: one part, the \textbf{sensitive} one, is executed on a
+\textbf{trusted server}, and client and server code are interleaved; the server performs a sort of remote computation
+for each application. Empirical experiments showed that it is better to split off \textbf{several small pieces}
+instead of big blocks with all the sensitive parts: more confusion and more links to follow.
+\end{definition}
+The lecturer notes that the pieces on the server never reach the client, but that, by collecting the server's inputs
+and outputs for a long time, the attacker can still try to reconstruct the missing parts by hand
+(\lec{2026-12-02}{02/12}).
+
+% ---------------------------------------------------------------------
+\section{Diversification}
+\label{sec:sp-diversification}
+% ---------------------------------------------------------------------
+\begin{definition}[diversification (slide~50)]
+Generates \textbf{semantically equivalent copies} of code blocks, up to functions and entire programs, to prevent an
+exploit from extending to a large number of copies of the same software. It is a \textbf{risk mitigation}: a given
+exploit affects only a limited set of copies. It is obtained with different compilation options, diversity
+generators, code obfuscation with different techniques and with different parameters.
+\end{definition}
+The lecturer gives the example of a thousand variants generated from the same unprotected application
+(\lec{2026-12-02}{02/12}). Diversification acts on the gain side of the attack economics chart
+(Sec.~\ref{sec:sp-economics}).
+
+\paragraph{The lecturer's conclusion (\lec{2026-12-02}{02/12}).} Taken one by one, the techniques look trivial or
+attackable and do not seem a serious solution; but a thousand protections on the same binary, in many layers, make it
+possible to resist long enough to reach the next update and keep the business going.
+
+% ---------------------------------------------------------------------
+\section{Slides not covered in class: watermarking, mobile apps, case study}
+\label{sec:sp-extra}
+% ---------------------------------------------------------------------
+\begin{note}[slides~51--59 not discussed in class]
+Slides~51--59 were not covered in class: with slide~50 the lecturer closed the theory of his part
+(\lec{2026-12-02}{02/12}). The content is summarized from the slides, without the lecturer's commentary; it is not
+clear whether it is part of the exam syllabus (see the ``To be checked'' box).
+\end{note}
+
+\subsection{Watermarking and fingerprinting}
+Goal (slide~51): \textbf{prove ownership or trace leaks}, not prevent attacks.
+\begin{itemize}
+  \item \textbf{watermark}: the same mark in every copy, proves authorship;
+  \item \textbf{fingerprint}: a different mark per copy or customer, identifies who leaked the copy.
+\end{itemize}
+Marks can be \textbf{static}, embedded in code or data (block ordering, constants), or \textbf{dynamic}, appearing only
+when the program runs on a secret input (for example a graph structure built on the heap). Requirements: resist
+transformations (obfuscation, recompilation); be hard to locate (a mark that is found is removed); resist
+\textbf{collusion} (comparing copies with different fingerprints reveals the marks). \textbf{Birthmarks} are features
+of the original program used to detect copies.
+
+\subsection{Mobile apps}
+\paragraph{Attack surface (slide~52).} Mobile apps are the least resistance path (Sec.~\ref{sec:sp-mate}): the app
+runs on a device the attacker fully controls. On Android, bytecode is decompiled almost perfectly (for example with
+jadx); on iOS the code is native, but jailbroken devices and decrypted app dumps exist. The main tool is
+\textbf{dynamic instrumentation}: with Frida one hooks functions and changes their arguments and return values at run
+time, for example to force a license or root check to return true. \textbf{Repackaging} consists of decompiling,
+modifying, re-signing and redistributing the app (for example with licenses or ads removed, or with injected
+malware).
+
+\paragraph{RASP (slide~53).} With \term{Runtime Application Self-Protection} the app checks its own environment:
+root/jailbreak detection, emulator and debugger detection, hooking detection (for example Frida artifacts: libraries,
+threads, ports), app integrity (signature, checksums of code and resources). Reactions: degrade, crash, report to the
+backend. Limits: every check is code in the app, so it can be found, patched, hooked; the checks must be obfuscated
+and protected by guards, i.e., the layered protection of the previous slides is applied to mobile apps.
+
+\paragraph{Attestation and standards (slide~54).} In \textbf{platform attestation} the operating system vendor vouches
+for device and app: Android Play Integrity API (SafetyNet Attestation turned down in 2025), iOS App Attest
+(DeviceCheck framework). The verdict must be checked by the \textbf{backend}, not by the app; limits: it depends on
+vendor services, it is coarse-grained, bypasses exist. Standards and certification: OWASP MASVS-RESILIENCE and MASTG
+(requirements and tests); for payments on phones, PCI MPoC and EMVCo SBMP, which require software protections,
+attestation and monitoring, evaluated by accredited laboratories (on the role of evaluation laboratories see
+Ch.~\ref{cap:certification}).
+
+\subsection{Case study: a license check}
+Slides~55--59 apply the chapter's techniques to a single example.
+\begin{lstlisting}[style=c]
+int check_license(const char *key) {
+    if (strlen(key) != 16) return 0;
+    uint32_t h = 0;
+    for (int i = 0; i < 16; i++) h = h * 31 + key[i];
+    return h == 0x5A3C91E7;
+}
+... if (check_license(key)) unlock_premium();
+\end{lstlisting}
+The attacker has two goals (slide~55): the \textbf{patch} (skip the check: an attack on \textbf{integrity}) and the
+\textbf{keygen} (understand the algorithm: an attack on the \textbf{confidentiality of the know-how}). Without
+protections both take minutes: for the patch it is enough to invert one conditional jump in \code{main}; for the
+keygen angr is enough, \code{explore(find=unlock\_premium)} plus \code{solver.eval(key)} (Sec.~\ref{sec:fuzz-angr}).
+
+\begin{itemize}
+  \item \textbf{Layer 1, obfuscation} (slide~56), applied to \code{check\_license}: control flow flattening of the
+        loop, opaque predicate \code{(x * (x + 1)) \% 2 == 0}, MBA on the update of \code{h}
+        (\code{a + b} $\rightarrow$ \code{(a \^{} b) + 2 * (a \& b)}). Effect on the keygen: manual reading of the
+        decompiled code becomes much slower (potency), but SMT and symbolic execution remain effective (low
+        resilience); virtualization would make symbolic execution much harder (path explosion). Effect on the patch:
+        none, because obfuscation does not protect integrity.
+  \item \textbf{Layer 2, anti-tampering} (slide~57): code guards hashing \code{check\_license} and the branch in
+        \code{main}, overlapping guards and guards protecting guards, delayed reaction (graceful degradation). The
+        attacker finds the guards with watchpoints on reads of the code section and disables them one by one, or
+        separates code reads from execution (Wurster et~al.); anti-debugging (self-debugging) hinders this dynamic
+        analysis. Each layer makes attacking the previous one more expensive.
+  \item \textbf{Layer 3, remote techniques} (slide~58): with client-server code splitting, the computation of
+        \code{h} and the comparison move to the server. The keygen becomes impossible offline, because the algorithm
+        is no longer on the client; the patch is still possible, unless \code{unlock\_premium} needs something from the
+        server (data, or code delivered by code mobility) only after a successful check. Costs: connectivity,
+        latency, server infrastructure (see the overhead).
+\end{itemize}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X X X l}
+\toprule
+Layer & Vs patch & Vs keygen & How it is attacked & Cost \\
+\midrule
+obfuscation & no protection & high vs humans, low vs SMT & symbolic execution & performance \\
+code guards + anti-debugging & high & none & watchpoints, guard removal & performance \\
+splitting / code mobility & high if the server provides what is needed & complete & protocol analysis &
+  infrastructure \\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slide~59.) The return to the economics of MATE attacks closes the case: each layer moves the attack-building curve
+to the right; \textbf{diversification} makes a crack not work on every copy, \textbf{renewability} not on every
+version.
+
+% ---------------------------------------------------------------------
+\section{Open questions}
+% ---------------------------------------------------------------------
+\begin{tocheck}
+\begin{itemize}
+  \item \textbf{Slides~51--59} (watermarking and fingerprinting, attack surface and RASP of mobile apps, mobile
+        platform attestation and standards, license check case study): not covered in class and reported only from
+        the slides. \textbf{To be clarified with the lecturer whether they are in the syllabus}.
+  \item Slide~37 (attacking obfuscation with symbolic execution) was not explicitly discussed in class: the content
+        comes from the slide.
+  \item Slides~5, 6, 19, 26 and~45 are figures (attack environments, map of protections, opaque predicate examples,
+        software attestation architecture) that the extracted text does not include; the chapter describes them
+        based on the comments in class, where available (slides~5, 26 and~45 are reproduced as images).
+  \item The course in which remote attestation is covered is named orally as ``advanced information system
+        security''; the name of the lecturer mentioned (``Professor Leo'') is probably garbled by the ASR.
+  \item The lecturer says that MBAs are removed with ``standard ILP solvers''; slide~36 speaks of dedicated
+        simplifiers and of solvers to verify equivalence: the manual follows the slide.
+  \item Figures given only orally: cybercrime turnover above a trillion; about 80\% of a game's copies sold in the
+        first two weeks (\lec{2026-12-02}{02/12}); dynamic analysis 1000--10,000 times more expensive than static;
+        Skype with ``100'' and then ``a thousand'' guards and about a year to remove them; four-hour experiment with
+        students, about seven years ago; project with Ghent University from which the environment of slide~5 comes,
+        concluded about eight years ago.
+  \item The classification ``fragile source code / more powerful binaries'' (slide~13) is explained only orally: the
+        slide lists the two categories without evaluating them.
+\end{itemize}
+\end{tocheck}
+
+% ---------------------------------------------------------------------
+\begin{summary}
+\begin{itemize}[nosep]
+  \item \textbf{MATE}: an attacker with full control of the endpoint and of all tools; no consolidated formal model;
+        starts from the weakest platform (mobile apps). Operating system mitigations do not help: the goal is to
+        \textbf{delay and discourage}, not to prevent.
+  \item Assets: intellectual property, data and secrets, other company values. Economics: anti-reverse engineering,
+        obfuscation and anti-tampering lengthen attack building; diversification and renewability reduce the gain.
+        Principle: make your software look too expensive to attack.
+  \item Market dominated by specialized companies (security through obscurity); categories by attack step,
+        online/offline, source/binary.
+  \item Evaluation: \textbf{potency} without a valid formula; objective metrics and empirical experiments; Collberg's
+        criteria (\textbf{potency, resilience, stealth, cost}), possibly in conflict. Layered protection; overhead.
+  \item Code obfuscation: \textbf{CFF} (dispatcher), \textbf{branch functions} (indirect jumps), \textbf{opaque
+        predicates} (dead branches), split/merge, \textbf{virtualization} (interpreter, superoperators), JIT
+        (violates W\^{}X), \textbf{packing} (stub, OEP, dump). No general virtual black-box obfuscator.
+  \item Data obfuscation (encodings, MBA) and \textbf{white-box cryptography} (lookup tables; all public schemes
+        broken: DCA, DFA, code lifting).
+  \item Attacks: SMT (unsat negation of the opaque predicate, MBA equivalence), symbolic execution (deflattening,
+        interpreters), Frida/Pin, LLMs.
+  \item Anti-debugging (\textbf{self-debugging} with \code{ptrace}); anti-tampering with \textbf{code guards} (delayed
+        reactions, layered guards, split memory) and \textbf{software attestation} (remote verifier); remote
+        attestation with secure hardware \textbf{not in the syllabus}.
+  \item Code mobility, client-server code splitting, diversification: less code on the client, fewer copies affected.
+\end{itemize}
+\end{summary}

@@ -1,0 +1,2737 @@
+% =====================================================================
+% Part "Quizzes and exam" -- Quizzes by topic
+% One section per chapter of the manual: closed questions + 1-2 open questions,
+% solutions with explanations at the end of each section, with a pointer to the lecture.
+% Sources: only chapters 01-14 of the manual (course slides and lectures).
+% =====================================================================
+\chapter{Quizzes by topic}
+\label{cap:quiz}
+\setcounter{question}{0}
+
+Review questions, organized according to the chapters of Part~II. Each section contains \textbf{multiple-choice}
+questions (only one correct answer) and one or two \textbf{short open questions}, like the two question types of
+the written exam described in Ch.~\ref{cap:exam-format}: 80 minutes, closed book, open and closed questions.
+Exercises on scenarios similar to the labs are in Ch.~\ref{cap:exercises}.
+
+The solutions are at the end of each section, each with its explanation and a pointer to the lecture in which the
+topic is covered: try on your own first.
+
+\begin{note}[Editors' questions]
+These questions were written for review starting from the chapters of the manual, i.e.\ from lectures and slides:
+they are \textbf{not} official exam questions. The answers use only concepts and notation from the course.
+\end{note}
+
+% =====================================================================
+\section{Security assessment (Ch.~\ref{cap:assessment})}
+\label{sec:quiz-assessment}
+% =====================================================================
+
+\begin{question}[weakness and vulnerability]\label{quiz:01-1}
+Which statement correctly describes the relationship between weakness and vulnerability?
+\begin{options}
+  \item They are synonyms: CWE and CVE catalog the same kind of object.
+  \item A weakness is a general type of flaw; a vulnerability is an instance of it in a specific product,
+        usually in a specific version.
+  \item A vulnerability is a general type of flaw; a weakness is an instance of it in a specific product.
+  \item A weakness is a vulnerability for which a public exploit exists.
+\end{options}
+\end{question}
+
+\begin{question}[bugs and vulnerabilities]\label{quiz:01-2}
+A password written in clear (hard-coded) in the code of an application:
+\begin{options}
+  \item is a bug but not a vulnerability, because the program works as intended;
+  \item is neither a bug nor a vulnerability, as long as nobody discovers it;
+  \item is a vulnerability but not a bug, because it does not violate any functional specification;
+  \item is always both a bug and a vulnerability.
+\end{options}
+\end{question}
+
+\begin{question}[life cycle]\label{quiz:01-3}
+In the diagram of the life cycle of a vulnerability, in which situation is the risk highest?
+\begin{options}
+  \item Vulnerability privately known, no exploit, patch created but not published.
+  \item Vulnerability publicly known, patch published, no exploit.
+  \item Vulnerability present but known to nobody.
+  \item Public exploit and no patch.
+\end{options}
+\end{question}
+
+\begin{question}[zero-day]\label{quiz:01-4}
+What is a zero-day vulnerability, in the interpretation presented in the course?
+\begin{options}
+  \item A vulnerability known only to others: whoever should fix it (owner, developer,
+        administrator) knows nothing about it.
+  \item A vulnerability published in a repository less than 24 hours ago.
+  \item A vulnerability for which the patch has been published but not yet applied.
+  \item A vulnerability that does not have a CVE identifier yet but already has a patch.
+\end{options}
+\end{question}
+
+\begin{question}[disclosure]\label{quiz:01-5}
+\term{Full disclosure} is equivalent to:
+\begin{options}
+  \item a responsible disclosure with a grace time of 30 days;
+  \item a responsible disclosure with a grace time of zero;
+  \item a private communication to the developer without ever publishing the vulnerability;
+  \item selling the exploit to a private repository.
+\end{options}
+\end{question}
+
+\begin{question}[CVSS groups]\label{quiz:01-6}
+In CVSS, the fact that a public exploit already exists for a vulnerability concerns:
+\begin{options}
+  \item the exploitability base metrics (for example the Attack Complexity);
+  \item the impact base metrics;
+  \item the Temporal group (Threat in version 4), which describes characteristics that vary over time;
+  \item the Environmental group, because it depends on the environment in which the product is installed.
+\end{options}
+\end{question}
+
+\begin{question}[cost of defects]\label{quiz:01-7}
+According to the NIST study cited in the slides, fixing the same defect after release costs, compared to
+fixing it during requirements analysis and design:
+\begin{options}
+  \item about the same, if the defect is small;
+  \item about 5 times more;
+  \item about 10 times more;
+  \item about 30 times more.
+\end{options}
+\end{question}
+
+\begin{question}[false positives]\label{quiz:01-8}
+A network scanner reports a vulnerability in a service that has actually already been fixed. What is the
+typical explanation given in the slides, and how can the case be told apart?
+\begin{options}
+  \item The scanner does not distinguish patched from unpatched software (for example if the patch did not change
+        the version number); penetration testing makes it possible to separate true and false positives.
+  \item It is a false negative; it is eliminated by using more tools.
+  \item The scanner exploited the vulnerability and installed a new version; an audit is needed.
+  \item It is impossible: scanners always compare the installed binary code.
+\end{options}
+\end{question}
+
+\begin{question}[SAST and DAST]\label{quiz:01-9}
+Which statement about the comparison between SAST and DAST is correct?
+\begin{options}
+  \item DAST points to the line of code responsible for the vulnerability.
+  \item SAST generally finds more vulnerabilities but with more false positives, and points to their cause in the code.
+  \item SAST is independent of the language and the technology.
+  \item DAST is used in all phases of development, SAST only in the last ones.
+\end{options}
+\end{question}
+
+\begin{question}[symbolic execution]\label{quiz:01-10}
+In the classification of techniques for software, symbolic execution is:
+\begin{options}
+  \item a dynamic technique, because it simulates execution;
+  \item a fuzzing technique;
+  \item a static technique, despite its name: it simulates execution on a model of the code;
+  \item a proxy technique for web applications.
+\end{options}
+\end{question}
+
+\subsection*{Open questions}
+
+\begin{question}[VA and PT]\label{quiz:01-a1}
+Compare vulnerability assessment and penetration testing: what each one reports, what kind of activity it is
+based on, who usually performs it, how often and at what cost. Why does PT help to manage the false
+positives of VA?
+\end{question}
+
+\begin{question}[vulnerability window]\label{quiz:01-a2}
+What is the vulnerability window? Why, when comparing responsible and full disclosure, does the area under the
+risk curve matter more than the length of the window?
+\end{question}
+
+\subsection{Solutions}
+
+\begin{solution}[Question~\ref{quiz:01-1}]
+\textbf{(b)}. The lecturer's analogy: the weakness is the \emph{class}, the vulnerability the \emph{object}. CWE
+catalogs weaknesses, CVE assigns IDs to vulnerabilities. (d) confuses vulnerability and exploit.
+(ref.\ \lec{2026-09-22}{22/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:01-2}]
+\textbf{(c)}. A bug is a violation of the functional specifications: the hard-coded password violates none of them,
+but it can be exploited to compromise security. It is the course's example of a ``vulnerability that is not a bug''.
+(ref.\ \lec{2026-09-22}{22/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:01-3}]
+\textbf{(d)}. With a public exploit anyone can launch the attack, and without a patch nobody can defend themselves
+by fixing the system. In (c) the risk is zero; in (b) the published patch lowers the risk, although
+not immediately. (ref.\ \lec{2026-09-23}{23/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:01-4}]
+\textbf{(a)}. In ``n-day'' the number $n$ is the number of days that whoever has to fix it has had to produce a
+patch: zero-day means they have had none because they know nothing. In the diagram it corresponds to the state
+``privately known with exploit''. (ref.\ \lec{2026-09-23}{23/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:01-5}]
+\textbf{(b)}. Full disclosure publishes the vulnerability immediately, without first contacting the developer:
+it is like granting them a zero grace time. (ref.\ \lec{2026-09-23}{23/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:01-6}]
+\textbf{(c)}. The base metrics are intrinsic and constant over time; the availability of a public exploit
+depends on the point of the life cycle the vulnerability is at, so it belongs to the Temporal/Threat group
+(in v4 it is the \emph{exploit maturity}). The Environmental group instead concerns the installation, for example
+a firewall that mitigates. (ref.\ \lec{2026-09-23}{23/09}, \lec{2026-10-20}{20/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:01-7}]
+\textbf{(d)}. The scale in the slides is 1x (requirements and design), 5x (coding/unit testing), 10x (integration),
+15x (beta test), 30x (post-release). Hence the \emph{shift left}. (ref.\ \lec{2026-09-23}{23/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:01-8}]
+\textbf{(a)}. It is one of the two typical causes of false positives (the other is a defect that is present but not
+exploitable). VA reports must be read critically, and PT, by attempting exploitation, separates true and false
+positives. (b) describes false negatives, which are reduced with more tools but not eliminated.
+(ref.\ \lec{2026-09-24}{24/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:01-9}]
+\textbf{(b)}. SAST has more information and, when in doubt, reports: more vulnerabilities found and more false
+positives; it points to the cause (the line). DAST shows the symptom, is language-independent and is used in the
+last phases: (a), (c), (d) swap the two. (ref.\ \lec{2026-09-24}{24/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:01-10}]
+\textbf{(c)}. The slides classify it among the variants of static analysis: it is a simulation of the execution on
+a model of the code; the program is not actually executed. (ref.\ \lec{2026-09-24}{24/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:01-a1} -- outline]
+VA: reports \emph{all} the vulnerabilities found (with false positives to be analyzed), is based on automated
+tools, is easy, often performed by internal staff, cheap, repeated often (at every significant
+change). PT: reports the \emph{exploitable} vulnerabilities and what is obtained by exploiting them, is
+mostly manual and black box, requires a lot of experience, is often outsourced, expensive, performed less
+often. The first phases of PT coincide with a black-box VA; then exploitation is attempted (PTES phases:
+pre-engagement, information gathering, threat modeling, vulnerability analysis, exploitation, post-exploitation,
+reporting). By actually attempting exploitation, PT confirms or refutes the findings of the VA.
+(ref.\ \lec{2026-09-24}{24/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:01-a2} -- outline]
+The vulnerability window goes from the \emph{discovery} to the moment when the risk is back to practically zero,
+i.e.\ when most systems have been fixed. With responsible disclosure the window is often longer
+(grace time, possible postponements), but the risk stays moderate because vulnerability and exploit are not
+public; with full disclosure, after publication (d+de) there is a high peak until the patch is
+published and applied. The overall exposure therefore depends on \emph{how much} risk is run and for
+\emph{how long}: the area under the curve. (ref.\ \lec{2026-09-23}{23/09})
+\end{solution}
+
+% =====================================================================
+\section{Formal specification (Ch.~\ref{cap:formal-spec})}
+\label{sec:quiz-formal-spec}
+% =====================================================================
+
+\begin{question}[formal specification]\label{quiz:02-1}
+The three properties that a formal specification must have, according to the slides, are:
+\begin{options}
+  \item executable, efficient, complete;
+  \item unambiguous, consistent, complete;
+  \item unambiguous, decidable, minimal;
+  \item consistent, verifiable, implementable.
+\end{options}
+\end{question}
+
+\begin{question}[reactive systems]\label{quiz:02-2}
+What is the relationship between computational (transformational) systems and reactive systems?
+\begin{options}
+  \item They are disjoint classes: a reactive system never terminates, a computational one does.
+  \item A computational system is a special case of reactive system, which reads the input at the beginning and
+        writes the output at the end.
+  \item A reactive system is a special case of computational system.
+  \item The distinction coincides with the one between sequential and concurrent systems.
+\end{options}
+\end{question}
+
+\begin{question}[TS of a program]\label{quiz:02-3}
+In the transition system that models a sequential program, the state is a pair $\langle s,v\rangle$. What is
+the control state $s$?
+\begin{options}
+  \item A node of the CFG, i.e.\ the instruction being executed.
+  \item The value of the program counter in the compiled binary.
+  \item An edge of the CFG: the state ``between'' one instruction and the next.
+  \item The set of initialized variables.
+\end{options}
+\end{question}
+
+\begin{question}[non-determinism]\label{quiz:02-4}
+In the abstract models presented in the course, non-determinism is used to represent:
+\begin{options}
+  \item inputs, the scheduling of concurrent processes and the implementation choices allowed by a design;
+  \item only hardware errors;
+  \item only the random number generators of the program;
+  \item the probabilities with which the system takes each transition.
+\end{options}
+\end{question}
+
+\begin{question}[product LTS]\label{quiz:02-5}
+In the product LTS of two concurrent processes:
+\begin{options}
+  \item at each step both processes always advance;
+  \item at each step only one process advances, except when an event is common to both (synchronization), and then
+        they change state together;
+  \item the number of reachable states is always exactly the product of the numbers of states of the processes;
+  \item the events specific to one process are ignored.
+\end{options}
+\end{question}
+
+\begin{question}[satisfiability and validity]\label{quiz:02-6}
+Which statement is correct for a formula $f$ of propositional logic?
+\begin{options}
+  \item $f$ is valid if and only if $f$ is satisfiable.
+  \item $f$ is valid if and only if $\neg f$ is not satisfiable.
+  \item $f$ is satisfiable if and only if $\neg f$ is valid.
+  \item A contradiction is satisfiable by at least one interpretation.
+\end{options}
+\end{question}
+
+\begin{question}[interpretation]\label{quiz:02-7}
+In the ATM example, $CR_i$ means ``the card reader is in state $i$'' and $C_j$ ``the controller is in
+state $j$''. With the interpretation $I$ in which only $CR_0$ and $C_7$ are true, which formula is \textbf{false}?
+\begin{options}
+  \item $C_2\Rightarrow CR_3$
+  \item $(C_3\lor C_5\lor C_6)\Rightarrow CR_3$
+  \item $CR_0\Rightarrow\neg CR_1\land\neg CR_2$
+  \item $CR_0\Rightarrow C_0$
+\end{options}
+\end{question}
+
+\begin{question}[LTL operators]\label{quiz:02-8}
+In the minimal LTL syntax presented in the course, which temporal operators are primitive and how are the
+others derived?
+\begin{options}
+  \item $\Box$ and $\Diamond$; $\bigcirc f\equiv\Diamond\Box f$.
+  \item $\bigcirc$ and $\mathcal{U}$; $\Diamond f\equiv T\,\mathcal{U}\,f$ and $\Box f\equiv\neg\Diamond\neg f$.
+  \item $\mathcal{U}$ only; $\bigcirc f\equiv f\,\mathcal{U}\,f$.
+  \item $\Box$ and $\mathcal{U}$; $\Diamond f\equiv\neg\Box f$.
+\end{options}
+\end{question}
+
+\begin{question}[expressiveness of LTL]\label{quiz:02-9}
+Which of the following properties can \textbf{not} be expressed in LTL?
+\begin{options}
+  \item ``The variable $x$ is positive during the whole execution.''
+  \item ``Less than 30 seconds pass between the start and the end of a purchase.''
+  \item ``When the controller is in state~2, the card reader is in state~3.''
+  \item ``Every request is eventually followed by a response.''
+\end{options}
+\end{question}
+
+\begin{question}[specification patterns]\label{quiz:02-10}
+When using specification patterns, what is the only source of error left, as stressed in class?
+\begin{options}
+  \item Getting the parentheses of the LTL formula wrong.
+  \item Choosing a temporal logic not supported by the model checker.
+  \item Recognizing the wrong pattern or scope.
+  \item Forgetting the $\bigcirc$ operator at the beginning of the formula.
+\end{options}
+\end{question}
+
+\subsection*{Open questions}
+
+\begin{question}[$\models$ and $\vdash$]\label{quiz:02-a1}
+Explain the difference between $I\models f$ and $\vdash f$. What are a proof and a theorem in a formal system?
+Which verification technique does each of the two notions correspond to?
+\end{question}
+
+\begin{question}[linear and branching]\label{quiz:02-a2}
+What does it mean that LTL is a \emph{linear} logic? When is an LTL formula true in a Kripke structure?
+Give an example of a property that would require a \emph{branching} logic.
+\end{question}
+
+\subsection{Solutions}
+
+\begin{solution}[Question~\ref{quiz:02-1}]
+\textbf{(b)}. Unambiguous (a single interpretation), consistent (no internal contradiction), complete
+(all the relevant information). (ref.\ \lec{2026-09-24}{24/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:02-2}]
+\textbf{(b)}. Answer given in class: reactive systems are a superclass of computational ones, and the
+specification techniques for reactive systems also cover computational ones. (d) is wrong: the two classifications
+are independent. (ref.\ \lec{2026-09-24}{24/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:02-3}]
+\textbf{(c)}. The nodes represent the execution of the instructions; the control state is the edge, i.e.\ the point
+between one instruction and the next. An assignment changes the control state and the variables, a test only the
+control state. (ref.\ \lec{2026-09-24}{24/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:02-4}]
+\textbf{(a)}. These are the three uses listed in slide~14; non-determinism is not probabilistic, as (d)
+suggests. (ref.\ \lec{2026-09-24}{24/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:02-5}]
+\textbf{(b)}. This is interleaving; synchronization on common events makes the processes advance together. The
+product of the numbers of states is the \emph{worst} case: synchronizations can reduce the reachable states, as
+in the ATM. (ref.\ \lec{2026-09-29}{29/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:02-6}]
+\textbf{(b)}. This is the duality of slide~29: to know whether $f$ is valid, one looks for an interpretation that
+satisfies $\neg f$; if it exists, it is a counterexample. A contradiction is not satisfiable by any interpretation.
+(ref.\ \lec{2026-09-29}{29/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:02-7}]
+\textbf{(d)}. The premise $CR_0$ is true but $C_0$ is false. (a) and (b) are true because the premise is false
+(an implication with a false premise is true); (c) is true because $CR_1$ and $CR_2$ are false. It is the example
+$I_2$ in the slides. (ref.\ \lec{2026-09-29}{29/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:02-8}]
+\textbf{(b)}. Next and until are enough. In $T\,\mathcal{U}\,f$ the first argument does not constrain anything, so
+only the obligation that $f$ becomes true is left; $\Box f$ says that it will never happen that $f$ becomes false.
+(ref.\ \lec{2026-09-30}{30/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:02-9}]
+\textbf{(b)}. LTL has no quantitative time: ``within 30 seconds'' requires other temporal logics (for example
+TCTL, used by Uppaal). The others are written as $\Box\,x\_positive$, $\Box(C_2\Rightarrow CR_3)$ and with a
+response pattern. (ref.\ \lec{2026-09-30}{30/09}, \lec{2026-10-06}{06/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:02-10}]
+\textbf{(c)}. The formula is copied, already correct, from the pattern catalog; one can only go wrong in recognizing
+the pattern (absence, universality, existence, bounded existence, precedence, response, chain\ldots) or the scope
+(globally, before, after, between, after-until). (ref.\ \lec{2026-09-30}{30/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:02-a1} -- outline]
+$I\models f$: $f$ is true in the interpretation $I$ (semantics: truth values are assigned). $\vdash f$: $f$ is a
+theorem of the formal system (deduction). A formal system has a language (wff) and a deductive apparatus
+(axioms and inference rules); a proof is a sequence of wffs in which each one is an axiom or follows from the
+previous ones by a rule; a theorem is the last formula of a proof. The proof is purely syntactic (example
+of $\vdash P\Rightarrow P$ with the \L{}ukasiewicz axioms and modus ponens). $\models$ corresponds to
+\emph{model checking}, $\vdash$ to \emph{theorem proving}. (ref.\ \lec{2026-09-29}{29/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:02-a2} -- outline]
+Linear: a formula talks about a single run (path) and must hold on all runs. An LTL formula is true in a
+Kripke structure $K$ if it is true on \emph{every} path of $K$: $K\models f\iff\pi\models f$ for every $\pi$. A
+branching logic can instead express properties about the set of runs, for example that there \emph{exists} at
+least one run in which a property eventually becomes true (example in the slides). (ref.\ \lec{2026-09-30}{30/09})
+\end{solution}
+
+% =====================================================================
+\section{Formal verification (Ch.~\ref{cap:formal-verif})}
+\label{sec:quiz-formal-verif}
+% =====================================================================
+
+\begin{question}[undecidability]\label{quiz:03-1}
+The problem ``does this C program always terminate?'' is undecidable. What does this mean?
+\begin{options}
+  \item No algorithm can answer correctly for any program.
+  \item There is no algorithm that always answers correctly, in finite time and memory, for \emph{all}
+        instances; for specific instances one can still answer.
+  \item The problem is decidable but requires exponential time.
+  \item The answer depends on the compiler used.
+\end{options}
+\end{question}
+
+\begin{question}[outcomes]\label{quiz:03-2}
+A theorem prover does not find the proof of $f$. What can be concluded?
+\begin{options}
+  \item That $f$ is false.
+  \item That a counterexample exists, which the prover returns.
+  \item Nothing: the answer is ``proof not found'' and $f$ could be true.
+  \item That the theory is not sound.
+\end{options}
+\end{question}
+
+\begin{question}[soundness]\label{quiz:03-3}
+The theory generated by a Kripke structure $K$ is \emph{sound} with respect to $K$ if:
+\begin{options}
+  \item for every $f$ such that $K\models f$, $f$ is a theorem;
+  \item for every theorem $f$, $K\models f$;
+  \item every formula is a theorem;
+  \item $K$ has a finite number of states.
+\end{options}
+\end{question}
+
+\begin{question}[complete-only theory]\label{quiz:03-4}
+A theory is complete but not sound with respect to $K$. What is the value of a proof of $f$ found by the prover?
+\begin{options}
+  \item None: even an $f$ that is false in $K$ can be proved.
+  \item It guarantees that $f$ holds in $K$.
+  \item It guarantees that $f$ is false in $K$.
+  \item It guarantees that $f$ holds in $K$ only if $K$ is finite.
+\end{options}
+\end{question}
+
+\begin{question}[state exploration]\label{quiz:03-5}
+A model checker explores a model without finding violations, but the exploration is not exhaustive. Conclusion?
+\begin{options}
+  \item The property is true.
+  \item The property is false.
+  \item The property may be true, without certainty: confidence increases but it is not a proof.
+  \item The model has infinitely many states, so the property is undecidable.
+\end{options}
+\end{question}
+
+\begin{question}[reachability]\label{quiz:03-6}
+For which form of property is \emph{reachability analysis} enough?
+\begin{options}
+  \item $\Diamond P$, with $P$ without temporal operators.
+  \item $\Box P$, with $P$ without temporal operators: the reachable states are generated and $P$ is checked in
+        each of them.
+  \item $P\,\mathcal{U}\,Q$ for any $P$ and $Q$.
+  \item Any LTL formula.
+\end{options}
+\end{question}
+
+\begin{question}[tools]\label{quiz:03-7}
+Which pairing is correct?
+\begin{options}
+  \item Spin: symbolic state exploration with BDDs.
+  \item nuSMV: explicit state exploration; Uppaal: LTL formulas.
+  \item Coq: automated theorem prover.
+  \item Uppaal: processes as timed automata, properties in TCTL.
+\end{options}
+\end{question}
+
+\begin{question}[Horn clauses]\label{quiz:03-8}
+With a system made only of Horn clauses over \emph{propositional} logic:
+\begin{options}
+  \item the problem is undecidable;
+  \item proving that a conjunction of facts is a theorem is solved automatically in linear time with
+        resolution;
+  \item a proof assistant is always needed;
+  \item facts cannot be expressed, only implication clauses.
+\end{options}
+\end{question}
+
+\begin{question}[state explosion]\label{quiz:03-9}
+Why, in concurrent systems, does exhaustive state exploration succeed in practice only with a few processes?
+\begin{options}
+  \item Because concurrent processes cannot be modeled with a TS.
+  \item Because complexity grows exponentially with the number of parallel components (state explosion).
+  \item Because LTL cannot talk about more than one process.
+  \item Because model checkers do not handle synchronization.
+\end{options}
+\end{question}
+
+\subsection*{Open questions}
+
+\begin{question}[MC and TP]\label{quiz:03-a1}
+Compare model checking and theorem proving: what question each one asks, what it returns in the positive and
+negative case, what it can prove with certainty. Why, in theorem proving of temporal properties, is the soundness
+of the theory generated from $K$ ``extremely important'' while completeness is not?
+\end{question}
+
+\begin{question}[few processes]\label{quiz:03-a2}
+A team exhaustively verifies a mutual exclusion protocol with two and three processes, without finding
+violations, but fails with four. What can it conclude, and why?
+\end{question}
+
+\subsection{Solutions}
+
+\begin{solution}[Question~\ref{quiz:03-1}]
+\textbf{(b)}. Undecidable does not mean that no algorithm can answer: what is missing is a procedure valid for
+all instances. The ways out are semi-decision procedures, abstraction, approximate analyses.
+(ref.\ \lec{2026-09-30}{30/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:03-2}]
+\textbf{(c)}. The prover answers YES with the proof or ``proof not found''; counterexamples belong to model
+checking. One can try to prove $\neg f$ to get information about the negative case.
+(ref.\ \lec{2026-09-30}{30/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:03-3}]
+\textbf{(b)}. Sound: $\vdash f\Rightarrow K\models f$. (a) is completeness. (ref.\ \lec{2026-10-06}{06/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:03-4}]
+\textbf{(a)}. Without soundness a proof guarantees nothing about $K$: it is the ``complete only'' row of the table
+in the chapter. (ref.\ \lec{2026-10-06}{06/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:03-5}]
+\textbf{(c)}. Only an exhaustive search (possible with finitely many states) proves the property; a partial search
+without violations increases confidence. (ref.\ \lec{2026-10-06}{06/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:03-6}]
+\textbf{(b)}. For example $\Box(C_2\Rightarrow CR_3)$ on the ATM; the reachable state $(3,3)$ instead falsifies
+$\Box(CR_3\Rightarrow C_2)$, and the path that reaches it is the counterexample. (ref.\ \lec{2026-10-06}{06/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:03-7}]
+\textbf{(d)}. Spin is explicit (processes in a C-like language, LTL properties or assertions); nuSMV is symbolic
+with BDDs; Coq is an (interactive) proof assistant, while SETHEO and Vampire are examples of automated provers.
+(ref.\ \lec{2026-10-06}{06/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:03-8}]
+\textbf{(b)}. It is the basis of logic programming (Prolog, Datalog). With Horn clauses over \emph{predicate} logic
+the problem instead becomes undecidable, and that is the case of ProVerif. (ref.\ \lec{2026-10-06}{06/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:03-9}]
+\textbf{(b)}. In the worst case the states of the product are the product of the states of the components; in
+practice two or three processes are explored exhaustively, not four. (ref.\ \lec{2026-10-06}{06/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:03-a1} -- outline]
+Model checking: $M\models f$? It answers TRUE, or FALSE with a counterexample (for temporal logics a run
+$\pi\not\models f$); it proves non-validity, and validity only if the search is exhaustive; it applies directly
+to the interpretation $K$. Theorem proving: $\vdash f$? It answers YES with the proof, or ``proof not found'', and in
+that case nothing is known; it proves validity; for temporal properties it requires generating a theory from $K$
+(axioms and rules of the logic + axioms representing $K$). If the theory is sound, a proof found really holds in
+$K$: without soundness a positive result would mean nothing. Without completeness only some proofs are lost:
+a property true in $K$ may not be proved and be reported as a problem (false positives), which is
+annoying but not dangerous. (ref.\ \lec{2026-09-30}{30/09}, \lec{2026-10-06}{06/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:03-a2} -- outline]
+Exhaustive verification with two and three processes proves the property \emph{for those models}, not for the
+general case: the failure with four is due to state explosion. Since an error present with many processes often
+already shows up with a few, the result increases confidence in correctness, but it is not a proof for an
+arbitrary number of processes. (ref.\ \lec{2026-10-06}{06/10})
+\end{solution}
+
+% =====================================================================
+\section{Security protocols and ProVerif (Ch.~\ref{cap:protocols})}
+\label{sec:quiz-protocols}
+% =====================================================================
+
+\begin{question}[Dolev-Yao]\label{quiz:04-1}
+In the Dolev-Yao model, what can the attacker \textbf{not} do?
+\begin{options}
+  \item Read, delete and insert messages on the channel.
+  \item Build new messages from what it knows.
+  \item Guess secrets or acquire partial knowledge of them.
+  \item Perform cryptographic operations with the keys it knows.
+\end{options}
+\end{question}
+
+\begin{question}[what is left out]\label{quiz:04-2}
+Which type of flaw is modeled neither by symbolic nor by computational models?
+\begin{options}
+  \item Logical flaws such as the one in Needham-Schroeder.
+  \item Side channels, for example timing ones.
+  \item Flaws related to the cryptosystem.
+  \item Man-in-the-middle attacks.
+\end{options}
+\end{question}
+
+\begin{question}[Needham-Schroeder]\label{quiz:04-3}
+In the attack on Needham-Schroeder, A in good faith opens a session with the attacker E. Which property is
+violated?
+\begin{options}
+  \item The secrecy of $N_A$ with respect to E.
+  \item Authentication: B believes it is talking to A, who never opened a session with B.
+  \item The integrity of B's public key.
+  \item None: the attack requires breaking the encryption.
+\end{options}
+\end{question}
+
+\begin{question}[constructors and destructors]\label{quiz:04-4}
+In \code{let x = sdec(y,k) in P}, without an \code{else} branch, what happens if \code{y} was not encrypted with
+\code{k}?
+\begin{options}
+  \item \code{x} receives a random value and execution continues with \code{P}.
+  \item ProVerif reports a type error.
+  \item The destructor fails and the process stops.
+  \item The process starts again from the beginning.
+\end{options}
+\end{question}
+
+\begin{question}[typed version]\label{quiz:04-5}
+What is the drawback of the typed version of ProVerif's pi-calculus pointed out by the lecturer?
+\begin{options}
+  \item It does not allow declaring destructors.
+  \item It does not handle an unbounded number of sessions.
+  \item It does not find attacks based on type confusion, because a datum of the wrong type makes the process stop.
+  \item It does not allow expressing correspondence queries.
+\end{options}
+\end{question}
+
+\begin{question}[ProVerif outcomes]\label{quiz:04-6}
+Resolution fails to prove a property and attack reconstruction does not find attacks. Conclusion?
+\begin{options}
+  \item The property is true.
+  \item The property is false.
+  \item Nothing is known: the attack search is not exhaustive.
+  \item The model contains a type error.
+\end{options}
+\end{question}
+
+\begin{question}[false attacks]\label{quiz:04-7}
+Why can ProVerif report false attacks but not declare a false property true?
+\begin{options}
+  \item Because Horn clauses under-approximate the real traces.
+  \item Because Horn clauses over-approximate the real traces (number of repetitions of messages not
+        represented, fresh names not always distinct): the translation is sound but not complete.
+  \item Because the attacker is not modeled.
+  \item Because ProVerif uses a computational model.
+\end{options}
+\end{question}
+
+\begin{question}[injectivity]\label{quiz:04-8}
+Consider the trace in which $e'$, $e$, $e$ occur, in this order (with the same arguments). Which statement is
+correct for the queries \code{event(e) ==> event(e')} and \code{inj-event(e) ==> inj-event(e')}?
+\begin{options}
+  \item Both are satisfied.
+  \item The non-injective one is satisfied, the injective one is not.
+  \item The injective one is satisfied, the non-injective one is not.
+  \item Neither is satisfied.
+\end{options}
+\end{question}
+
+\begin{question}[forward secrecy]\label{quiz:04-9}
+In the handshake ($A\to B$: $\{\{k\}_{sk_A}\}_{pk_B}$, then $B\to A$: $\{s\}_k$) a process is added that in phase~1
+publishes the key material of one of the two actors. What happens to \code{query attacker(s)}?
+\begin{options}
+  \item It is false in both cases.
+  \item It is true if B's is revealed, false if A's is revealed.
+  \item It is true in both cases.
+  \item It is true if A's is revealed, false if B's is revealed.
+\end{options}
+\end{question}
+
+\begin{question}[weak secret]\label{quiz:04-10}
+ProVerif prints \code{Weak secret s is true.} What does it mean?
+\begin{options}
+  \item That \code{s} is a weak secret, subject to offline guessing.
+  \item That \code{s} is not a weak secret: it resists offline guessing.
+  \item That the attacker obtains \code{s}.
+  \item That \code{s} enjoys strong secrecy.
+\end{options}
+\end{question}
+
+\subsection*{Open questions}
+
+\begin{question}[events]\label{quiz:04-a1}
+To verify that ``A authenticates to B'' (with integrity of the key $k$) in the handshake, the events \code{bA}
+and \code{eB} are added. Where should they be placed, with which arguments, and why? What would happen by putting
+\code{bA} after the \code{out}?
+\end{question}
+
+\begin{question}[secrecy and strong secrecy]\label{quiz:04-a2}
+What does strong secrecy guarantee in addition to simple secrecy? How is it defined and how is it
+requested from ProVerif?
+\end{question}
+
+\subsection{Solutions}
+
+\begin{solution}[Question~\ref{quiz:04-1}]
+\textbf{(c)}. The Dolev-Yao attacker controls the network and uses cryptography with the keys it knows, but it does
+not guess secrets and has no partial knowledge (a datum is either fully known or unknown). (ref.\ \lec{2026-10-06}{06/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:04-2}]
+\textbf{(b)}. Side channels give precisely partial knowledge, which is excluded by both models. Flaws of the
+cryptosystem are modeled only by the computational model; logical flaws by both.
+(ref.\ \lec{2026-10-06}{06/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:04-3}]
+\textbf{(b)}. E reuses the messages of the session with A to impersonate A to B; both sessions end
+successfully. The attack was discovered in 1995 with model checking. (ref.\ \lec{2026-10-06}{06/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:04-4}]
+\textbf{(c)}. Constructors never fail, destructors can: without \code{else} the process stops, like a
+protocol that aborts the session when it receives something unexpected. (ref.\ \lec{2026-10-07}{07/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:04-5}]
+\textbf{(c)}. Type checking helps a lot in debugging (and in the lab only the typed version is used), but
+type confusion attacks can only be found with the untyped version. (ref.\ \lec{2026-10-07}{07/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:04-6}]
+\textbf{(c)}. Attack reconstruction is a state exploration on a model with infinitely many states, so it is not
+exhaustive: if it does not find attacks, an attack may still exist. (ref.\ \lec{2026-10-07}{07/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:04-7}]
+\textbf{(b)}. The traces possible in the pi model are a subset of those derivable in the theory: if no
+trace of the theory violates the property, no real trace violates it; but a violation in the theory may not
+exist in the real model (example of the private channel revealed after the secret is sent).
+(ref.\ \lec{2026-10-07}{07/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:04-8}]
+\textbf{(b)}. For the non-injective one it is enough that an $e'$ precedes every $e$; the injective one requires a
+\emph{distinct} $e'$ for every $e$. It is the replay scenario: A sends once, B ``receives'' twice.
+(ref.\ \lec{2026-10-13}{13/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:04-9}]
+\textbf{(d)}. With only A's private key the attacker can only sign; with B's key material it obtains
+$sk_B$, decrypts the first message recorded in phase~0, extracts $k$ and with $k$ decrypts $\{s\}_k$. It is the demo of
+14/10 (the file \code{handshake1fs.pv} reveals A's, and the query turns out true).
+(ref.\ \lec{2026-10-14}{14/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:04-10}]
+\textbf{(b)}. The query \code{weaksecret s} means ``\code{s} is not a weak secret''; the output ``true'' therefore
+indicates resistance to offline guessing. Beware: the output is misleading. (ref.\ \lec{2026-10-14}{14/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:04-a1} -- outline]
+\code{eB} in \code{pB} goes \emph{after} the signature check and after the \code{let} that extracts \code{xk}: before
+that, B has no reason to believe that the message comes from A, and \code{xk} would not be computed yet. \code{bA} in
+\code{pA} goes right \emph{before} the \code{out}, at the point where A has decided to send. Arguments:
+A's public key (who sends), B's public key (to whom it is addressed: A might have sent to someone else) and,
+for integrity, the key $k$ (in \code{pB} the extracted \code{xk}). Query
+\code{event(eB(x,y,z)) ==> event(bA(x,y,z))}. With \code{bA} after the \code{out}, ProVerif, which considers every
+interleaving with no notion of time, would find a trace in which B executes \code{eB} before A executes \code{bA}:
+a scenario that is impossible in practice, hence a false attack. (ref.\ \lec{2026-10-13}{13/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:04-a2} -- outline]
+Simple secrecy guarantees that the attacker does not obtain the secret, but not that it learns nothing about it (for
+example whether the same value was exchanged in two sessions). Strong secrecy (noninterference) is defined with
+observational equivalence: $P[x/N]\approx_S P[x'/N]$, i.e.\ no S-Adversary can distinguish two executions that
+differ only in the value of the secret. In ProVerif: \code{noninterf s}. It implies simple secrecy, but
+it is advisable to verify both. (ref.\ \lec{2026-10-14}{14/10})
+\end{solution}
+
+% =====================================================================
+\section{Vulnerability assessment and management (Ch.~\ref{cap:va})}
+\label{sec:quiz-va}
+% =====================================================================
+
+\begin{question}[NIST]\label{quiz:05-1}
+In the NIST risk management process (frame, assess, respond, monitor), in which phase does
+vulnerability assessment belong?
+\begin{options}
+  \item frame;
+  \item assess;
+  \item respond;
+  \item monitor.
+\end{options}
+\end{question}
+
+\begin{question}[SYN scan]\label{quiz:05-2}
+In an nmap SYN scan, a port that does not respond even after several retransmissions is labeled:
+\begin{options}
+  \item open;
+  \item closed;
+  \item filtered;
+  \item unfiltered.
+\end{options}
+\end{question}
+
+\begin{question}[Null, FIN, Xmas]\label{quiz:05-3}
+In a Null, FIN or Xmas scan, the absence of a response leads to the label:
+\begin{options}
+  \item open;
+  \item closed;
+  \item open\textbar filtered;
+  \item closed\textbar filtered.
+\end{options}
+\end{question}
+
+\begin{question}[reverse shell]\label{quiz:05-4}
+Why can a \emph{reverse shell} payload succeed where a normal shell fails?
+\begin{options}
+  \item Because it is encrypted.
+  \item Because it opens the connection from the victim to the attacker, and filters and firewalls check incoming
+        traffic much more than outgoing traffic.
+  \item Because it resides only in memory.
+  \item Because it does not require an exploit.
+\end{options}
+\end{question}
+
+\begin{question}[Metasploit]\label{quiz:05-5}
+A Metasploit exploit against a vulnerability reported by GVM fails. What can be concluded?
+\begin{options}
+  \item That the report was a false positive.
+  \item That the system is secure with respect to that vulnerability.
+  \item Nothing definitive: a failed attempt does not prove that the system is secure.
+  \item That an exploit with root privileges is needed.
+\end{options}
+\end{question}
+
+\begin{question}[EPSS]\label{quiz:05-6}
+What does EPSS estimate?
+\begin{options}
+  \item The technical severity of a vulnerability, in $[0,10]$.
+  \item The probability that a specific asset of the organization is compromised.
+  \item The probability that a published CVE is exploited in the wild in the next 30 days.
+  \item The number of days needed to produce a patch.
+\end{options}
+\end{question}
+
+\begin{question}[CVSS 4.0]\label{quiz:05-7}
+In CVSS~4.0, the Supplemental group (Safety, Automatable, Recovery, Provider Urgency\ldots):
+\begin{options}
+  \item replaces the base metrics when the product is safety-critical;
+  \item provides additional context for decisions without changing the score;
+  \item contains the exploit maturity;
+  \item contains the confidentiality, integrity and availability requirements of the environment.
+\end{options}
+\end{question}
+
+\begin{question}[patch management]\label{quiz:05-8}
+Which guideline for deploying patches with enterprise patch management tools is correct according to the
+slides?
+\begin{options}
+  \item Apply every patch everywhere as soon as it is available, to reduce the exposure window.
+  \item Proceed in phases: first small representative subsets, first the standard systems and then the
+        difficult ones, in order of risk.
+  \item Always start from legacy systems, which are the most exposed.
+  \item Use manual methods everywhere, because automated tools introduce risks.
+\end{options}
+\end{question}
+
+\begin{question}[risk response]\label{quiz:05-9}
+Taking out insurance against cyber incidents is a risk response of type:
+\begin{options}
+  \item avoid;
+  \item reduce;
+  \item share/transfer;
+  \item accept.
+\end{options}
+\end{question}
+
+\begin{question}[MITRE sources]\label{quiz:05-10}
+Which description is correct?
+\begin{options}
+  \item ATT\&CK describes tactics (the adversary's goals) and techniques (how it pursues them), based on
+        real observations.
+  \item CAPEC is an ontology of countermeasures with inference rules.
+  \item D3FEND is a poorly maintained dictionary of technical attack patterns.
+  \item SCAP is the CISA catalog of exploited vulnerabilities.
+\end{options}
+\end{question}
+
+\subsection*{Open questions}
+
+\begin{question}[VA phases]\label{quiz:05-a1}
+Describe the four phases of VA. What is decided in planning, and why is the position of the scanners important?
+\end{question}
+
+\begin{question}[vulnerabilities without CVE]\label{quiz:05-a2}
+Why does ``no CVE'' not mean ``low risk''? Which results of an assessment, besides CVEs, must be
+evaluated, and how is their severity estimated?
+\end{question}
+
+\subsection{Solutions}
+
+\begin{solution}[Question~\ref{quiz:05-1}]
+\textbf{(b)}. The assess phase identifies harmful events and evaluates likelihood and impact (threats, weaknesses and
+vulnerabilities): this is where VA belongs. (ref.\ \lec{2026-09-30}{30/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:05-2}]
+\textbf{(c)}. SYN/ACK $\to$ open, RST $\to$ closed, no response (or ICMP unreachable) $\to$ filtered. ``Unfiltered''
+is an outcome of the ACK scan. (ref.\ \lec{2026-09-30}{30/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:05-3}]
+\textbf{(c)}. RST $\to$ closed, ICMP unreachable $\to$ filtered, no response $\to$ open\textbar filtered: an open
+port that ignores the packet cannot be told apart from a filtered one. (ref.\ \lec{2026-09-30}{30/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:05-4}]
+\textbf{(b)}. Definition from slide~34. (c) describes Meterpreter. (ref.\ \lec{2026-09-30}{30/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:05-5}]
+\textbf{(c)}. A successful exploit proves the vulnerability along a specific attack path; a failed one does not: it
+may need to be fixed or rewritten. (ref.\ \lec{2026-10-20}{20/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:05-6}]
+\textbf{(c)}. EPSS (by FIRST) is an ML model updated every day, with a probability in $[0,1]$ and a percentile;
+it does \textbf{not} estimate the compromise of a specific asset (b), and the technical severity is CVSS (a).
+(ref.\ \lec{2026-10-20}{20/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:05-7}]
+\textbf{(b)}. The exploit maturity is in the Threat group (c), the modified metrics and the CIA requirements
+in the Environmental group (d). (ref.\ \lec{2026-10-20}{20/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:05-8}]
+\textbf{(b)}. If a patch breaks two test machines, that is preferable to breaking thousands of workstations; manual
+methods only where automated tools are not available (ICS, legacy, unusual configurations). The
+tools must be protected as critical assets, not abandoned. (ref.\ \lec{2026-10-20}{20/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:05-9}]
+\textbf{(c)}. Part of the risk is transferred through a contractual agreement; insurance, however, does not cover
+indirect costs such as reputation. (ref.\ \lec{2026-10-27}{27/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:05-10}]
+\textbf{(a)}. CAPEC is the dictionary of attack patterns (public but poorly maintained), D3FEND the ontology of
+countermeasures, SCAP the NIST suite of specifications for automation; the KEV catalog is CISA's.
+(ref.\ \lec{2026-10-27}{27/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:05-a1} -- outline]
+Planning (what to assess and when), information gathering (topology, hosts, services, versions, security
+controls), scanning (tests looking for known vulnerabilities, false positives to be verified by hand), report
+(severity, consequences, countermeasures in order of priority; PT completes the analysis). Planning sets
+goals and type of analysis (black, grey, white box), scope (what is excluded: time and money matter), position
+of the scanners, frequency and schedule (aggressive scans at night, but some hosts are on only during the day),
+purpose (certification, compliance\ldots). Position matters because the results depend on where the scanner is:
+behind a firewall an external scanner sees nothing, so internal sensors are needed.
+(ref.\ \lec{2026-09-30}{30/09})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:05-a2} -- outline]
+Many vulnerabilities have no CVE: known only to criminals or intelligence services, under coordinated disclosure,
+in custom software or ICS, reported by a scanning vendor and not yet registered. Attackers do not ask themselves
+whether a vulnerability has an identifier. An assessment also finds insecure configurations (excessive permissions,
+unnecessary features, missing restrictions), exposed services (administration interfaces or databases reachable
+from untrusted networks), weak or default credentials. For results without CVE, configuration or exposure are
+assessed directly, documenting consequences and prerequisites of the attack with criteria that are consistent
+across the whole organization: scores that are not available must be computed. (ref.\ \lec{2026-10-20}{20/10})
+\end{solution}
+
+% =====================================================================
+\section{Software vulnerabilities and classifications (Ch.~\ref{cap:vulnerabilities})}
+\label{sec:quiz-vulnerabilities}
+% =====================================================================
+
+\begin{question}[behaviors]\label{quiz:06-1}
+A piece of software has at least one \emph{possible} behavior that is not \emph{allowed} by the security
+requirements. What is it?
+\begin{options}
+  \item An availability bug.
+  \item A confidentiality or integrity vulnerability.
+  \item Nothing, if all the required behaviors are possible.
+  \item A structural vulnerability.
+\end{options}
+\end{question}
+
+\begin{question}[impacts]\label{quiz:06-2}
+Which impacts are indicated as the most severe, because they can compromise the whole host system?
+\begin{options}
+  \item Crash of the vulnerable software and overly detailed error messages.
+  \item Arbitrary code execution and privilege escalation in the host system.
+  \item DoS by exhaustion of the resources of the vulnerable software.
+  \item Leakage of information about the execution environment.
+\end{options}
+\end{question}
+
+\begin{question}[Seven Kingdoms]\label{quiz:06-3}
+A TOCTOU vulnerability belongs to the kingdom:
+\begin{options}
+  \item Input Validation and Representation;
+  \item API Abuse;
+  \item Time and State;
+  \item Encapsulation.
+\end{options}
+\end{question}
+
+\begin{question}[chroot]\label{quiz:06-4}
+Using \code{chroot} without also changing the current directory, so that the jail does not really confine the
+program, is an example of:
+\begin{options}
+  \item API Abuse: the behavior of the API is misunderstood and the contract is not respected;
+  \item Code Quality;
+  \item Errors;
+  \item Security Misconfiguration.
+\end{options}
+\end{question}
+
+\begin{question}[CWE Top 25]\label{quiz:06-5}
+How is the CWE Top 25 ranking built?
+\begin{options}
+  \item From a survey among security experts.
+  \item From the number of applications affected by each CWE (incidence rate), with data provided by companies.
+  \item From the CVEs of a time interval, mapped to the root-cause CWE, with
+        $\mathit{score}=\mathit{frequency}\times\mathit{severity}\times 100$ (both normalized).
+  \item From the CISA KEV catalog alone.
+\end{options}
+\end{question}
+
+\begin{question}[KEV]\label{quiz:06-6}
+Comparing the CWE Top 25 2025 with the CWE Top 10 KEV, which statement is true?
+\begin{options}
+  \item SQL injection is first in both.
+  \item The first in the KEV list is OS command injection, ninth in the Top 25; SQL injection, second in the
+        Top 25, does not appear in the KEV list.
+  \item The two lists coincide, because they use the same methodology.
+  \item XSS does not appear in the KEV list.
+\end{options}
+\end{question}
+
+\begin{question}[OWASP]\label{quiz:06-7}
+How are the ten categories of the OWASP Top 10 chosen?
+\begin{options}
+  \item All ten from the statistical analysis of the CVEs in NVD.
+  \item Eight from the incidence rate on the data of the contributing companies, two from an industry survey.
+  \item Five from data and five from a survey.
+  \item From the updated Seven Kingdoms ranking.
+\end{options}
+\end{question}
+
+\begin{question}[OWASP 2025]\label{quiz:06-8}
+Broken Access Control rose to first place (it was fifth in 2017). The explanation given by the lecturer is that:
+\begin{options}
+  \item injection attacks have disappeared;
+  \item it is hard to detect with classic static analysis tools, which do not know the access control rules and
+        policies;
+  \item it was merged with XSS;
+  \item it became a survey-based category.
+\end{options}
+\end{question}
+
+\begin{question}[deserialization]\label{quiz:06-9}
+In the OWASP Top 10:2025, insecure deserialization falls under:
+\begin{options}
+  \item Injection;
+  \item Software or Data Integrity Failures;
+  \item Security Logging and Alerting Failures;
+  \item Insecure Design.
+\end{options}
+\end{question}
+
+\begin{question}[use of classifications]\label{quiz:06-10}
+What is the Seven Kingdoms taxonomy useful for today, according to the lecturer?
+\begin{options}
+  \item To order vulnerabilities by severity.
+  \item To obtain good coverage of the different types of vulnerabilities: its ranking is not data-driven and is
+        outdated.
+  \item To replace the CWE Top 25 for C code.
+  \item To classify web vulnerabilities only.
+\end{options}
+\end{question}
+
+\subsection*{Open questions}
+
+\begin{question}[Top 25 and KEV]\label{quiz:06-a1}
+What do the CWE Top 25 and the CWE Top 10 KEV respectively measure, and why is it worth looking at both?
+\end{question}
+
+\begin{question}[bugs and vulnerabilities]\label{quiz:06-a2}
+Using the required, allowed and possible behaviors, explain when a defect is a bug, when it is a vulnerability
+and when it is both.
+\end{question}
+
+\subsection{Solutions}
+
+\begin{solution}[Question~\ref{quiz:06-1}]
+\textbf{(b)}. Possible $\not\subseteq$ allowed: the software can do something it should not (behavior hijacking).
+The case possible $\subset$ required is instead a bug (and an availability vulnerability).
+(ref.\ \lec{2026-10-14}{14/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:06-2}]
+\textbf{(b)}. These are the impacts attackers aim for; the host system may have other protections, but they
+remain possible. (ref.\ \lec{2026-10-14}{14/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:06-3}]
+\textbf{(c)}. Time and State: unexpected interactions between threads or processes; the condition checked at TOC no
+longer holds at TOU because in the meantime an attacker has modified the state. (ref.\ \lec{2026-10-14}{14/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:06-4}]
+\textbf{(a)}. It is the ``misunderstood behavior'' example of slide~12. (ref.\ \lec{2026-10-14}{14/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:06-5}]
+\textbf{(c)}. The severity comes from the CVSS in NVD. (b) is the methodology of the OWASP Top 10, (d) that of the
+Top 10 KEV (same formula, but on the KEV dataset only). (ref.\ \lec{2026-10-14}{14/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:06-6}]
+\textbf{(b)}. XSS is first in the Top 25 and tenth in the KEV list; CWE-288 is eighth in the KEV list but outside
+the Top 25 (On the Cusp). Theoretical severity and real exploitation do not coincide.
+(ref.\ \lec{2026-10-14}{14/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:06-7}]
+\textbf{(b)}. The final ranking also takes exploitability, detectability and technical impact into account.
+(ref.\ \lec{2026-10-21}{21/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:06-8}]
+\textbf{(b)}. Classes that tools detect well (such as Injection) decrease in incidence; access control
+depends on policy rules that classic tools do not know (according to the lecturer the situation changes with
+LLM-based approaches). (ref.\ \lec{2026-10-21}{21/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:06-9}]
+\textbf{(b)}. The category also includes updates without integrity verification and libraries from untrusted
+repositories or CDNs; according to the lecturer, insecure deserialization can lead as far as remote code execution.
+(ref.\ \lec{2026-10-21}{21/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:06-10}]
+\textbf{(b)}. Published in 2004 and confirmed in 2014, it has an ordering not based on data; moreover, the classes
+are not disjoint. (ref.\ \lec{2026-10-14}{14/10}, \lec{2026-10-21}{21/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:06-a1} -- outline]
+Both are by MITRE and use the same formula ($\mathit{frequency}\times\mathit{severity}\times 100$). The Top 25
+is based on \emph{all} the CVEs published in a period (NVD data): it measures how often a weakness appears in
+public vulnerabilities and how severe they are. The Top 10 KEV is based on the CISA catalog of vulnerabilities
+with known \emph{real exploitation}: it measures what attackers actually use (only 10 entries because beyond that the
+data are not statistically significant). The lists diverge (XSS 1st vs.\ 10th, SQL injection absent from the KEV
+list, OS command injection 9th vs.\ 1st): they have different meanings and are complementary.
+(ref.\ \lec{2026-10-14}{14/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:06-a2} -- outline]
+Functional requirements specify the \emph{required} behaviors, security requirements the \emph{allowed}
+behaviors; the \emph{possible} behaviors are those the software actually has. Required $\subseteq$
+possible $\subseteq$ allowed: neither bug nor vulnerability. Possible $\not\subseteq$ allowed: confidentiality or
+integrity vulnerability (the software \emph{can} do something not allowed). Possible $\subset$ required: bug
+(the software \emph{cannot} do something required), and also a vulnerability if availability requirements are
+considered. (ref.\ \lec{2026-10-14}{14/10})
+\end{solution}
+
+% =====================================================================
+\section{Security assurance and Common Criteria (Ch.~\ref{cap:certification})}
+\label{sec:quiz-certification}
+% =====================================================================
+
+\begin{question}[assurance]\label{quiz:07-1}
+Security assurance is, according to the definition given in the course:
+\begin{options}
+  \item the set of installed security controls;
+  \item the confidence that an entity meets its security requirements;
+  \item the absence of exploitable vulnerabilities;
+  \item the average CVSS score of the vulnerabilities of a product.
+\end{options}
+\end{question}
+
+\begin{question}[what the CC fix]\label{quiz:07-2}
+What do the Common Criteria \textbf{define}?
+\begin{options}
+  \item A particular mandatory development process.
+  \item A single regulatory framework valid in all nations.
+  \item A standard way of expressing security requirements and assurance levels, and constraints on the evaluation
+        methodology (the CEM specifies its minimum actions).
+  \item A rigid evaluation methodology, to be followed to the letter.
+\end{options}
+\end{question}
+
+\begin{question}[PP and ST]\label{quiz:07-3}
+What is the difference between Protection Profile and Security Target?
+\begin{options}
+  \item The PP is implementation-independent and applies to a category of TOEs; the ST is the basis for evaluating a
+        specific TOE, often built by enriching or specializing a PP.
+  \item The PP contains only functional requirements, the ST only assurance requirements.
+  \item The PP is written by the evaluator, the ST by the certification body.
+  \item They are synonyms used in different nations.
+\end{options}
+\end{question}
+
+\begin{question}[TSF]\label{quiz:07-4}
+The TOE Security Functionality (TSF) is:
+\begin{options}
+  \item the set of the authentication mechanisms of the TOE only;
+  \item the guidance documentation of the TOE;
+  \item the set of the parts of the TOE that must be relied upon for the correct enforcement of the SFRs;
+  \item the reference protection profile.
+\end{options}
+\end{question}
+
+\begin{question}[FIA\_UAU]\label{quiz:07-5}
+Can a Security Target contain both \code{FIA\_UAU.1} and \code{FIA\_UAU.2}?
+\begin{options}
+  \item Yes, they are complementary.
+  \item No: \code{FIA\_UAU.1} allows certain actions before authentication, \code{FIA\_UAU.2} requires
+        authentication before any action; they are incompatible.
+  \item Yes, but only from EAL5 upwards.
+  \item No, because they belong to different classes.
+\end{options}
+\end{question}
+
+\begin{question}[assurance element]\label{quiz:07-6}
+In \code{AVA\_VAN.2.3E The evaluator shall perform an independent VA}, the suffix \code{E} indicates:
+\begin{options}
+  \item evidence that the developer must produce;
+  \item a developer action;
+  \item an evaluator action;
+  \item an \term{environment} requirement.
+\end{options}
+\end{question}
+
+\begin{question}[AVA\_VAN]\label{quiz:07-7}
+The component \code{AVA\_VAN.1} requires:
+\begin{options}
+  \item a methodical VA with high attack potential;
+  \item a vulnerability survey based on searches in public repositories, with Basic attack potential;
+  \item a focused VA with Enhanced-Basic attack potential;
+  \item no evaluator activity.
+\end{options}
+\end{question}
+
+\begin{question}[moving up an EAL]\label{quiz:07-8}
+How is a higher EAL obtained from the previous one?
+\begin{options}
+  \item Only by adding functional requirements.
+  \item By including components of other families or by replacing components with higher-assurance ones of the
+        same family (either way is enough).
+  \item By repeating the evaluation with a different laboratory.
+  \item Only by increasing the attack potential of the PT.
+\end{options}
+\end{question}
+
+\begin{question}[EAL names]\label{quiz:07-9}
+Which pairing is correct?
+\begin{options}
+  \item EAL2: formally verified, designed and tested.
+  \item EAL4: semiformally designed and tested.
+  \item EAL7: formally verified, designed and tested.
+  \item EAL1: methodically tested and checked.
+\end{options}
+\end{question}
+
+\begin{question}[vulnerabilities in the PT]\label{quiz:07-10}
+During the independent PT of a product for which a certain EAL is requested, the tester finds a vulnerability.
+What does the outcome mainly depend on?
+\begin{options}
+  \item On the CVSS severity of the vulnerability: above 7 certification is denied.
+  \item On the attack potential needed to exploit it, compared with the one required by the declared level; the
+        level is not lowered automatically.
+  \item On whether a CVE exists.
+  \item On nothing: the level is automatically lowered by one.
+\end{options}
+\end{question}
+
+\subsection*{Open questions}
+
+\begin{question}[sufficiency and correctness]\label{quiz:07-a1}
+The TOE+ST evaluation is used to assess the sufficiency and correctness of the TSF. Explain the two notions and why
+one always speaks of \emph{confidence}.
+\end{question}
+
+\begin{question}[evaluation and certification]\label{quiz:07-a2}
+Describe the process from development to CC certification: who produces what, which inputs the evaluation uses,
+what certification adds. What is the CCRA?
+\end{question}
+
+\subsection{Solutions}
+
+\begin{solution}[Question~\ref{quiz:07-1}]
+\textbf{(b)}. Measuring security means measuring this confidence; it is obtained with assurance techniques
+(controls, development methodologies, assessment techniques). (ref.\ \lec{2026-10-21}{21/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:07-2}]
+\textbf{(c)}. The CC do not fix the development process, the methodology (free but constrained) or the regulatory
+framework (national evaluation scheme). The goal is comparability between evaluations.
+(ref.\ \lec{2026-10-21}{21/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:07-3}]
+\textbf{(a)}. Both contain functional and assurance requirements. (ref.\ \lec{2026-10-21}{21/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:07-4}]
+\textbf{(c)}. Not only the security mechanisms in the strict sense, but everything that must work correctly
+for the SFRs to be respected. (ref.\ \lec{2026-10-21}{21/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:07-5}]
+\textbf{(b)}. They are components of the same family (FIA\_UAU) with incompatible requirements.
+(ref.\ \lec{2026-10-21}{21/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:07-6}]
+\textbf{(c)}. D = developer action, C = evidence (content of the evidence), E = evaluator action. The slides do not
+spell out the suffixes: the association is inferred from the example of \code{AVA\_VAN.2}.
+(ref.\ \lec{2026-10-21}{21/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:07-7}]
+\textbf{(b)}. Rigor and attack potential grow with the component: 1 survey/Basic, 2 VA/Enhanced-Basic, 3 focused
+VA/Enhanced-Basic, 4 methodical/Moderate, 5 methodical/High. (ref.\ \lec{2026-10-21}{21/10},
+\lec{2026-11-03}{03/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:07-8}]
+\textbf{(b)}. Both ways can be seen in the table of components per level (for example ADV\_IMP appears from
+EAL4, ADV\_FSP goes up from 1 to 6). (ref.\ \lec{2026-11-03}{03/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:07-9}]
+\textbf{(c)}. EAL1 functionally tested, EAL2 structurally tested, EAL3 methodically tested and checked, EAL4
+methodically designed, tested and reviewed, EAL5 semiformally designed and tested, EAL6 semiformally verified,
+designed and tested, EAL7 formally verified, designed and tested. (ref.\ \lec{2026-11-03}{03/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:07-10}]
+\textbf{(b)}. Whoever submits the product declares a level; if the vulnerability is exploitable with the attack
+potential of that level the certificate is not issued, otherwise it is. A certificate does not guarantee
+the absence of vulnerabilities. (ref.\ \lec{2026-11-03}{03/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:07-a1} -- outline]
+Sufficiency: confidence that the TSF, \emph{if assumed correct}, is enough to meet the requirements. Correctness:
+confidence that the TSF is correct, i.e.\ not only free of bugs but with vulnerabilities absent, minimized or
+monitored. The two are assessed fairly independently. One speaks of confidence because security is not
+an on/off property: a level of it is measured, and that is precisely assurance. (ref.\ \lec{2026-10-21}{21/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:07-a2} -- outline]
+Development produces the TOE, the ST (possibly a PP) and evaluation evidence (for example tests and results). The
+evaluation, carried out by an accredited laboratory, uses these inputs with the criteria (CC), a CEM-compliant
+methodology and the national evaluation scheme, and produces the evaluation results. Certification, which is
+optional, is more administrative: it is checked that documents and methodology are compliant and the certificate is
+issued, which goes into a public registry. The CCRA is the mutual recognition arrangement: \emph{authorizing}
+nations have an evaluation scheme and accredit laboratories, \emph{consuming} ones only recognize the certificates;
+all signatories recognize the evaluations of the authorizing nations. In Italy the scheme was managed by OCSI, whose
+functions passed to ACN in 2022. (ref.\ \lec{2026-10-21}{21/10})
+\end{solution}
+
+% =====================================================================
+\section{Binary exploitation (Ch.~\ref{cap:binary})}
+\label{sec:quiz-binary}
+% =====================================================================
+
+\begin{note}[scope]
+Only conceptual questions on memory, stack frames and mitigations. About ROP and return-to-libc the lecturer said that
+the attacks are ``out of the scope of the exam'' (it is not clear whether the exclusion also covers ROP): the question
+that mentions them only asks which mitigation they bypass.
+\end{note}
+
+\begin{question}[stack frame]\label{quiz:08-1}
+In the 32-bit example program (\code{func} with \code{int response} and \code{char buffer[128]}, read with
+\code{gets}), writing beyond \code{buffer[127]} reaches, in order:
+\begin{options}
+  \item the arguments, the return address, the saved EBP, \code{response};
+  \item \code{response}, the saved EBP, the return address, the arguments;
+  \item the return address, \code{response}, the saved EBP;
+  \item nothing: the stack grows toward lower addresses, so the overflow does not touch the frame.
+\end{options}
+\end{question}
+
+\begin{question}[little endian]\label{quiz:08-2}
+On x86 the integer value \code{0x0000002a} (i.e.\ 42) is stored in the four consecutive bytes:
+\begin{options}
+  \item \code{00 00 00 2a};
+  \item \code{2a 00 00 00};
+  \item \code{a2 00 00 00};
+  \item \code{00 00 2a 00}.
+\end{options}
+\end{question}
+
+\begin{question}[AMD64]\label{quiz:08-3}
+With the System V ABI on AMD64, integer arguments are passed in registers. Why does the stack buffer overflow remain
+a problem?
+\begin{options}
+  \item Because the registers are saved in clear on the heap.
+  \item Because the return address stays on the stack and local buffers still occupy memory on the stack.
+  \item Because AMD64 is big endian.
+  \item It does not remain a problem: on 64 bits stack buffer overflow is not possible.
+\end{options}
+\end{question}
+
+\begin{question}[optimizations]\label{quiz:08-4}
+Why is the example program compiled without optimizations?
+\begin{options}
+  \item Because with optimizations \code{gets} is replaced by \code{fgets}.
+  \item Because the ``This is the answer!'' branch is not reachable under normal conditions and an optimizing
+        compiler would eliminate it as dead code.
+  \item Because optimizations automatically enable ASLR.
+  \item Because without optimizations the stack grows upward.
+\end{options}
+\end{question}
+
+\begin{question}[DEP]\label{quiz:08-5}
+Which attack does Data Execution Prevention (W\^{}X policy) block?
+\begin{options}
+  \item Overwriting a local variable adjacent to the buffer.
+  \item Executing a shellcode injected into the buffer on the stack.
+  \item Reading a secret stored in the binary.
+  \item Reusing code already present in the program.
+\end{options}
+\end{question}
+
+\begin{question}[stack canary]\label{quiz:08-6}
+Where is the stack canary located, and why is bypassing it hard?
+\begin{options}
+  \item In a dedicated register; bypassing it requires root privileges.
+  \item In the frame, between the local variables and the control data (saved EBP, return address); to rewrite it
+        unchanged the attacker must first read it, so two primitives are needed (a leak and the write).
+  \item At the bottom of the heap; it is checked by the operating system at every \code{free}.
+  \item At the beginning of the buffer; it is checked at every write.
+\end{options}
+\end{question}
+
+\begin{question}[ASLR]\label{quiz:08-7}
+What is needed for ASLR to also randomize the base address of the main executable?
+\begin{options}
+  \item That the binary has no symbols.
+  \item That the program is compiled as PIE (position-independent code, which uses only offsets from the base).
+  \item That the stack is non-executable.
+  \item That the program uses only heap memory.
+\end{options}
+\end{question}
+
+\begin{question}[code reuse]\label{quiz:08-8}
+Return-oriented programming and return-to-libc were born to bypass which mitigation?
+\begin{options}
+  \item The stack canary.
+  \item ASLR.
+  \item DEP: instead of injecting code, code already present in memory is reused.
+  \item The removal of symbols.
+\end{options}
+\end{question}
+
+\begin{question}[symbols]\label{quiz:08-9}
+Why should symbols be removed from distributed binaries?
+\begin{options}
+  \item Because they slow down execution.
+  \item Because names of variables and functions (for example \code{secret\_code}) greatly reduce the effort
+        of an attacker analyzing the binary.
+  \item Because they prevent ASLR.
+  \item Because they are required only by the PE format.
+\end{options}
+\end{question}
+
+\subsection*{Open questions}
+
+\begin{question}[function call]\label{quiz:08-a1}
+Describe what happens on the stack (32-bit model of the slides) when \code{main} calls \code{func(1,2,3)}, and
+why the fact that the stack grows toward lower addresses while the buffer fills toward higher ones makes an
+unchecked buffer dangerous.
+\end{question}
+
+\begin{question}[mitigations]\label{quiz:08-a2}
+Compare DEP, stack canary and ASLR: what each one prevents and what the attacker needs to bypass it. What
+is the goal of mitigations according to the lecturer?
+\end{question}
+
+\subsection{Solutions}
+
+\begin{solution}[Question~\ref{quiz:08-1}]
+\textbf{(b)}. The stack grows toward lower addresses, but the buffer fills toward higher ones: beyond the end
+of the buffer there are \code{response}, saved EBP, return address and arguments (slide~14).
+(ref.\ \lec{2026-10-27}{27/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:08-2}]
+\textbf{(b)}. Little endian: bytes are stored from least to most significant; the order of the bytes is reversed,
+not that of the bits (hence not \code{a2}). It is the string \code{\textbackslash x2a\textbackslash x00\textbackslash x00\textbackslash x00} of the example.
+(ref.\ \lec{2026-10-27}{27/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:08-3}]
+\textbf{(b)}. AMD64 is little endian like x86; the 32-bit diagrams are used only for simplicity.
+(ref.\ \lec{2026-10-27}{27/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:08-4}]
+\textbf{(b)}. \code{response} is 0 and no instruction modifies it: with \code{-O2} the branch would be eliminated.
+(ref.\ \lec{2026-10-27}{27/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:08-5}]
+\textbf{(b)}. Data pages (stack, heap) are not executable; a failed attempt makes the service crash.
+It prevents neither the overwriting of data nor the reuse of existing code. (ref.\ \lec{2026-10-28}{28/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:08-6}]
+\textbf{(b)}. The value is copied from a guard initialized at startup and checked on exit from the function:
+a contiguous overwrite toward the return address ``kills the canary'' and the program terminates.
+(ref.\ \lec{2026-10-28}{28/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:08-7}]
+\textbf{(b)}. ASLR randomizes the bases of stack, libraries, heap and PIE executables. (ref.\ \lec{2026-10-28}{28/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:08-8}]
+\textbf{(c)}. With DEP injected code is not executed: existing code is ``borrowed'' (gadgets
+ending in \code{ret}, or libc functions). (ref.\ \lec{2026-10-28}{28/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:08-9}]
+\textbf{(b)}. Symbols are used for debugging and logging; according to the lecturer they also help AI.
+(ref.\ \lec{2026-10-27}{27/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:08-a1} -- outline]
+The caller pushes the arguments in reverse order (\code{c}=3, \code{b}=2, \code{a}=1); the \code{call} saves the
+return address (the instruction following the \code{call}); the function saves the old EBP and allocates the local
+variables (\code{response}, then the 128 bytes of \code{buffer}). The frame is delimited by BP and SP; these
+instructions are inserted by the compiler according to the calling convention. At the end \code{RET} pops the return
+address from the stack. Since \code{buffer} fills toward higher addresses, an unbounded write (\code{gets}) goes past
+the end of the buffer and overwrites local variables, saved EBP and return address: the attacker can set variables,
+bypass checks and, by overwriting the return address, redirect execution. ``Generous'' buffers protect
+against accidental errors, not against someone who deliberately writes the necessary data.
+(ref.\ \lec{2026-10-27}{27/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:08-a2} -- outline]
+DEP (W\^{}X): prevents executing code from data segments such as the stack, hence injected shellcode; it is
+bypassed by reusing existing code. Stack canary: detects the contiguous overwrite of control data on exit
+from the function; it is bypassed by reading the canary (leak) and rewriting it unchanged, so two primitives are
+needed. ASLR (with PIE): randomizes the bases of the mappings, so fixed addresses observed offline do not work; it is
+bypassed with retries, brute force or a leak that reveals the base, rewriting the exploit with offsets only. None
+is definitive: the goal is to increase the cost of the attack and reduce its probability of success; combined, they
+make exploitation much more expensive. (ref.\ \lec{2026-10-28}{28/10})
+\end{solution}
+
+% =====================================================================
+\section{Static analysis (Ch.~\ref{cap:static-analysis})}
+\label{sec:quiz-static-analysis}
+% =====================================================================
+
+\begin{question}[token scanner]\label{quiz:09-1}
+A token scanner reports every occurrence of \code{strcpy}. Which statement is correct?
+\begin{options}
+  \item The analysis is precise because \code{strcpy} is always vulnerable.
+  \item The analysis is fast but imprecise: \code{strcpy} can be used correctly, so the alert may be a false
+        positive.
+  \item The analysis requires the AST and the symbol table.
+  \item The token scanner never produces false positives, only false negatives.
+\end{options}
+\end{question}
+
+\begin{question}[binary]\label{quiz:09-2}
+Why can it make sense to analyze the binary even when the source is available?
+\begin{options}
+  \item Because the binary is always smaller than the source.
+  \item Because the binary contains less ambiguity: the source has informal semantics and different compilers
+        produce different executables.
+  \item Because there are no false positives on the binary.
+  \item Because SAST tools do not support C source code.
+\end{options}
+\end{question}
+
+\begin{question}[data flow and TL]\label{quiz:09-3}
+Which property is \textbf{not} of the form that can be verified with data flow analysis,
+$\Box((\text{control state}=X)\Rightarrow P(\text{variable state}))$, and requires model checking or theorem proving
+on a state transition model?
+\begin{options}
+  \item ``At the point preceding the \code{malloc}, the variable used as length is initialized.''
+  \item ``At the point of the call \code{system(cmd)}, \code{cmd} is not tainted.''
+  \item ``Every pointer returned by an allocation function is eventually passed to \code{free} before being
+        discarded.''
+  \item ``At the point of the \code{strncpy}, $\neg\mathit{tainted}(src)\lor\neg(\mathit{alloc\_size}(dst)\le n)$.''
+\end{options}
+\end{question}
+
+\begin{question}[taint]\label{quiz:09-4}
+In the statement categories of taint analysis, the statement
+\begin{center}\code{\$string = htmlentities(\$string);}\end{center}
+is:
+\begin{options}
+  \item a taint source;
+  \item a pass-through;
+  \item a cleaning (sanitization) statement, for HTML injection;
+  \item a sink.
+\end{options}
+\end{question}
+
+\begin{question}[buffer overflow]\label{quiz:09-5}
+When does data flow analysis report \code{strncpy(dst,src,n)} as vulnerable?
+\begin{options}
+  \item When \code{src} is tainted, regardless of \code{n}.
+  \item When $\mathit{alloc\_size}(dst)\le n$, regardless of taint.
+  \item When \code{src} is tainted \emph{and} $\mathit{alloc\_size}(dst)\le n$.
+  \item Never: buffer overflows cannot be found with data flow analysis.
+\end{options}
+\end{question}
+
+\begin{question}[sound abstraction]\label{quiz:09-6}
+Let $f$ be the condition of \emph{absence} of a vulnerability and $K^*=\alpha(K)$. A sound
+(correctness-preserving) abstraction guarantees that:
+\begin{options}
+  \item $K\models f\Rightarrow K^*\models f^*$: every error found on $K^*$ is real;
+  \item $K^*\models f^*\Rightarrow K\models f$: if $f^*$ holds on the abstract model the program is free of the
+        vulnerability, but a violation on $K^*$ may be a false positive;
+  \item $K^*$ and $K$ have the same number of states;
+  \item there are neither false positives nor false negatives.
+\end{options}
+\end{question}
+
+\begin{question}[under-approximation]\label{quiz:09-7}
+An under-approximation (the model represents a subset of the real runs) makes it possible to establish with certainty:
+\begin{options}
+  \item that an LTL formula is true;
+  \item that an LTL formula is violated, when a violation is found;
+  \item both truth and violation;
+  \item nothing.
+\end{options}
+\end{question}
+
+\begin{question}[slicing]\label{quiz:09-8}
+In program slicing, what makes the resulting program an over-approximation of the original?
+\begin{options}
+  \item The elimination of constants.
+  \item The replacement of decisions that depend on eliminated variables with non-deterministic choices.
+  \item The inlining of functions.
+  \item The use of the SMT solver.
+\end{options}
+\end{question}
+
+\begin{question}[concolic]\label{quiz:09-9}
+Which statement about dynamic symbolic execution is correct?
+\begin{options}
+  \item It produces false positives but no false negatives.
+  \item Every violation found corresponds to a real concrete execution (no false positives), but false negatives
+        remain possible.
+  \item It requires the SMT solver at every branch.
+  \item It never uses concrete inputs.
+\end{options}
+\end{question}
+
+\begin{question}[OWASP Benchmark]\label{quiz:09-10}
+In the TPR/FPR diagram of the OWASP scoring system, a tool that reports at random:
+\begin{options}
+  \item lies at the origin;
+  \item lies in the top left;
+  \item lies on the diagonal, and its score (distance from the diagonal) is zero;
+  \item lies in the top right.
+\end{options}
+\end{question}
+
+\subsection*{Open questions}
+
+\begin{question}[SMT solver]\label{quiz:09-a1}
+In symbolic execution, what is the SMT solver used for? What can be done when it cannot decide the
+feasibility of a branch (for example with non-linear constraints), and with what consequences on false positives and
+negatives?
+\end{question}
+
+\begin{question}[using the tools]\label{quiz:09-a2}
+Describe the usage cycle of a static analysis tool and explain why manual review of the results is not
+optional. Why do companies use different configurations at each commit and at major releases?
+\end{question}
+
+\subsection{Solutions}
+
+\begin{solution}[Question~\ref{quiz:09-1}]
+\textbf{(b)}. The token scanner works only on the sequence of tokens (minimal context): \code{gets} is always
+dangerous, \code{strcpy} is not. Example of a tool: Flawfinder, with many false positives but high coverage.
+(ref.\ \lec{2026-11-03}{03/11}, \lec{2026-11-11}{11/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:09-2}]
+\textbf{(b)}. The source has formal syntax but informal semantics: the same code compiled with different compilers or
+targets gives different binaries; the binary describes more precisely what will be executed.
+(ref.\ \lec{2026-11-03}{03/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:09-3}]
+\textbf{(c)}. It contains an ``eventually'': it is not an assertion at a point of the program. It is the memory
+leak example; the other three are assertions at a point $X$. (ref.\ \lec{2026-11-04}{04/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:09-4}]
+\textbf{(c)}. Examples from the slides: \code{fgets} and \code{doPost} are sources, \code{strncat(dst,\textquotedbl\textbackslash n\textquotedbl,n)}
+pass-through, \code{strncat(dst,src,n)} propagation, \code{executeQuery}, \code{system}, \code{echo} sinks.
+(ref.\ \lec{2026-11-04}{04/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:09-5}]
+\textbf{(c)}. The assertion $\neg\mathit{tainted}(src)\lor\neg(\mathit{alloc\_size}(dst)\le n)$ is checked: with taint
+alone the buffer does not overflow; with size alone it can overflow, but the attacker does not control what is
+written. (ref.\ \lec{2026-11-04}{04/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:09-6}]
+\textbf{(b)}. (a) is completeness (error-preserving). Remembering that $f$ is the \emph{absence} of the vulnerability
+avoids inverting the implications. (ref.\ \lec{2026-11-04}{04/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:09-7}]
+\textbf{(b)}. Every analyzed run is real, so a violation found is true (error-preserving); runs that are not
+represented may hide violations (false negatives). Over-approximation is instead
+correctness-preserving. (ref.\ \lec{2026-11-04}{04/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:09-8}]
+\textbf{(b)}. Since a variable is no longer tracked, the truth value of the condition is unknown: the abstract
+program can take both paths and includes all the behaviors of the original, possibly plus others. Constants
+(such as \code{MAX} in the example) remain. (ref.\ \lec{2026-11-10}{10/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:09-9}]
+\textbf{(b)}. Feasibility is guaranteed by the concrete execution, so the solver is needed only at the end of a run,
+to negate the last path constraint and find new inputs. (ref.\ \lec{2026-11-11}{11/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:09-10}]
+\textbf{(c)}. Ideal in the top left (TPR 100\%, FPR 0\%), ``nothing is vulnerable'' at the origin, ``everything is
+vulnerable'' in the top right. (ref.\ \lec{2026-11-11}{11/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:09-a1} -- outline]
+The state is $(cs,\sigma,\pi)$; at each test the condition or its negation is added to $\pi$ and the solver is asked
+whether the new $\pi$ is satisfiable: an unsatisfiable branch is not explored. When it answers \emph{sat} the solver
+also provides a model, i.e.\ concrete inputs that reach that point (for example the violation of
+an assertion). Decidability depends on the theory (for example Peano undecidable, Presburger and linear integer
+NP-complete without quantifiers): non-linear constraints are out of reach and the solver may not terminate. If it
+does not decide: follow the branch anyway (over-approximation, possible false positives) or do not follow it
+(under-approximation, possible false negatives). (ref.\ \lec{2026-11-10}{10/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:09-a2} -- outline]
+Plan (which tools and how), run tools (code + configuration rules $\to$ raw results), review code (manual review
+that discards false positives $\to$ reported findings), fix code, and start again to see whether the
+vulnerabilities are gone and whether the fix introduced new ones. Rules also make it possible to extend the knowledge
+base (for example custom sources and sinks). Any technique can produce false positives, so every run must be followed
+by a code review, which requires knowledge of the vulnerabilities (for example redoing the taint analysis by hand). The
+execution time grows more than linearly with the scope (line, function, module, application): fast tools
+at every commit, deep analyses only at major releases. (ref.\ \lec{2026-11-11}{11/11})
+\end{solution}
+
+% =====================================================================
+\section{C code vulnerabilities (Ch.~\ref{cap:vuln-c})}
+\label{sec:quiz-vuln-c}
+% =====================================================================
+
+\begin{question}[storage classes]\label{quiz:10-1}
+In the \code{main} of a C program there is the declaration \code{static int d;} (without initialization). In which
+segment is \code{d} located?
+\begin{options}
+  \item Stack, because it is declared inside a function.
+  \item Data segment, because it is \code{static}.
+  \item BSS, because it is static and uninitialized.
+  \item Heap, because it survives the end of the function.
+\end{options}
+\end{question}
+
+\begin{question}[undefined behavior]\label{quiz:10-2}
+In which class of non-portable behavior does the standard impose no constraint at all and not require the choice to
+be documented?
+\begin{options}
+  \item Locale-specific behavior.
+  \item Unspecified behavior.
+  \item Implementation-defined behavior.
+  \item Undefined behavior.
+\end{options}
+\end{question}
+
+\begin{question}[write-what-where]\label{quiz:10-3}
+Which of the following overflows, discussed in class, satisfies the write-what-where conditions?
+\begin{options}
+  \item A file name read with \code{\%127s} into a 128-character buffer, to which 4 constant characters are
+        concatenated.
+  \item An \code{sprintf} that writes into a log buffer on the stack a string containing a command-line argument of
+        arbitrary length.
+  \item The encoding of a string that replaces every \code{\&} with \code{\&amp;} in a buffer on the heap.
+  \item An out-of-bounds read with a negative index.
+\end{options}
+\end{question}
+
+\begin{question}[BSS and heap]\label{quiz:10-4}
+Which statement about a write buffer overflow in the BSS or in the heap (CWE-122) is correct?
+\begin{options}
+  \item It is as severe as one on the stack: it can overwrite function pointers, GOT entries or the allocator
+        metadata (for example via \code{unlink} in \code{dlmalloc}) up to arbitrary code execution.
+  \item It is less severe, because there are no return addresses in the BSS and the heap.
+  \item It is not possible, because BSS and heap are read-only.
+  \item It can only cause a crash, never a change in behavior.
+\end{options}
+\end{question}
+
+\begin{question}[double free]\label{quiz:10-5}
+Why can a double free (CWE-415) lead to a \emph{silent failure}?
+\begin{options}
+  \item Because the second \code{free} always returns an error code that nobody checks.
+  \item Because the compiler eliminates the second \code{free}.
+  \item Because two subsequent \code{malloc} calls can return the same pointer: writing into one area modifies
+        the other without any error.
+  \item Because memory freed twice is no longer returned to the system (memory leak).
+\end{options}
+\end{question}
+
+\begin{question}[path traversal]\label{quiz:10-6}
+A program accepts a path from the user only if it starts with the absolute path of a ``safe'' directory
+(prefix check with \code{strncmp}). What can be said?
+\begin{options}
+  \item It is secure: traversal is possible only if the path starts with \code{../}.
+  \item It is secure only if the path is absolute.
+  \item It is vulnerable only if the program runs as superuser.
+  \item It is vulnerable: after the prefix the path can contain \code{../} and leave the directory; \code{../} must
+        also be rejected.
+\end{options}
+\end{question}
+
+\begin{question}[wraparound]\label{quiz:10-7}
+After \code{unsigned char c=255; c++;} what is the value of \code{c}?
+\begin{options}
+  \item 256.
+  \item The value is undefined: it is undefined behavior.
+  \item 0: unsigned wraparound gives the result modulo $2^n$ and is defined behavior.
+  \item $-1$.
+\end{options}
+\end{question}
+
+\begin{question}[preventive check]\label{quiz:10-8}
+With \code{unsigned int i, sum}, which check executed \emph{before} \code{sum += i} correctly detects
+wraparound?
+\begin{options}
+  \item \code{if (sum + i > UINT\_MAX)}
+  \item \code{if (sum + i < sum + 0)}
+  \item \code{if (sum + i < 0)}
+  \item \code{if (i > UINT\_MAX - sum)}
+\end{options}
+\end{question}
+
+\begin{question}[implicit conversions]\label{quiz:10-9}
+With \code{int n} (positive, chosen by the user) and a 64-byte \code{user} structure, the check
+\code{if (offset < 0 || offset > n - sizeof(user)) error();} is passed by any \code{offset} when \code{n}
+is less than 64. Why?
+\begin{options}
+  \item Because \code{offset} is converted to \code{char}.
+  \item Because \code{sizeof(user)} is a \code{size\_t} (unsigned): the subtraction is performed in unsigned and
+        wraps around, giving a huge value.
+  \item Because subtraction between \code{int}s always causes a signed overflow.
+  \item Because the compiler eliminates the check as dead code.
+\end{options}
+\end{question}
+
+\begin{question}[format string]\label{quiz:10-10}
+Which call is vulnerable to CWE-134?
+\begin{options}
+  \item \code{printf("\%s", argv[1]);}
+  \item \code{snprintf(buf, sizeof(buf), "\%s", argv[1]);}
+  \item \code{printf(buf);} where \code{buf} was built with \code{snprintf} and contains \code{argv[1]}.
+  \item \code{printf("Usage: \%s target", argv[0]);}
+\end{options}
+\end{question}
+
+\subsection*{Open questions}
+
+\begin{question}[preventing overflow and wraparound]\label{quiz:10-a1}
+List the techniques for preventing integer overflow and wraparound given in the slides. Show with the cases seen
+in class (size of a \code{malloc}, check of an offset) why no technique always works, and explain why
+input validation is generally preferable to the check right before the operation.
+\end{question}
+
+\begin{question}[standards for secure C]\label{quiz:10-a2}
+Compare the SEI CERT C Coding Standard, ISO/IEC TS 17961 and MISRA C: whom are they addressed to and what do they
+contain? In CERT, what is the difference between rules and recommendations, and how is the priority computed?
+\end{question}
+
+\subsection{Solutions}
+
+\begin{solution}[Question~\ref{quiz:10-1}]
+\textbf{(c)}. Static variables (global or \code{static}) are in the data segment if initialized, in the BSS if
+not, even if declared inside a function. In the example of slide~6 \code{c} (\code{static int c = 10}) is
+in the data segment and \code{d} in the BSS. (ref.\ \lec{2026-11-11}{11/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:10-2}]
+\textbf{(d)}. In implementation-defined behavior the choice must be documented, in unspecified behavior it is
+constrained by the standard. Undefined behavior leaves the compiler free to optimize and in practice corresponds to
+the most severe vulnerabilities (out-of-bounds accesses, \code{NULL} dereference). (ref.\ \lec{2026-11-11}{11/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:10-3}]
+\textbf{(b)}. The attacker decides what to write and, with the length of the input, how far. In (a) and (c) the
+characters written are constant: crash or unpredictable modifications, no write-what-where. (d) is a read,
+generally less severe. (ref.\ \lec{2026-11-11}{11/11}, \lec{2026-11-12}{12/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:10-4}]
+\textbf{(a)}. There are no return address and frame pointer, but the overflow overwrites what follows in the same
+segment; with function pointers, GOT or heap metadata it leads to code execution. The lecturer flagged this as an
+exam point. (ref.\ \lec{2026-11-12}{12/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:10-5}]
+\textbf{(c)}. The allocator does not check whether the chunk is already in the free list: the structures get corrupted
+and the same chunk can be assigned twice. If tainted data are written into that pointer, this leads to memory
+modifications up to arbitrary code execution. Prevention: assign \code{NULL} to the pointer after the \code{free}.
+(ref.\ \lec{2026-11-12}{12/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:10-6}]
+\textbf{(d)}. It is the common mistake of slide~38: \code{../} can appear anywhere in the path. In the example
+in class the fix is to also reject inputs that contain \code{../}; if the user only gives a file name,
+excluding the \code{/} character is enough. (ref.\ \lec{2026-11-18}{18/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:10-7}]
+\textbf{(c)}. $256 \bmod 2^8 = 0$. Unsigned wraparound is defined and does not signal errors, and it is dangerous
+precisely for this reason: it produces a smaller value than expected without leaving a trace. Signed overflow, instead,
+is undefined. (ref.\ \lec{2026-11-12}{12/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:10-8}]
+\textbf{(d)}. It is the solution of slide~29: \code{UINT\_MAX - sum} cannot wrap around. (a) and (b) contain
+the sum, which itself wraps around, and (c) is always false between unsigned values. The check must not contain
+operations that can themselves overflow. (ref.\ \lec{2026-11-17}{17/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:10-9}]
+\textbf{(b)}. It is the third demonstration case, and slide~34 shows the same problem on \code{len - sizeof(element\_t)}:
+the problem is not the subtraction but the type in which it is computed. The attacker chooses where to write (the
+offset) and what (the structure): write-what-where. Fix: input validation that rejects \code{n <= sizeof(user)}.
+(ref.\ \lec{2026-11-17}{17/11}, \lec{2026-11-18}{18/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:10-10}]
+\textbf{(c)}. It is the \code{suggestion} function of the example in class: the tainted data end up inside the
+format string. In the other calls the format is constant and the tainted data are only arguments, as required by the
+secure programming rule. (ref.\ \lec{2026-11-18}{18/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:10-a1} -- outline]
+Slide~28: sufficiently large types; input validation (accept only values that rule out overflow and wraparound);
+checking the conditions before the operation (without executing it) or after it (recognizing the wraparound from the
+result, for example \code{sum < i}). \code{malloc(sizeof(user) * n)}: a larger type is not enough, because the attacker
+chooses a larger \code{n}; validating \code{n} $\le$ maximum \code{unsigned long} / \code{sizeof(user)} works (or,
+on the system used, \code{calloc}, whose contract however does not guarantee the check). Offset check:
+\code{size\_t} is generally already the widest type, so validation of \code{n} is needed. In the sum check on
+\code{unsigned short}, instead, the larger type works. Between the input and the operation there may be other
+computations: validation at the input stops execution immediately, which is why the lecturer prefers it.
+(ref.\ \lec{2026-11-17}{17/11}, \lec{2026-11-18}{18/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:10-a2} -- outline]
+CERT C: guidelines for developing safe, reliable and secure code, addressed to the programmer, with noncompliant and
+compliant examples. ISO/IEC TS 17961: 46 rules that state what static analysis tools should diagnose (what,
+why, examples, exceptions), without priorities; it is addressed to tool developers. MISRA C: restrictions on the
+language (for example no dynamic allocation), typical of critical embedded systems. In CERT, rules are
+normative requirements whose violation is likely to produce a defect; recommendations improve quality, but
+violating them does not necessarily lead to a defect. Priority: product of severity, likelihood and remediation cost
+(values from 1 to 3), grouped into levels L1--L3. (ref.\ \lec{2026-11-18}{18/11})
+\end{solution}
+
+% =====================================================================
+\section{Vulnerabilities in Java (Ch.~\ref{cap:vuln-java})}
+\label{sec:quiz-vuln-java}
+% =====================================================================
+
+\begin{question}[language protections]\label{quiz:11-1}
+Which of the following is \textbf{not} among the Java protection mechanisms listed by the lecturer?
+\begin{options}
+  \item Memory safety and garbage collector.
+  \item Bytecode verifier.
+  \item Security manager.
+  \item Stack canary inserted by the compiler.
+\end{options}
+\end{question}
+
+\begin{question}[exceptions]\label{quiz:11-2}
+Why are uncaught exceptions a security problem in a Java server?
+\begin{options}
+  \item Because they propagate up to \code{main} and stop the program: it is an availability problem.
+  \item Because they enable buffer overflows.
+  \item Because they disable the security manager.
+  \item Because they always reveal the bytecode to the attacker.
+\end{options}
+\end{question}
+
+\begin{question}[datagram socket]\label{quiz:11-3}
+With the \code{receive} operation of a \code{DatagramSocket}, what must be considered tainted?
+\begin{options}
+  \item The value returned by \code{receive}.
+  \item Nothing, because UDP is connectionless.
+  \item The \code{DatagramPacket} passed as argument, which \code{receive} fills with the data received from the network.
+  \item Only the sender's address.
+\end{options}
+\end{question}
+
+\begin{question}[Spring]\label{quiz:11-4}
+In a Spring Boot controller, how do you recognize that an argument of a method is a source of tainted data?
+\begin{options}
+  \item From the \code{@RestController} annotation of the class, which makes all fields tainted.
+  \item From the annotations of the argument, such as \code{@PathVariable}, \code{@RequestParam}, \code{@RequestHeader},
+        \code{@RequestBody}.
+  \item From an explicit call to \code{getInputStream} in the method.
+  \item You cannot: with Spring there are no sources of tainted data.
+\end{options}
+\end{question}
+
+\begin{question}[prepared statement]\label{quiz:11-5}
+A programmer creates a prepared statement from an SQL string obtained by concatenating the username received from the
+network. What can be said?
+\begin{options}
+  \item It is vulnerable: the creation of the prepared statement is also a sink, and the string must be constant;
+        untrusted data must be passed only as parameters.
+  \item It is secure, because prepared statements always escape the data.
+  \item It is secure if the password is passed as a parameter.
+  \item It is vulnerable only if the database is remote.
+\end{options}
+\end{question}
+
+\begin{question}[SpotBugs]\label{quiz:11-6}
+In the demo, after modifying \code{doSomething} so that a key associated with a constant is read from the map,
+SpotBugs keeps reporting the SQL injection. Why?
+\begin{options}
+  \item Because the vulnerability is still exploitable through the header.
+  \item Because the tool reports every non-constant SQL statement: it is a false positive due to
+        over-approximation.
+  \item Because FindSecBugs does not analyze maps and therefore produces false negatives.
+  \item Because the modification introduced an XML injection.
+\end{options}
+\end{question}
+
+\subsection*{Open questions}
+
+\begin{question}[from C to Java]\label{quiz:11-a1}
+Which classes of C vulnerabilities disappear in Java, and thanks to which mechanisms? Which ones remain? Describe the
+categories of sinks indicated by the lecturer and the role of taint analysis.
+\end{question}
+
+\subsection{Solutions}
+
+\begin{solution}[Question~\ref{quiz:11-1}]
+\textbf{(d)}. The five mechanisms are memory safety (with garbage collector), stricter typing, well-defined
+semantics of the JVM, bytecode verifier and security manager. The stack canary is a mitigation for native binaries
+(Ch.~\ref{cap:binary}). (ref.\ \lec{2026-12-01}{01/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:11-2}]
+\textbf{(a)}. The mechanism that protects memory (exception instead of illegal access) introduces a different
+risk: a server that must run forever can stop. (ref.\ \lec{2026-12-01}{01/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:11-3}]
+\textbf{(c)}. The source is not always a return value: an analysis that only looks for assignments from input
+functions is not enough. (ref.\ \lec{2026-12-01}{01/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:11-4}]
+\textbf{(b)}. The servlet is hidden by the framework: there are no explicit read instructions, and sources are
+recognized from the annotations of the arguments. \code{@RestController} indicates that the operations of the class are
+triggered by network events. (ref.\ \lec{2026-12-01}{01/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:11-5}]
+\textbf{(a)}. This is why the methods that create prepared statements are among the sinks: if the string is tainted
+the attacker again controls what the statement does. (ref.\ \lec{2026-12-01}{01/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:11-6}]
+\textbf{(b)}. \code{bar} is no longer tainted and the vulnerability is not exploitable; only the color of the
+report changes. The tool does not lose the dangerous flow, but it also reports the harmless case: the output must always
+be analyzed. (ref.\ \lec{2026-12-01}{01/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:11-a1} -- outline]
+Buffer overflows and accesses to arbitrary locations disappear (memory safety), as do allocation and
+deallocation errors (garbage collector) and undefined and unspecified behaviors (well-defined semantics of the JVM);
+erroneous conditions raise exceptions; the bytecode verifier detects inconsistent bytecode; the security manager
+limits the actions of programs. What remains are the vulnerabilities described by the source--sink model: untrusted
+data (network, console, properties, files, environment variables, arguments from untrusted code) that reach a sink
+without filtering. Sinks: execution or interpretation of commands (operating system commands, SQL queries), output
+statements (system files, logs, servlet responses with XSS, files later read by other applications), object
+deserialization. Injections are detected with taint analysis; the defenses (prepared statements, validation,
+sanitization) correspond to statements that clean the taint. The availability problem of uncaught exceptions also
+remains. (ref.\ \lec{2026-12-01}{01/12})
+\end{solution}
+
+% =====================================================================
+\section{Reverse engineering and binary analysis (Ch.~\ref{cap:dynamic-analysis})}
+\label{sec:quiz-dynamic-analysis}
+% =====================================================================
+
+\begin{question}[lazy binding]\label{quiz:12-1}
+At the \textbf{first} call of a shared library function, what does the associated GOT entry contain?
+\begin{options}
+  \item The absolute address of the function, written by the compiler.
+  \item Zero: the call causes a segmentation fault handled by the kernel.
+  \item An address that points back into the PLT, which passes control to the dynamic linker for resolution; the
+        linker then writes the absolute address into the GOT.
+  \item The offset of the function in the library's ELF file.
+\end{options}
+\end{question}
+
+\begin{question}[RELRO]\label{quiz:12-2}
+Which statement about Full RELRO is correct?
+\begin{options}
+  \item It keeps lazy binding and makes read-only only the part of the GOT not tied to the PLT.
+  \item It resolves all symbols at startup and makes the whole GOT read-only, at the cost of a slower startup.
+  \item It randomizes the address of the GOT at every execution.
+  \item It encrypts the GOT entries.
+\end{options}
+\end{question}
+
+\begin{question}[reading the GOT]\label{quiz:12-3}
+Why is an attacker interested in \emph{reading} a GOT entry?
+\begin{options}
+  \item To obtain the source code of the function.
+  \item To disable lazy binding.
+  \item To discover the stack canary.
+  \item To derive the address of a libc function and hence the base of the library, bypassing ASLR (for
+        example in a return-to-libc).
+\end{options}
+\end{question}
+
+\begin{question}[more conversions than arguments]\label{quiz:12-4}
+What happens with \code{printf("\%d \%c \%s", num, c)}?
+\begin{options}
+  \item The compiler always rejects the code.
+  \item \code{printf} prints an empty string for \code{\%s}.
+  \item The behavior is undefined: \code{printf} does not know how many arguments it received and for \code{\%s} it
+        uses the next word on the stack as an address; the stack is read or, if the address is not readable, a crash occurs.
+  \item \code{printf} ignores the extra conversions.
+\end{options}
+\end{question}
+
+\begin{question}[the \code{\%x} conversion]\label{quiz:12-5}
+Why is the \code{\%x} conversion more convenient than \code{\%s} for reading the stack?
+\begin{options}
+  \item Because it imposes no constraints on the content of the word: it does not have to be a valid address.
+  \item Because it prints the word in signed decimal.
+  \item Because it is the only one that allows direct access to the arguments.
+  \item Because it writes the number of characters printed into memory.
+\end{options}
+\end{question}
+
+\begin{question}[the \code{\%n} conversion]\label{quiz:12-6}
+After \code{printf("Hello \%n and bye \%n", \&ctr1, \&ctr2)}, what are the values of \code{ctr1} and \code{ctr2}?
+\begin{options}
+  \item 0 and 0: \code{\%n} does not print anything.
+  \item 6 and 15.
+  \item 5 and 13.
+  \item The addresses of \code{ctr1} and \code{ctr2}.
+\end{options}
+\end{question}
+
+\begin{question}[disassemblers]\label{quiz:12-7}
+Which statement about disassemblers is correct?
+\begin{options}
+  \item Linear sweep (for example \code{objdump}) follows the control flow and skips data in the code.
+  \item Recursive traversal always decodes all the bytes of the code section.
+  \item Recursive traversal (for example IDA Pro, radare2) follows jumps and handles overlapping instructions, but
+        may fail to reach code that is reachable only through indirect jumps.
+  \item Disassembly is the exact inverse of the assembler and guarantees equivalence.
+\end{options}
+\end{question}
+
+\begin{question}[CFG]\label{quiz:12-8}
+What happens if a static analysis treats as complete a reconstructed CFG with missing edges for unresolved indirect
+jumps?
+\begin{options}
+  \item The analysis becomes unsound: the properties proved on the graph may not hold on the real executions that
+        go through the missing edges.
+  \item The analysis only produces extra false positives.
+  \item Nothing: the CFG is by definition an under-approximation.
+  \item The analysis becomes complete.
+\end{options}
+\end{question}
+
+\begin{question}[breakpoints]\label{quiz:12-9}
+Which statement about breakpoints is correct?
+\begin{options}
+  \item Hardware breakpoints replace the instruction with \code{int3}.
+  \item Software breakpoints use the registers \code{DR0}--\code{DR3}.
+  \item Hardware breakpoints are unlimited but slow.
+  \item Software breakpoints alter the bytes of the program (they are invasive) and can change the address
+        space; hardware ones use dedicated registers, limited in number.
+\end{options}
+\end{question}
+
+\begin{question}[ptrace and ltrace]\label{quiz:12-10}
+Which statement is correct?
+\begin{options}
+  \item \code{ptrace} allows several tracers to attach to the same tracee.
+  \item Each tracee can have only one tracer at a time; \code{ltrace}, based on \code{ptrace}, intercepts library
+        calls that go through the PLT.
+  \item \code{strace} is lightly intrusive and suitable for generic debugging.
+  \item To trace the kernel, gdb is used.
+\end{options}
+\end{question}
+
+\subsection*{Open questions}
+
+\begin{question}[format string and stack]\label{quiz:12-a1}
+Explain at a conceptual level why \code{printf(buffer)}, with \code{buffer} read from the user, makes it possible to
+read the stack and memory. What are the marker and direct argument access used for? Why does the lecturer insist on
+the stack layout, and how is the code fixed?
+\end{question}
+
+\begin{question}[static and dynamic]\label{quiz:12-a2}
+Compare static (disassembler, decompiler) and dynamic (debugger, tracer) analysis of binaries: what each one shows,
+how much it costs, what its limits are. Why is disassembly a best-effort problem?
+\end{question}
+
+\subsection{Solutions}
+
+\begin{solution}[Question~\ref{quiz:12-1}]
+\textbf{(c)}. It is the sequence of slide~8: \code{call} $\to$ \code{shared\_func@plt} $\to$ indirect jump to the GOT
+entry, which the first time points back into the PLT; the dynamic linker resolves the symbol and updates the GOT. From
+the second call on, execution goes directly to the function. (ref.\ \lec{2026-10-28}{28/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:12-2}]
+\textbf{(b)}. (a) describes Partial RELRO, which leaves the entries used for lazy binding writable. Full RELRO
+gives up lazy binding and prevents the exploits that require overwriting the table.
+(ref.\ \lec{2026-10-28}{28/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:12-3}]
+\textbf{(d)}. The GOT contains absolute addresses: reading it reveals the base of libc; writing it allows hijacking
+execution (for example by replacing the address of \code{printf} with that of \code{system}).
+(ref.\ \lec{2026-10-28}{28/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:12-4}]
+\textbf{(c)}. \code{printf} has a variable number of arguments and simply takes the following words. With fewer
+conversions than arguments, instead, nothing serious happens. (ref.\ \lec{2026-10-28}{28/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:12-5}]
+\textbf{(a)}. \code{\%x} prints the word as an unsigned hexadecimal integer; \code{\%s} interprets it as an address and
+often fails (unreadable address or missing terminator). (ref.\ \lec{2026-10-28}{28/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:12-6}]
+\textbf{(b)}. \code{\%n} writes the number of characters printed up to that point: 6 for ``\code{Hello }'', 6+9 for
+``\code{ and bye }'' (value from slide~18). (ref.\ \lec{2026-10-28}{28/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:12-7}]
+\textbf{(c)}. (a) attributes the strengths of recursive traversal to linear sweep; (b) is false for code reached
+only through indirect jumps; (d) is false: equivalence is not guaranteed and disassembly relies on heuristics.
+(ref.\ \lec{2026-10-28}{28/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:12-8}]
+\textbf{(a)}. The CFG should be an over-approximation of the possible flows; if edges are missing it no longer is, and
+the conclusions of the analysis are not guaranteed. (ref.\ \lec{2026-10-28}{28/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:12-9}]
+\textbf{(d)}. A software breakpoint replaces the instruction with \code{int3} (\code{SIGTRAP} on Linux); hardware
+ones on x86 use \code{DR0}--\code{DR3} for the addresses, \code{DR6} and \code{DR7} for status and control.
+(ref.\ \lec{2026-10-28}{28/10})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:12-10}]
+\textbf{(b)}. The single-tracer limit comes back in anti-debugging (Ch.~\ref{cap:protection}). \code{strace} is
+slow and very intrusive; for the kernel a different family of tools is used (Ftrace, trace-cmd).
+(ref.\ \lec{2026-11-24}{24/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:12-a1} -- outline]
+The user's input becomes the format string: the conversions it contains are executed and \code{printf} uses as
+``arguments'' the words it finds on the stack after the address of the format (\code{\%x} prints them). The buffer with
+the input is itself on the stack, a few words further on, so the attacker controls some of the words used as
+arguments. The marker (a recognizable value at the beginning of the input) is used to count how many words separate the
+arguments of \code{printf} from the beginning of the buffer; direct access to the $y$-th argument selects that word
+without consuming the previous ones and makes it possible to verify the index. In place of the marker one can put a
+readable address and have it interpreted as a string (arbitrary read); \code{\%n} instead writes to a writable address.
+Everything depends on the exact position of the words: if the layout changes even slightly (other variables, debugger)
+the index is no longer right. Fix: constant format strings, with the data as arguments (\code{printf("\%s", buffer)}).
+(ref.\ \lec{2026-10-28}{28/10}, \lec{2026-11-18}{18/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:12-a2} -- outline]
+Static: no execution, shows all the code as a reconstructed representation, is fast and automatic, but is
+best effort and incomplete on what depends on the runtime. Dynamic: runs the program and shows real values, stack
+and heap layout, registers and flags, but only for the chosen inputs; it is slower and interactive (where to stop,
+which inputs); the debugger is invasive, tracing less intrusive and less expensive. Disassembly is best effort because
+of: dense, variable-length instruction sets, overlapping instructions, data in the code (undecidable separation),
+indirect jumps and calls, missing information (names, types), function boundaries, pointer aliasing,
+self-modifying code. (ref.\ \lec{2026-10-28}{28/10}, \lec{2026-11-24}{24/11})
+\end{solution}
+
+% =====================================================================
+\section{Fuzzing, concolic execution and angr (Ch.~\ref{cap:fuzzing})}
+\label{sec:quiz-fuzzing}
+% =====================================================================
+
+\begin{question}[guarantees]\label{quiz:13-1}
+A fuzzing campaign reaches a very high line coverage without finding crashes. What can be concluded?
+\begin{options}
+  \item The program is free of bugs in the covered lines.
+  \item No guarantee: the right line can be reached without the input that triggers the bug; high coverage is
+        only a good indicator.
+  \item The program is free of exploitable vulnerabilities.
+  \item The campaign is useless and must be redone in black box.
+\end{options}
+\end{question}
+
+\begin{question}[AFL++]\label{quiz:13-2}
+How is AFL++ classified?
+\begin{options}
+  \item White box, generation-based, smart.
+  \item Black box, model-based, dumb.
+  \item Grey box, coverage-guided, usually mutation-based: it keeps the inputs that discover new edges.
+  \item White box, because it uses symbolic execution on every input.
+\end{options}
+\end{question}
+
+\begin{question}[oracle]\label{quiz:13-3}
+Which of these problems requires an \textbf{oracle} to be detected by the fuzzer?
+\begin{options}
+  \item A crash with a segmentation fault.
+  \item A hang.
+  \item A memory error reported by ASan.
+  \item A wrong result, for example an incorrectly computed sum.
+\end{options}
+\end{question}
+
+\begin{question}[saved\_crashes]\label{quiz:13-4}
+In the AFL++ statistics \code{saved\_crashes} is 100. What does it mean?
+\begin{options}
+  \item 100 crash-inducing inputs have been saved, which may correspond to even a single bug: triage is
+        needed.
+  \item The program has 100 distinct bugs.
+  \item 100 distinct paths have been explored.
+  \item The fuzzer stopped after 100 crashes.
+\end{options}
+\end{question}
+
+\begin{question}[corpus minimization]\label{quiz:13-5}
+What does \code{afl-cmin} do?
+\begin{options}
+  \item It reduces a single crash-inducing input.
+  \item It removes from the corpus the files that do not increase coverage, which only slow down fuzzing.
+  \item It compresses the output folder.
+  \item It merges the corpora of several parallel instances.
+\end{options}
+\end{question}
+
+\begin{question}[gcov and lcov]\label{quiz:13-6}
+Which statement about gcov and lcov in fuzzing is correct?
+\begin{options}
+  \item They guide the mutations of AFL++ instead of the internal metric.
+  \item They are faster than the fuzzer's internal metric.
+  \item They work only on binaries without source.
+  \item They evaluate the campaign (for example by re-running the queue on a build with \code{--coverage}) but do not
+        guide it: they are more precise, but much slower.
+\end{options}
+\end{question}
+
+\begin{question}[in-process]\label{quiz:13-7}
+What is the trade-off of in-process fuzzing (libFuzzer)?
+\begin{options}
+  \item It is slower, but the state is always clean.
+  \item It is much faster because it does not recreate the process for every input, but the state may not stay clean
+        and the harness is harder to write and maintain.
+  \item It does not require any harness.
+  \item It works only with input from files.
+\end{options}
+\end{question}
+
+\begin{question}[concolic]\label{quiz:13-8}
+In the example of slide~31 (\code{success()} only if \code{input[0]=='P'} and \code{input[1]=='K'}), after the run with
+\code{"AA"}, which input is obtained by negating the observed condition and keeping the second byte?
+\begin{options}
+  \item \code{"AK"}
+  \item \code{"KP"}
+  \item \code{"PA"}
+  \item \code{"PK"}, always already at the second run.
+\end{options}
+\end{question}
+
+\begin{question}[limits of concolic]\label{quiz:13-9}
+In which case does concolic execution also get stuck and fall back on concrete values?
+\begin{options}
+  \item A comparison with a constant magic value.
+  \item A branch taken only if the hash of a value equals a fixed string: negating it would require inverting the
+        hash function.
+  \item A condition made of two clauses in AND.
+  \item A loop with a known number of iterations.
+\end{options}
+\end{question}
+
+\begin{question}[angr components]\label{quiz:13-10}
+In angr, which component represents symbolic expressions and constraints and acts as the interface to the SMT solver (Z3)?
+\begin{options}
+  \item Claripy.
+  \item CLE.
+  \item PyVEX.
+  \item SimOS.
+\end{options}
+\end{question}
+
+\subsection*{Open questions}
+
+\begin{question}[fuzzing and concolic]\label{quiz:13-a1}
+Describe the workflow of concolic analysis and explain why fuzzing and concolic execution are complementary (driller).
+Where do both get stuck?
+\end{question}
+
+\begin{question}[evil fuzzing]\label{quiz:13-a2}
+Why is fuzzing \emph{dual use}? What countermeasures exist (anti-fuzzing, context checks) and why are they not
+enough? What is, according to the lecturer, the real defense?
+\end{question}
+
+\subsection{Solutions}
+
+\begin{solution}[Question~\ref{quiz:13-1}]
+\textbf{(b)}. A point stressed by the lecturer: fuzzing gives no guarantees, and high coverage does not guarantee the
+absence of bugs; it is, however, a better confidence indicator than low coverage. (ref.\ \lec{2026-11-24}{24/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:13-2}]
+\textbf{(c)}. The lightweight feedback comes from compile-time instrumentation. In practice the most widely used
+fuzzers are dumb, mutational, grey box. (ref.\ \lec{2026-11-24}{24/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:13-3}]
+\textbf{(d)}. Crashes, hangs and sanitizer reports are visible by themselves; an unexpected output requires an oracle
+(assertions, differential testing). The lecturer's example is precisely an object that checks the sum.
+(ref.\ \lec{2026-11-24}{24/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:13-4}]
+\textbf{(a)}. \code{saved\_crashes} and \code{saved\_hangs} count inputs, not bugs or paths (slide~18).
+(ref.\ \lec{2026-11-24}{24/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:13-5}]
+\textbf{(b)}. (a) describes \code{afl-tmin}. One way of working: fuzz, minimize the corpus, fuzz again.
+(ref.\ \lec{2026-11-24}{24/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:13-6}]
+\textbf{(d)}. gcov adds a lot of code to the executable, which is why it is not integrated into fuzzers; it serves as
+external feedback, mainly for the developer. (ref.\ \lec{2026-11-25}{25/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:13-7}]
+\textbf{(b)}. Classic fuzzers create and terminate a process for every input: clean state but many wasted resources.
+(ref.\ \lec{2026-11-24}{24/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:13-8}]
+\textbf{(c)}. Run~1: \code{"AA"} observes \code{input[0] != 'P'}; negating it gives \code{"PA"}. Run~2:
+\code{input[1] != 'K'} is negated and the solver proposes \code{"PK"}, which reaches \code{success()} at the third run.
+(ref.\ \lec{2026-11-25}{25/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:13-9}]
+\textbf{(b)}. The hash function is designed not to be invertible. Magic values (a) are precisely the case in which
+concolic execution helps the fuzzer; compound conditions (c) are negated as a whole and solvers handle them well.
+(ref.\ \lec{2026-11-25}{25/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:13-10}]
+\textbf{(a)}. CLE loads the binary (abstract address space), PyVEX translates machine code into VEX IR,
+SimOS models the operating system (SimProcedures). (ref.\ \lec{2026-11-25}{25/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:13-a1} -- outline]
+The program is run on a concrete input, recording the symbolic constraints along the path followed; a branch
+condition is negated and the SMT solver provides a new input that takes the alternative branch; the program is re-run
+and the process repeats; when the constraints become too hard, concrete values are used (concretization). The fuzzer
+explores many inputs efficiently but rarely guesses a magic value or a checksum; concolic execution ``knows'' which
+input is needed. Driller: take an input that reaches the branch, collect the constraints, solve, and the new input
+enters the fuzzer's corpus. Common limit: constraints intractable for the solver, such as a comparison on the hash of a
+value. (ref.\ \lec{2026-11-25}{25/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:13-a2} -- outline]
+Attackers use the same tools: bug found $\to$ crash reproduced $\to$ vulnerability assessed $\to$
+possible exploit (DoS if the crash can be triggered; exploitation depending on the vulnerability). Anti-fuzzing: checks
+on timing, processes, threads (for example a login function called many times per second), rarely used because they
+cost performance. Context checks: rate limiting, firewalls, least privilege, IPS. No measure prevents
+fuzzing one's own copy of the program and none fixes the bug: the real defense is to check the code better.
+(ref.\ \lec{2026-11-25}{25/11})
+\end{solution}
+
+% =====================================================================
+\section{Software protection (Ch.~\ref{cap:protection})}
+\label{sec:quiz-protection}
+% =====================================================================
+
+\begin{question}[MATE]\label{quiz:14-1}
+Why are DEP, ASLR and stack canaries not enough against a Man-at-the-End attacker?
+\begin{options}
+  \item Because the MATE acts only on data in transit.
+  \item Because the MATE owns the device and the operating system: it can disable them or recompile; protections
+        inside the software are needed, which delay the attack.
+  \item Because they work only on 32-bit systems.
+  \item Because the MATE uses only static analysis.
+\end{options}
+\end{question}
+
+\begin{question}[economics]\label{quiz:14-2}
+In the euro/day chart of the economics of attacks, which protection acts by \textbf{reducing the gain} instead of
+lengthening the construction of the attack?
+\begin{options}
+  \item Obfuscation.
+  \item Anti-reverse engineering.
+  \item Anti-tampering.
+  \item Diversification.
+\end{options}
+\end{question}
+
+\begin{question}[Collberg's criteria]\label{quiz:14-3}
+In Collberg's criteria, \emph{resilience} measures:
+\begin{options}
+  \item how hard the code becomes for a human to understand;
+  \item how well the transformation resists automatic deobfuscators (effort to build them plus effort to run them);
+  \item how well the protected code blends in with the rest of the program;
+  \item the time and space overhead.
+\end{options}
+\end{question}
+
+\begin{question}[opaque predicate]\label{quiz:14-4}
+How is the opaque predicate $(x\cdot(x+1)) \bmod 2 = 0$ removed with an SMT solver?
+\begin{options}
+  \item The solver is asked whether the predicate is satisfiable: if so, the false branch is dead.
+  \item The program is run with many inputs until the solver terminates.
+  \item The solver is asked whether the \emph{negation} is satisfiable: it is \emph{unsat}, so the predicate is always
+        true and the alternative branch is dead and is removed.
+  \item It cannot be done: arithmetic opaque predicates have high resilience.
+\end{options}
+\end{question}
+
+\begin{question}[control flow flattening]\label{quiz:14-5}
+Which statement about control flow flattening is correct?
+\begin{options}
+  \item It makes any analysis impossible, including dynamic analysis.
+  \item It eliminates the original basic blocks.
+  \item It turns direct jumps into calls to a branch function.
+  \item A dispatcher chooses the next block based on state variables, forcing dynamic analysis;
+        symbolic execution can, however, reconstruct the original CFG (deflattening).
+\end{options}
+\end{question}
+
+\begin{question}[virtualization]\label{quiz:14-6}
+In virtualization obfuscation, what are \emph{superoperators} used for?
+\begin{options}
+  \item To make it harder to reconstruct the mapping between virtual and real instructions, because one virtual
+        instruction translates into a sequence of real instructions.
+  \item To run the code on multiple cores.
+  \item To encrypt the bytecode on disk.
+  \item To detect the debugger.
+\end{options}
+\end{question}
+
+\begin{question}[just-in-time]\label{quiz:14-7}
+What is a cost of just-in-time opcode generation?
+\begin{options}
+  \item It requires a remote server that is always reachable.
+  \item It requires writable and executable memory, which violates W\^{}X (or requires \code{mprotect}) and is not
+        allowed on iOS.
+  \item It makes memory dumps impossible.
+  \item It works only with Java code.
+\end{options}
+\end{question}
+
+\begin{question}[white-box cryptography]\label{quiz:14-8}
+In \emph{code lifting} against a white-box implementation, the attacker:
+\begin{options}
+  \item extracts the key byte by byte by correlating execution traces;
+  \item injects a fault in a final round and compares correct and faulty outputs;
+  \item does not extract the key: it uses the whole implementation as an oracle, extracting the routine and calling it
+        from its own program;
+  \item replaces the lookup tables with those of another scheme.
+\end{options}
+\end{question}
+
+\begin{question}[code guards]\label{quiz:14-9}
+Why must the reactions of code guards be delayed?
+\begin{options}
+  \item To reduce overhead.
+  \item Because integrity checks take a long time.
+  \item To allow the user to save their work.
+  \item Because if the crash comes right after the check the attacker immediately traces it back to the guard; if it
+        comes later, the attacker has to reconstruct the chain backward.
+\end{options}
+\end{question}
+
+\begin{question}[anti-debugging]\label{quiz:14-10}
+Why is self-debugging more effective than a simple dummy debugger attached to the program?
+\begin{options}
+  \item Because part of the application code is executed in the internal debugger: detaching it, the program is
+        missing pieces.
+  \item Because it uses hardware breakpoints.
+  \item Because it prevents static analysis.
+  \item Because \code{ptrace} allows several tracers at the same time.
+\end{options}
+\end{question}
+
+\subsection*{Open questions}
+
+\begin{question}[criteria and layering]\label{quiz:14-a1}
+Present Collberg's four criteria and two examples of conflict between criteria. Why is a single protection usually
+not enough, and which combinations work well? Mention the Skype example.
+\end{question}
+
+\begin{question}[software attestation]\label{quiz:14-a2}
+What is the difference between code guards and software attestation? Which attacks are they vulnerable to, and why
+is the correctness of execution harder to attest than integrity?
+\end{question}
+
+\subsection{Solutions}
+
+\begin{solution}[Question~\ref{quiz:14-1}]
+\textbf{(b)}. The mitigations are meant against a remote attacker who does not control the configuration of the
+machine. (a) describes the man-in-the-middle. The goal against the MATE is to delay and discourage, not to prevent.
+(ref.\ \lec{2026-11-25}{25/11})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:14-2}]
+\textbf{(d)}. Anti-reverse engineering, obfuscation and anti-tampering lengthen the construction and push it forward
+in time; diversification limits the copies affected (it reduces the gain), renewability interrupts exploitation.
+(ref.\ \lec{2026-12-02}{02/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:14-3}]
+\textbf{(b)}. (a) is potency, (c) stealth, (d) cost. (ref.\ \lec{2026-12-02}{02/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:14-4}]
+\textbf{(c)}. An opaque predicate is a claim (``always true''); the solver verifies it by looking for a counterexample.
+Arithmetic opaque predicates have high potency but low resilience: (d) is false. (ref.\ \lec{2026-12-02}{02/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:14-5}]
+\textbf{(d)}. Basic blocks can remain intact or be split, and the order is reconstructed with the debugger
+(dynamic analysis, much more expensive) or with symbolic execution. (c) describes branch functions.
+(ref.\ \lec{2026-12-02}{02/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:14-6}]
+\textbf{(a)}. A one-to-one mapping is too easy to reconstruct, even automatically with dynamic analysis.
+(ref.\ \lec{2026-12-02}{02/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:14-7}]
+\textbf{(b)}. The ``unpacked'' code, on the other hand, can be copied from memory, if the right point for the
+breakpoint is found: (c) is false. (ref.\ \lec{2026-12-02}{02/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:14-8}]
+\textbf{(c)}. (a) is DCA, (b) DFA. Countermeasures to code lifting: external encodings and binding to the device;
+the lecturer adds distributing the cryptographic code across different points of the application.
+(ref.\ \lec{2026-12-02}{02/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:14-9}]
+\textbf{(d)}. The reactions (graceful degradation, faults, crashes) can also be delegated to remote servers. The
+lecturer's example: a cracked game that becomes slower and slower. (ref.\ \lec{2026-12-02}{02/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:14-10}]
+\textbf{(a)}. It exploits the limit of a single tracer per tracee; a dummy debugger is easily detached and one's
+own attached. With self-debugging the attacker has to reverse engineer the tracer and reconstruct
+the application. (ref.\ \lec{2026-12-02}{02/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:14-a1} -- outline]
+Potency (difficulty for a human), resilience (resistance to automatic deobfuscators), stealth (how well the protection
+blends in with the rest: a recognizable protection points to the asset), cost (time and space overhead). Conflicts:
+high potency and low resilience (arithmetic opaque predicates, MBA, eliminated by solvers); high resilience and high
+cost (virtualization). The goal is to delay: several protections, even on the same code, are much more effective;
+obfuscation (delays understanding) and anti-tampering (delays modifications) are complementary, and it is advisable to
+use remote techniques if possible; obfuscation on top of obfuscation may work poorly. Skype: many obfuscated integrity
+checks, executed randomly and protecting each other, which had to be removed all together, while new
+versions came out in less than a month. (ref.\ \lec{2026-12-02}{02/12})
+\end{solution}
+
+\begin{solution}[Question~\ref{quiz:14-a2} -- outline]
+In code guards, hash computation, verification and reaction are all inside the application: the correct values are in
+the code and can be read and bypassed; split memory makes the checksums read the original code while the CPU
+executes the modified one. Remedy: layered and overlapping guards. In software attestation (without secure
+hardware) the verifier is on a trusted server that keeps the correct values; the reaction messages still have to be
+protected, and it is vulnerable to dynamic code injection (with debuggers) and to the parallel execution of an
+untampered copy (cloning attack). It is assumed that correct binaries imply correct behavior; attesting the
+correctness of execution would require a formal model of the behavior, usually not available: the
+approaches (execution times, likely invariants, branch order) increase the delay but do not guarantee it.
+(ref.\ \lec{2026-12-02}{02/12})
+\end{solution}

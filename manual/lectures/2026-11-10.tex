@@ -1,0 +1,64 @@
+% =====================================================================
+\lecture{10/11/2026}{Program slicing and symbolic execution}
+  {Prof.~Riccardo Sisto}
+  {over- and under-approximation recap; program slicing and cone of influence; symbolic execution
+   $(cs, \sigma, \pi)$ and SMT solvers; step-by-step example with Z3; forward and backward execution; angr;
+   path explosion and SMT limits; concolic execution (announced)}
+\label{lec:2026-11-10}
+% =====================================================================
+
+\begin{note}[Source]
+Automatic transcript of the recording (\code{20261110\_lecture\_17}), revised. Slides: \emph{08-StaticAnalysis},
+slides~38--46, with a mention of slide~47. Two short stretches (about 00:26 and 00:49) are ASR noise. During the
+demo the lecturer used the online Z3 demonstrator: the scripts typed are not on the slides and are described only
+in words.
+\end{note}
+
+\section{Summary}
+Last part of the static analysis techniques (Ch.~\ref{cap:static-analysis}). After recalling the approximations of
+\lec{2026-11-04}{04/11}, the lecturer presents \textbf{program slicing} (a non-deterministic over-approximating
+program built from the \textbf{cone of influence}) and then \textbf{symbolic execution}: a state of control state,
+symbolic variable map and \textbf{path predicate}, with an \textbf{SMT solver} deciding which branches are feasible
+and whether an assertion can fail, shown step by step with Z3. It ends with the limits of the technique;
+\textbf{concolic execution} is postponed to the next lecture.
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Recap of abstraction and approximations} (Sec.~\ref{sec:sa-approximations}).
+  \item \textbf{Program slicing}: cone of influence, removal of irrelevant variables and statements, decisions
+        turned into non-deterministic choices; the vector-merge example of slide~39 (Sec.~\ref{sec:sa-slicing}).
+  \item \textbf{Symbolic execution}: state $(cs, \sigma, \pi)$, satisfiability checks on both branches, the model
+        returned by the solver gives the failing inputs (Sec.~\ref{sec:sa-symbolic}).
+  \item \textbf{Step-by-step example with Z3}: the assertion \code{x-y != 0} fails on the \code{a==x} branch
+        (Sec.~\ref{sec:sa-symbolic}).
+  \item \textbf{Forward and backward execution; angr}, to be used in a later lab (Sec.~\ref{sec:sa-symbolic},
+        Sec.~\ref{sec:fuzz-angr}).
+  \item \textbf{Limits}: loops and path explosion, decidability and cost of SMT theories (slide~45), data
+        structures, function calls, external libraries (Sec.~\ref{sec:sa-symbolic}).
+  \item \textbf{Concolic execution} only announced (Sec.~\ref{sec:sa-concolic}).
+\end{itemize}
+
+\section{Remarks from class}
+\begin{itemize}
+  \item Q\&A: in the slicing example \code{MAX} is a \textbf{constant}, not a variable, so it stays in the slice
+        (it is needed by the loop conditions).
+  \item Q\&A: for an if-else, two satisfiability checks are made, one on the condition and one on its negation.
+  \item If you only look for a violation, you can stop at the first one: it is already the counterexample.
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item The Z3 scripts of the demo are not on the slides: the constraints reported are reconstructed from the
+        spoken lecture. While checking the assertion the lecturer first tries \code{x-y < 0} and \code{x-y > 0} by
+        mistake and then corrects himself; the conclusion (assertion violated on the \code{a==x} branch) is
+        consistent with slides~42--43.
+  \item The model values shown by Z3 (all 0 for the \code{a==x} branch; $a_0 = a = 1$ for the other) are only in
+        the spoken lecture.
+  \item The lecturer's comment on the theory table (``only addition and equality: decidable but very complex'')
+        should be compared with slide~45 (Presburger: EXP with quantifiers, NP-complete without).
+  \item Backward symbolic execution is mentioned only orally.
+  \item The lecture stops before concolic execution: slide~47 is only announced; the next one should start from
+        there (slides~47--51), followed by the tools (slide~52 onward).
+\end{itemize}
+\end{tocheck}

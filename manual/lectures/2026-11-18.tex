@@ -1,0 +1,115 @@
+% =====================================================================
+\lecture{18/11/2026}{C vulnerabilities: format strings, file system, tainted input; lab tools}
+  {Prof.~Riccardo Sisto}
+  {first CTF challenge (ProVerif) and PVS-Studio license; hidden arithmetic (\code{calloc}, conversions); fixing
+   the integer demos; format string (CWE-134); path traversal (CWE-22); chroot jail; tainted sources and
+   sockets; CERT C, ISO/IEC TS 17961, MISRA C; Flawfinder and PVS-Studio; false positives}
+\label{lec:2026-11-18}
+% =====================================================================
+
+\begin{note}[Source]
+Automatic transcript of the recording, revised. Slides: \emph{09-CVulnerabilities}, slides~34--45 (end of the
+deck). The final part on the tools (from about 01:52) has no slides of its own: the lecturer recalls the tool
+table and the TPR/FPR diagram of \emph{08-StaticAnalysis} (slides~59 and~58, covered on \lec{2026-11-11}{11/11})
+and then works with the tools in the terminal and the browser. The code examples shown in class (CWE pages,
+sample programs, CERT website, NIST benchmark) are not on the slides and are described in words. The ``Thank
+you'' at the start of the transcript (00:00:00) is an ASR hallucination.
+\end{note}
+
+\section{Summary}
+The lecture completes the C vulnerabilities deck (Ch.~\ref{cap:vuln-c}): two ``hidden'' integer operations and
+the fixes to the demos of \lec{2026-11-17}{17/11}, then \textbf{format strings} (CWE-134), \textbf{file system}
+vulnerabilities (path traversal, chroot jail without \code{chdir}), \textbf{tainted data sources} and the main
+\textbf{guidelines and standards} for secure C. In the last half hour the lecturer introduces the tools of the
+next day's lab (Ch.~\ref{cap:lab-4}), \textbf{Flawfinder} and \textbf{PVS-Studio}, insisting that the student's
+task is to tell true positives from false positives.
+
+\section{Practical notices}
+\begin{itemize}
+  \item \textbf{First CTF challenge}: the series of challenges giving extra points (rules in
+        Ch.~\ref{cap:exam-format}) is about to start. The first is a \textbf{ProVerif challenge}: find a way to
+        attack a system by breaking the cryptographic protocol it uses. It is published \textbf{tomorrow (19/11)
+        after the lab}, and there is \textbf{one week} to solve it: time runs out before the following
+        Thursday's lab (``a week minus a few hours''). More challenges will follow.
+  \item The challenge \textbf{rules} will arrive by \textbf{email}, in a document the lecturer expects to be
+        self-explanatory; questions go to the \textbf{Slack} workspace. The instructions may arrive earlier, but
+        the challenge itself will be available only at the end of the lab.
+  \item \textbf{C static analysis lab} (Ch.~\ref{cap:lab-4}): the first group does it tomorrow, the other the
+        following week. Two tools: Flawfinder (free, no license) and \textbf{PVS-Studio}, which needs a license.
+        After this year's licensing problems, the lecturer obtained an \textbf{educational license} in his name,
+        shared with the course students.
+  \item \textbf{PVS-Studio license rules}: course students may use it \textbf{only for the course's teaching
+        activities}; sharing it with others is forbidden. The lecturer warns that there are checks.
+  \item \textbf{Projects}: applications for the lecturer's projects by \textbf{the end of this week}; assignments
+        and starting material will be communicated next week.
+  \item All the \textbf{examples seen in class} on C vulnerabilities are available in a zip file in the materials
+        section of the teaching portal.
+\end{itemize}
+
+\begin{exam}[stressed in class]
+\begin{itemize}
+  \item Secure programming rule for format strings: always use \textbf{constant format strings}; parts not known
+        statically must be passed as arguments, never inserted in the format.
+  \item A path traversal check that verifies only the path prefix, or looks for \code{../} only at the start, is
+        not enough.
+  \item After \code{chroot(dir)} you need \code{chdir("/")}: \code{chroot} does not change the working directory.
+  \item Distinguishing \textbf{local} and \textbf{remote} tainted sources serves to assess the severity of a
+        vulnerability.
+  \item Any tool (even an LLM) produces false positives: recognizing true and false positives, with the
+        techniques seen (vulnerability conditions, taint analysis), is the central task of the lab.
+\end{itemize}
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Hidden arithmetic} (slide~34): the multiplication inside \code{calloc}, not guaranteed to be
+        checked by the standard, and the implicit unsigned subtraction; fixes for demo~3 (\code{n <= sizeof(user)})
+        and demo~1 (\code{calloc}) (Sec.~\ref{sec:vc-integers}).
+  \item \textbf{Format string (CWE-134)} with the \code{printWrapper} and \code{suggestion} examples
+        (Sec.~\ref{sec:vc-format}).
+  \item \textbf{Path traversal (CWE-22, 23, 36)} with prefix-check examples, and the \textbf{chroot jail} without
+        \code{chdir} (Sec.~\ref{sec:vc-filesystem}).
+  \item \textbf{Tainted data sources}: local vs.\ remote, RPC, sockets; the TCP server example
+        (Sec.~\ref{sec:vc-tainted}).
+  \item \textbf{Guidelines and standards}: CWE, SEI CERT C (rules, recommendations, priorities, DCL30-C), ISO/IEC TS
+        17961, MISRA C (Sec.~\ref{sec:vc-standard}).
+  \item \textbf{Flawfinder and PVS-Studio} in practice, on a non-compiling file and on a NIST benchmark case
+        (Sec.~\ref{sec:vc-tools}, Ch.~\ref{cap:lab-4}).
+  \item \textbf{False positives and the analyst's role}: Flawfinder high TPR and FPR, PVS-Studio few false positives
+        but false negatives (Sec.~\ref{sec:sa-tool}).
+\end{itemize}
+
+\section{Remarks from class}
+\begin{itemize}
+  \item The lecturer adds, beyond the slide, that \code{chroot} works only for the superuser, which makes the
+        missing jail more a configuration than a code vulnerability.
+  \item With this lecture the study of C code vulnerabilities is closed: the most serious ones were seen, many in
+        the CWE Top~25; some Top~25 entries were skipped because they are design, not code, weaknesses.
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item The \emph{09-CVulnerabilities} deck ends at slide~45 and has been completed. The tool slides are not in
+        this deck: they are slides~52--61 of \emph{08-StaticAnalysis}, covered on 11/11; here only slide~59 (tool
+        table) and~58 (TPR/FPR diagram) are recalled. The rest of the tool part is a live demo.
+  \item Typo in the slides: slide~36 gives ``CWE-343'' for the chroot jail, while the title of slide~39 says
+        ``CWE-243'' (and the lecturer says ``CWE 243'').
+  \item Fix for demo~3: the transcript also hints at using an unsigned type for the offset (``for the offset to
+        use a non-sign''), in an unclear passage; the only explicit fix is the check \code{n <= sizeof(user)}.
+  \item \code{chroot} without privileges: the lecturer says it ``fails silently''; to be checked on the man page
+        (return value) before stating it as a rule.
+  \item TCP server example (about 01:20--01:23): the transcript is confused about which branch handles the error
+        and what exactly is wrong; the meaning is an error handling that does not stop processing.
+  \item CERT priority values (scale 1--27, DCL30-C with medium priority and ``level 6'' according to the ASR,
+        priority 18 for signed overflow) and the L1--L3 thresholds: only from the spoken lecture and the website
+        shown in class, not from the slides. The DCL30-C passage (about 01:40) is very repetitive in the
+        transcript.
+  \item Name of the PVS-Studio script: the ASR says ``pdsrun''; the example target is transcribed as
+        ``CWE1211''. Exact names to be checked in the lab text.
+  \item Line numbers of the Flawfinder example (32 for \code{gets}, 87 for \code{srand}, 29 and 44 for array and
+        \code{memcpy}, 63 for the good version) and the 3 hits: only from the transcript and the demo.
+  \item The NIST benchmark used is not explicitly named in class (slide~56 of 08-StaticAnalysis cites NIST SARD).
+  \item Meaningless ASR passages (about 00:31, 00:54, 01:52, 02:12, 02:20) were ignored.
+\end{itemize}
+\end{tocheck}

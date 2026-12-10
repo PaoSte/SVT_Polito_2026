@@ -1,0 +1,78 @@
+% =====================================================================
+\lecture{14/10/2026}{Forward, strong and weak secrecy; Secure SOME/IP; vulnerability classifications}
+  {Prof.~Riccardo Sisto}
+  {forward secrecy with phases; observational equivalence and strong secrecy; weak secrets; Secure SOME/IP; nature
+   of software vulnerabilities; bugs vs vulnerabilities; Seven Kingdoms; CWE Top 25; CWE Top 10 KEV}
+\label{lec:2026-10-14}
+% =====================================================================
+
+\begin{note}[Source]
+Reviewed automatic transcript of the recording (\code{20261014\_lecture\_10}). Slides: \emph{05-ProtocolVerification},
+slides~47--62 (end of the deck), then, after the break (about 01:13), \emph{06-SoftwareVulnerabilities},
+slides~1--23. The date is inferred from the recording's file name. Noisy audio; some stretches of the first part are
+transcribed without punctuation.
+\end{note}
+
+\section{Summary}
+The first part closes ProVerif (\lec{2026-10-13}{13/10}): phases express \textbf{forward secrecy};
+\textbf{observational equivalence} defines \textbf{strong secrecy} and lets one check that a secret is not
+\textbf{weak}; everything is shown with demos on the handshake and on a real case, \textbf{Secure SOME/IP}. After the
+break the introduction to \textbf{software vulnerabilities} starts: attack avenues, bugs vs vulnerabilities, CIA
+impact, and the first classifications (\textbf{Seven Kingdoms}, \textbf{CWE Top 25}, \textbf{CWE Top 10 KEV}).
+
+\section{Practical notices}
+\begin{itemize}
+  \item ProVerif lab: for the first group \textbf{tomorrow} (15/10), for the second group the following week.
+  \item The complete ProVerif model of Secure SOME/IP is in the course material, in the SOME/IP example folder
+        (about 230 lines, according to the lecturer).
+  \item The OWASP Top 10 classification will be completed in Sisto's next lecture; then the course moves to the
+        study of individual vulnerabilities and of the tools to find them.
+\end{itemize}
+
+\begin{exam}[stressed in class]
+\begin{itemize}
+  \item Know the vulnerabilities of the CWE Top 25 and the OWASP Top 10 and, for each class, be able to answer the
+        questions of slide~7 of \emph{06}: how it materializes, how it is exploited, what impact it has. For the
+        lecturer this is an excellent starting point, given that there are more than 1000 CWEs.
+  \item Distinguish bugs and vulnerabilities through required, permitted and possible behaviors.
+\end{itemize}
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Forward secrecy.} Two phases, long-term secrets revealed in phase~1; demo: revealing A's key material
+        keeps \code{s} secret, revealing B's breaks it (Sec.~\ref{sec:prot-phases}).
+  \item \textbf{Strong secrecy.} Observational equivalence, noninterference, \code{noninterf s}; the handshake
+        satisfies both simple and strong secrecy (Sec.~\ref{sec:prot-equivalence}).
+  \item \textbf{Weak secrets.} Offline guessing, the \code{hash(s)} example, \code{weaksecret} via phases and
+        equivalence; the output ``weak secret s is true'' means \code{s} is \emph{not} weak. According to the
+        lecturer, indistinguishability can also express properties not covered in the course (non-repudiation,
+        traceability) (Sec.~\ref{sec:prot-equivalence}).
+  \item \textbf{Secure SOME/IP.} In-vehicle protocol by Politecnico di Torino and IDG: threat model (car owner,
+        dishonest workshop), HSS, keys and certificates with access policies, handshake, verified secrecy and
+        mutual-authentication queries (Sec.~\ref{sec:prot-someip}).
+  \item \textbf{Nature of software vulnerabilities.} Interaction, inspection, indirect interaction, supply chain;
+        structural vs behavioral vulnerabilities; web apps (Sec.~\ref{sec:vuln-nature}).
+  \item \textbf{Bugs and vulnerabilities.} Required, permitted and possible behaviors, CIA impact, the questions the
+        course wants to answer (Sec.~\ref{sec:vuln-bug}).
+  \item \textbf{Seven Kingdoms.} The seven Fortify classes (with the \code{chroot} jail and TOCTOU examples)
+        (Sec.~\ref{sec:vuln-7k}).
+  \item \textbf{CWE Top 25 and KEV.} Methodology and 2025 list, On the Cusp, the KEV-based Top 10 and how it differs
+        from the Top 25: theoretical severity and real exploitation do not coincide, so check both lists
+        (Sec.~\ref{sec:vuln-top25}, Sec.~\ref{sec:vuln-kev}).
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item The code of the processes added in the demos (phase~1 revealing the key material) is not in the slides:
+        check against the distributed scripts.
+  \item Another tool cited as ``very popular, similar to ProVerif'' is transcribed unintelligibly (``the family'');
+        probably Tamarin, to be checked.
+  \item The ``other'' properties (non-repudiation, traceability) are only mentioned orally; the number of lines of
+        the SOME/IP model (200 or 230) is uncertain.
+  \item Some stretches are ASR noise (about 00:07:50, 00:33:30, 01:20:11, 02:18:50).
+  \item The lecture stops at slide~23 of \emph{06}; the OWASP Top 10 (slide~24 onward) is in Sisto's next lecture
+        (\lec{2026-10-21}{21/10}).
+\end{itemize}
+\end{tocheck}

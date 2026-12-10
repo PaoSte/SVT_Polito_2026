@@ -1,0 +1,259 @@
+% =====================================================================
+% Glossary and acronyms
+% =====================================================================
+\chapter{Glossary and acronyms}
+\label{cap:glossary}
+
+This appendix collects the key terms and acronyms of the course, each with a short definition, drawn from the chapters
+of the manual, and the reference chapter where it is explained in full.
+
+\begin{multicols}{2}
+\small
+\begin{description}[style=nextline, leftmargin=0.6em, itemsep=3pt]
+\item[Abstraction] simpler model $K^*=\alpha(K)$ of the system, which ignores state or paths not relevant to the property; it can be sound, complete or strongly preserving. Chs.~\ref{cap:formal-verif}, \ref{cap:static-analysis}.
+\item[ADV / ATE / AVA] Common Criteria assurance classes on Development (architecture, specifications, design, formal model of the policy), Tests (coverage, depth, independent testing) and Vulnerability Assessment (\code{AVA\_VAN}). Ch.~\ref{cap:certification}.
+\item[AFL++] maintained fork of AFL (American Fuzzy Lop): coverage-guided, mutation-based, grey box fuzzer, with compile-time instrumentation and edge feedback. Ch.~\ref{cap:fuzzing}.
+\item[angr] Python binary analysis framework (UC Santa Barbara): CFG, symbolic/concolic execution, driller, exploit generation; components CLE, PyVEX, SimEngine, SimOS, Claripy. Chs.~\ref{cap:fuzzing}, \ref{cap:lab-5}.
+\item[Anti-debugging] protection that prevents attaching a debugger, exploiting the fact that only one can be attached; the effective form is self-debugging with \code{ptrace}. Ch.~\ref{cap:protection}.
+\item[Anti-fuzzing] checks (timing, processes, rate limiting) to hinder whoever fuzzes a service; they do not fix the bug and do not prevent fuzzing one's own copy. Ch.~\ref{cap:fuzzing}.
+\item[Anti-tampering] protections that prevent, detect or react to unauthorized modifications of code or data; local (code guards) or remote (attestation). Ch.~\ref{cap:protection}.
+\item[ASan / sanitizer] instrumentation that makes memory errors visible at run time; its reports are one of the signals observed by the fuzzer. Ch.~\ref{cap:fuzzing}.
+\item[ASLR] Address Space Layout Randomization: random base addresses for stack, heap, libraries and PIE executables; forces the attacker to use leaks or brute force. Ch.~\ref{cap:binary}.
+\item[Assertion checking] verifying that an assertion on variables holds at a program point; typical use of data flow analysis and symbolic execution. Ch.~\ref{cap:static-analysis}.
+\item[Asset] something of value that must be protected; exposed by vulnerabilities, devalued by risk. Chs.~\ref{cap:assessment}, \ref{cap:va}.
+\item[AST] Abstract Syntax Tree: output of semantic analysis, together with the symbol table; basis of structural checkers. Ch.~\ref{cap:static-analysis}.
+\item[Attack potential] effort (skills, resources) required of the attacker to identify and exploit a vulnerability; measures the rigor of \code{AVA\_VAN} and decides the outcome of the PT in a certification. Ch.~\ref{cap:certification}.
+\item[Attack primitive] capability the attacker acquires by exploiting a vulnerability (setting variables, altering behavior, bypassing checks). Ch.~\ref{cap:binary}.
+\item[Attack reconstruction] ProVerif phase that, if resolution does not find a proof, explores the states looking for an attack; not exhaustive, it can yield false attacks. Ch.~\ref{cap:protocols}.
+\item[ATT\&CK (MITRE)] knowledge base of adversary tactics (goals) and techniques (how they are pursued), based on real-world observations; supports threat modelling. Ch.~\ref{cap:va}.
+\item[Auditing / review] series of formal meetings, white box and essentially manual, conducted by independent auditors to assess security and propose fixes. Ch.~\ref{cap:assessment}.
+\item[Authentication (correspondence)] ``A authenticates to B'': every time B believes that A performed an action, A really performed it; in ProVerif expressed with events and \code{==>}. Ch.~\ref{cap:protocols}.
+\item[AV / AC / AT / PR / UI] CVSS base exploitability metrics: Attack Vector, Attack Complexity, Attack Requirements, Privileges Required, User Interaction. Ch.~\ref{cap:assessment}.
+\item[Basic block] sequence of consecutive instructions with no jumps inside it; node of the CFG. Chs.~\ref{cap:formal-spec}, \ref{cap:dynamic-analysis}.
+\item[BDD] Binary Decision Diagram: symbolic representation of states and transitions in symbolic state exploration (nuSMV). Ch.~\ref{cap:formal-verif}.
+\item[Behavior hijacking] the vulnerable software behaves differently from what the programmer intended, according to the attacker's will; impact on integrity. Ch.~\ref{cap:vulnerabilities}.
+\item[Black / white / grey box] analysis respectively with no information on the system (like a real attacker), with all the information, or with part of it. Chs.~\ref{cap:assessment}, \ref{cap:va}.
+\item[Branch function] obfuscation that turns direct jumps into calls to a function that computes the destination; degrades static disassemblers. Ch.~\ref{cap:protection}.
+\item[Broken Access Control] first category of the OWASP Top 10:2025: missing or bypassable access control. Ch.~\ref{cap:vulnerabilities}.
+\item[Buffer overflow] writing (or reading) beyond the bounds of a buffer on the stack, BSS or heap; allows overwriting variables, return addresses or function pointers (CWE-121, 122, 125). Chs.~\ref{cap:binary}, \ref{cap:vuln-c}.
+\item[Bug] violation of a functional requirement (the software does not do what it should); not all bugs are vulnerabilities and vice versa. Chs.~\ref{cap:assessment}, \ref{cap:vulnerabilities}.
+\item[Call graph (CG)] graph with one node per function and an edge to every function it can call. Chs.~\ref{cap:static-analysis}, \ref{cap:dynamic-analysis}.
+\item[Calling convention] rules by which caller and callee pass arguments, return address and return value (stack on 32 bit; registers RDI, RSI, \ldots{} with the System V ABI on 64 bit). Ch.~\ref{cap:binary}.
+\item[CAPEC] Common Attack Pattern Enumeration and Classification: dictionary of common attack patterns with challenges, techniques and mitigations. Ch.~\ref{cap:va}.
+\item[CC (Common Criteria)] ISO/IEC 15408 standard for evaluating and certifying the security of IT products, born from the merger of national standards; defines criteria, not process or methodology. Ch.~\ref{cap:certification}.
+\item[CCRA] CC Recognition Arrangement: mutual recognition agreement for certificates between authorizing nations (which produce certificates) and consuming nations. Ch.~\ref{cap:certification}.
+\item[CEM] Common Methodology for IT Security Evaluation: standard accompanying the CC with the minimum actions of the evaluators. Ch.~\ref{cap:certification}.
+\item[CFF] Control Flow Flattening: obfuscation that replaces the original control flow with a dispatcher that chooses the next block based on state variables. Ch.~\ref{cap:protection}.
+\item[CFG] Control Flow Graph: directed graph with basic blocks as nodes and control flows as edges; over-approximation of the real flows. Chs.~\ref{cap:formal-spec}, \ref{cap:static-analysis}, \ref{cap:dynamic-analysis}.
+\item[chroot jail] confinement to a subtree of the file system; ineffective unless the working directory is also changed with \code{chdir("/")}. Chs.~\ref{cap:vulnerabilities}, \ref{cap:vuln-c}.
+\item[Claripy] angr component that represents symbolic expressions and constraints and passes them to the solver (Z3). Ch.~\ref{cap:fuzzing}.
+\item[CLE] CLE Loads Everything: angr loader that simulates loading the executable and libraries without running anything. Ch.~\ref{cap:fuzzing}.
+\item[Client-server code splitting] online protection: the sensitive part of the code runs on a trusted server, interleaved with the client code. Ch.~\ref{cap:protection}.
+\item[CNA] CVE Numbering Authority: organization that assigns CVE identifiers. Ch.~\ref{cap:va}.
+\item[Code guard] injected pieces of code that check the integrity of other parts of the program and react (with a delay) if they are tampered with; they should be layered. Ch.~\ref{cap:protection}.
+\item[Code lifting] attack on white-box cryptography: the whole implementation is used as an oracle without extracting the key. Ch.~\ref{cap:protection}.
+\item[Code mobility] online protection: parts of the code are missing from the binary and are downloaded from a trusted server only when needed. Ch.~\ref{cap:protection}.
+\item[Collberg's criteria] potency, resilience, stealth and cost: criteria for evaluating an obfuscation transformation, often in conflict with each other. Ch.~\ref{cap:protection}.
+\item[Completeness] property by which every formula true in the interpretation is a theorem (or every error found on the abstraction is real); without it one gets false positives or false negatives depending on the context. Chs.~\ref{cap:formal-verif}, \ref{cap:static-analysis}.
+\item[Concolic execution] mixed concrete and symbolic execution: the constraints of the followed path are recorded, a branch is negated and the SMT solver provides a new input; it concretizes when the constraints are too hard. Chs.~\ref{cap:static-analysis}, \ref{cap:fuzzing}.
+\item[Constructor / destructor] in ProVerif, functions that never fail (constructors) and functions defined by rewrite rules that may fail (destructors); they model ideal cryptographic primitives. Ch.~\ref{cap:protocols}.
+\item[Continuous fuzzing] fuzzing integrated into development: short runs on commits and pull requests, long campaigns, reproducers kept as regression tests (OSS-Fuzz, ClusterFuzzLite). Ch.~\ref{cap:fuzzing}.
+\item[Corpus / corpus minimization] set of the initial inputs and of those kept by the campaign; minimization removes the ones that do not increase coverage. Ch.~\ref{cap:fuzzing}.
+\item[Correspondence property] precedence relation between protocol events (authentication, data integrity); non-injective or injective. Ch.~\ref{cap:protocols}.
+\item[Counterexample] run (or state) that violates the property, returned by the model checker when it answers FALSE. Ch.~\ref{cap:formal-verif}.
+\item[Coverage] measure of the parts of the program reached (line, branch, edge, basic block); approximates the effectiveness of fuzzing but does not guarantee the absence of bugs. Ch.~\ref{cap:fuzzing}.
+\item[CVE] Common Vulnerabilities and Exposures: program run by MITRE that assigns a unique identifier to every published vulnerability, with a CVE Record. Chs.~\ref{cap:assessment}, \ref{cap:va}.
+\item[CVSS] Common Vulnerability Scoring System (FIRST): severity in $[0,10]$ computed from a vector of metrics; in 4.0, Base, Threat, Environmental, Supplemental groups. Chs.~\ref{cap:assessment}, \ref{cap:va}.
+\item[CWE] Common Weakness Enumeration (MITRE): hierarchical catalog of weaknesses, with consequences, mitigations and detection methods. Chs.~\ref{cap:assessment}, \ref{cap:vulnerabilities}.
+\item[CWE Top 25] periodic MITRE list of the 25 most dangerous weaknesses, computed on frequency and severity of the CVEs in NVD; accompanied by the ``On the Cusp'' list. Ch.~\ref{cap:vulnerabilities}.
+\item[CWE Top 10 KEV] MITRE list of the 10 CWEs most present in CISA's KEV catalog, i.e.\ among the vulnerabilities actually exploited. Ch.~\ref{cap:vulnerabilities}.
+\item[D3FEND (MITRE)] knowledge graph (ontology) of countermeasure techniques, linked to attack techniques. Ch.~\ref{cap:va}.
+\item[DAST] Dynamic Application Security Testing: black box dynamic analysis (vulnerability scan); fewer vulnerabilities and fewer false positives than SAST, does not indicate the cause. Ch.~\ref{cap:assessment}.
+\item[Data flow analysis] computes information on variable values valid for all executions, with transfer functions and iteration up to the fixed point. Ch.~\ref{cap:static-analysis}.
+\item[Data integrity (correspondence)] every time B receives data apparently from A, A really sent them with those values. Ch.~\ref{cap:protocols}.
+\item[Data obfuscation] obfuscation of constants and variables (ad hoc encodings, MBA expressions) to hide their value from static and dynamic analysis. Ch.~\ref{cap:protection}.
+\item[DCA / DFA] Differential Computation Analysis and Differential Fault Analysis: attacks on white-box cryptography based on execution traces and on correct and faulty outputs. Ch.~\ref{cap:protection}.
+\item[Debugger] tool for the controlled execution of a program (breakpoints, inspection of memory and registers); shows the real state but is invasive. Ch.~\ref{cap:dynamic-analysis}.
+\item[Decompiler] tool that reconstructs a high-level (C-like) representation from a binary; a harder problem than disassembly. Ch.~\ref{cap:dynamic-analysis}.
+\item[DEP] Data Execution Prevention: data pages marked non-executable (NX/XD/XN bit); with the W\^{}X policy no mapping is writable and executable at the same time. Ch.~\ref{cap:binary}.
+\item[Disassembler] translates machine code into assembly on a best-effort basis, with heuristics; linear sweep and recursive traversal techniques. Ch.~\ref{cap:dynamic-analysis}.
+\item[Disclosure (responsible / full)] publication of a vulnerability: coordinated, after a grace time granted to the developer, or immediate (zero grace time). Ch.~\ref{cap:assessment}.
+\item[Diversification] generation of semantically equivalent copies of the code, so that an exploit or a crack does not work on all copies. Ch.~\ref{cap:protection}.
+\item[Dolev-Yao] symbolic model of protocols: data as terms, perfect cryptography, an attacker who controls the network but does not guess secrets. Ch.~\ref{cap:protocols}.
+\item[Double free] freeing the same block twice (CWE-415): undefined behavior, may cause two \code{malloc} calls to return the same pointer. Ch.~\ref{cap:vuln-c}.
+\item[driller] combination of AFL and selective concolic execution to get past comparisons with magic values and checksums. Ch.~\ref{cap:fuzzing}.
+\item[Dual use] tool useful to both defenders and attackers, such as fuzzers. Ch.~\ref{cap:fuzzing}.
+\item[DWARF] debug information format, distinct from the symbol table; helps reverse engineering and should be stripped from distributed binaries. Ch.~\ref{cap:dynamic-analysis}.
+\item[Dynamic symbolic execution] form of concolic execution in which concrete execution drives the symbolic one; no false positives, false negatives possible. Ch.~\ref{cap:static-analysis}.
+\item[EAL] Evaluation Assurance Level: seven predefined CC levels (EAL1--EAL7), each a precise set of assurance components; EAL4+ denotes an ``augmented'' level. Ch.~\ref{cap:certification}.
+\item[ELF / PE] Executable and Linkable Format (Linux) and Portable Executable (Windows): executable formats, with header, segments, sections and symbols. Chs.~\ref{cap:binary}, \ref{cap:dynamic-analysis}.
+\item[EPSS] Exploit Prediction Scoring System (FIRST): ML model that estimates the probability that a CVE will be exploited in the wild in the next 30 days, with a percentile. Ch.~\ref{cap:va}.
+\item[Equivalence / refinement] relations between two specifications: indistinguishable from the outside, or the concrete model realizes a subset of the behaviors of the abstract one. Ch.~\ref{cap:formal-verif}.
+\item[Event (ProVerif)] marker that a process has reached a point with certain data; with no effect on execution, it serves correspondence queries. Ch.~\ref{cap:protocols}.
+\item[Evil fuzzing] use of fuzzing by an attacker against a service or a copy of the program, for DoS or to find exploitable bugs. Ch.~\ref{cap:fuzzing}.
+\item[Exploit] practical way of exploiting a vulnerability; enables an attack. Chs.~\ref{cap:assessment}, \ref{cap:va}.
+\item[Extended pi-calculus] process calculus, typed or untyped, in which the honest actors of a protocol are modeled for ProVerif; translated into Horn clauses. Ch.~\ref{cap:protocols}.
+\item[False positive / false negative] report of a nonexistent vulnerability / existing vulnerability not reported; the former are removed by manual verification or PT, the latter cannot be fully removed. Chs.~\ref{cap:assessment}, \ref{cap:static-analysis}.
+\item[FindSecBugs] SpotBugs plugin that specializes it for Java security problems. Chs.~\ref{cap:static-analysis}, \ref{cap:vuln-java}.
+\item[FIRST] Forum of Incident Response and Security Teams: manages CVSS and EPSS. Ch.~\ref{cap:va}.
+\item[Flawfinder] free token (lexical) scanner for C/C++: does not require the code to compile; many false positives, hits sorted by severity. Chs.~\ref{cap:static-analysis}, \ref{cap:lab-4}.
+\item[Format string] vulnerability with a \code{printf} format controlled by the attacker (CWE-134): \code{\%x} reads the stack, \code{\%n} writes to memory (for example into the GOT). Chs.~\ref{cap:vuln-c}, \ref{cap:dynamic-analysis}.
+\item[Formal specification] abstract mathematical model of the system, which must be unambiguous, consistent and complete; operational or descriptive style. Ch.~\ref{cap:formal-spec}.
+\item[Formal verification] static analysis of a formal model of the system: self-consistency, relations between specifications, property verification; high assurance. Chs.~\ref{cap:assessment}, \ref{cap:formal-verif}.
+\item[Forward secrecy] the secret of a session stays secret even if long-term secrets are revealed later; in ProVerif with phases (\code{phase 1}). Ch.~\ref{cap:protocols}.
+\item[Fuzzing (fuzz testing)] automatic generation of a very large number of inputs, including malformed ones, repeated execution of the target and observation of crashes, hangs, sanitizer reports or wrong outputs. Ch.~\ref{cap:fuzzing}.
+\item[Gadget] short sequence of instructions ending with \code{ret}, identified by its address; building block of ROP. Ch.~\ref{cap:binary}.
+\item[gcov / lcov] external coverage tools (line, branch, basic block) for evaluating a fuzzing campaign; lcov and \code{genhtml} produce HTML reports. Ch.~\ref{cap:fuzzing}.
+\item[gdb] debugger used in the labs, extensible with plugins (pwndbg, peda, GEF); based on \code{ptrace}. Chs.~\ref{cap:dynamic-analysis}, \ref{cap:lab-3}.
+\item[Generation-based / mutational / model-based] ways of producing a fuzzer's inputs: from scratch, by mutating seeds, or guided by a grammar or a protocol. Ch.~\ref{cap:fuzzing}.
+\item[Ghidra] free reverse engineering suite by the NSA: disassembly, decompilation, graphs, scripting; reference tool for decompilation. Chs.~\ref{cap:dynamic-analysis}, \ref{cap:lab-3}.
+\item[GOT] Global Offset Table: table with the absolute addresses of shared functions; reading it reveals the libc base, writing it hijacks execution. Chs.~\ref{cap:vuln-c}, \ref{cap:dynamic-analysis}.
+\item[Grace time] period granted to the developer to fix a vulnerability before disclosure. Ch.~\ref{cap:assessment}.
+\item[GVM] Greenbone Vulnerability Manager (formerly OpenVAS, open source port of Nessus): manages OSP scanners that run the NVTs; targets, tasks and reports. Chs.~\ref{cap:va}, \ref{cap:lab-1}.
+\item[Harness] code that calls the component under test, passing it the inputs generated by the fuzzer. Ch.~\ref{cap:fuzzing}.
+\item[Heap / stack] dynamic memory explicitly allocated and freed / memory of automatic variables and function frames. Chs.~\ref{cap:binary}, \ref{cap:vuln-c}.
+\item[Horn clauses] facts and implication clauses $(P_1\land\cdots\land P_n)\Rightarrow Q$; in propositional logic they are solved by resolution in linear time, with predicates the problem is undecidable. Chs.~\ref{cap:formal-verif}, \ref{cap:protocols}.
+\item[IAST] Interactive Application Security Testing: an agent inserted through code instrumentation analyzes from the inside the code actually executed. Ch.~\ref{cap:assessment}.
+\item[Information gathering] VA and PT phase in which information on the targets is collected (topology, hosts, services). Chs.~\ref{cap:assessment}, \ref{cap:va}.
+\item[Injection] sending hostile data to an interpreter (SQL, XML, operating system commands); detected with taint analysis. Chs.~\ref{cap:vulnerabilities}, \ref{cap:vuln-java}.
+\item[Injective correspondence] correspondence in which every occurrence of the effect event corresponds to a distinct occurrence of the cause event; rules out replay but is not one-to-one. Ch.~\ref{cap:protocols}.
+\item[Input validation] checking that the input is within an allowed range or format (whitelisting); general defense against injection, path traversal, integer overflow. Chs.~\ref{cap:vuln-c}, \ref{cap:vuln-java}.
+\item[Integer overflow / wraparound] result not representable in the type (CWE-190): wraparound modulo $2^n$ for unsigned, overflow (undefined behavior) for signed; root cause of buffer overflows. Ch.~\ref{cap:vuln-c}.
+\item[KEV] CISA's Known Exploited Vulnerabilities catalog: vulnerabilities known to be exploited in practice. Ch.~\ref{cap:vulnerabilities}.
+\item[Kripke structure] $K=(S,\mathit{init},\rho,I)$: transition system with an interpretation of the APs in each state; interpretation of LTL formulas. Chs.~\ref{cap:formal-spec}, \ref{cap:formal-verif}.
+\item[Lazy binding] resolution of the addresses of shared functions at the first call, through PLT and GOT. Ch.~\ref{cap:dynamic-analysis}.
+\item[libFuzzer] in-process, coverage-guided fuzzing engine that repeatedly calls an entry function. Ch.~\ref{cap:fuzzing}.
+\item[Linear sweep / recursive traversal] sequential disassembly from the start of the section (simple, gets desynchronized) / following the jumps from the entry point (can miss code reached by indirect jumps). Ch.~\ref{cap:dynamic-analysis}.
+\item[Little endian] order in which the bytes of a word are stored, from least to most significant (x86, AMD64). Ch.~\ref{cap:binary}.
+\item[LTL] Linear Temporal Logic: propositional temporal logic, with discrete and linear time, with operators next ($\bigcirc$), always ($\Box$), eventually ($\Diamond$), until ($\mathcal{U}$). Ch.~\ref{cap:formal-spec}.
+\item[LTS / TS] (Labelled) Transition System: $(S,\mathit{init},\rho)$, with labels $L$ on the transitions in the LTS; for concurrent systems the product TS is built. Ch.~\ref{cap:formal-spec}.
+\item[ltrace / strace] \code{ptrace}-based tracers of library function calls (via PLT) / of system calls. Ch.~\ref{cap:dynamic-analysis}.
+\item[MATE] Man-at-the-End: attacker with full physical access and privileges on an endpoint and unlimited tools; has no consolidated formal model. Ch.~\ref{cap:protection}.
+\item[MBA] Mixed Boolean-Arithmetic: expressions that hide simple operations behind complex combinations; can be simplified with tools and solvers. Ch.~\ref{cap:protection}.
+\item[Memory leak] memory allocated and never freed (CWE-401); enables DoS attacks; checked with model checking on a state transition model. Chs.~\ref{cap:static-analysis}, \ref{cap:vuln-c}.
+\item[Metasploit] penetration testing framework (Rapid7, \code{msfconsole}) with a database of exploits, payloads and auxiliary modules; a successful exploit validates the vulnerability. Chs.~\ref{cap:va}, \ref{cap:lab-1}.
+\item[Meterpreter] advanced Metasploit payload that loads DLLs dynamically and resides only in memory. Ch.~\ref{cap:va}.
+\item[MISRA C] restrictions on the C language to obtain safe code, mandatory in some critical sectors. Chs.~\ref{cap:vulnerabilities}, \ref{cap:vuln-c}.
+\item[Model checking] given a model $M$ and a property $f$, decides whether $M\models f$: TRUE, or FALSE with a counterexample; typical technique is state exploration. Ch.~\ref{cap:formal-verif}.
+\item[Model extraction] after-the-fact construction of a formal model from the implementation (source or binary); the model extractor is the first stage of static analysis. Chs.~\ref{cap:assessment}, \ref{cap:static-analysis}.
+\item[n-day / zero-day] vulnerability for which the developer has had $n$ days to patch; zero-day if it is known only to others and whoever must fix it knows nothing about it. Chs.~\ref{cap:assessment}, \ref{cap:va}.
+\item[nmap] open source scanner for host discovery, port scanning, version and OS detection; extensible with NSE. Chs.~\ref{cap:va}, \ref{cap:lab-1}.
+\item[Non-determinism] choice not known a priori in abstract models (inputs, scheduling, implementation choices); tool of over-approximation. Chs.~\ref{cap:formal-spec}, \ref{cap:static-analysis}.
+\item[NSE] Nmap Scripting Engine: scripts for advanced discovery, version detection, vulnerability detection and even exploitation. Ch.~\ref{cap:va}.
+\item[NVD] NIST's National Vulnerability Database: enriches CVE records (for example with CVSS); data source of the CWE Top 25. Chs.~\ref{cap:assessment}, \ref{cap:vulnerabilities}.
+\item[NVT] Network Vulnerability Test: tests run by the OpenVAS scanner, updated through the feeds. Ch.~\ref{cap:va}.
+\item[Obfuscation] family of protections that reduce the understandability of code to delay the attacker; no general virtual black-box obfuscator exists. Ch.~\ref{cap:protection}.
+\item[Observational equivalence] $P\approx Q$: no observer process can distinguish $P$ from $Q$; basis of strong secrecy. Ch.~\ref{cap:protocols}.
+\item[OEP] Original Entry Point: point to which a packer's stub jumps after restoring the code; that is where the dump is taken. Ch.~\ref{cap:protection}.
+\item[Opaque predicate] boolean expression always true or always false (or two-way), known to the obfuscator but hard to understand, used to insert dead branches; often removable with SMT solvers. Ch.~\ref{cap:protection}.
+\item[Oracle] mechanism that decides whether an output is wrong (assertions, differential testing); needed when the bug does not cause a crash. Ch.~\ref{cap:fuzzing}.
+\item[OSS-Fuzz] continuous fuzzing infrastructure for open source projects; OSS-Fuzz-gen generates fuzz targets with LLMs. Ch.~\ref{cap:fuzzing}.
+\item[Over-approximation / under-approximation] abstraction that represents a superset (correctness-preserving, sound) or a subset (error-preserving) of the real runs. Chs.~\ref{cap:protocols}, \ref{cap:static-analysis}.
+\item[OWASP] Open Web Application Security Project: nonprofit foundation for software security, especially web. Chs.~\ref{cap:vulnerabilities}, \ref{cap:static-analysis}.
+\item[OWASP Benchmark] Java benchmark with true and false cases to measure the TPR and FPR of analysis tools; the score is the distance from the diagonal. Chs.~\ref{cap:static-analysis}, \ref{cap:vuln-java}.
+\item[OWASP Top 10] periodic list of the 10 most critical risks for web applications (latest release 2025), categories of CWEs determined from data and surveys. Ch.~\ref{cap:vulnerabilities}.
+\item[Packer] compresses or encrypts the executable and adds a stub that restores it in memory at run time; commercial protectors combine it with other protections. Ch.~\ref{cap:protection}.
+\item[Patch management] management of patch deployment: in phases, first on standard systems, in order of risk; role of the Patch Manager (PatMan). Ch.~\ref{cap:va}.
+\item[Path explosion] unbounded growth of the number of paths (loops, branches) in symbolic execution. Chs.~\ref{cap:static-analysis}, \ref{cap:lab-5}.
+\item[Path predicate] constraints $\pi$ that must hold to follow the chosen branches in symbolic execution; together with the control state and the variable state it forms the state $(cs,\sigma,\pi)$. Ch.~\ref{cap:static-analysis}.
+\item[Path traversal] access to unintended files through relative or absolute paths controlled by the attacker (CWE-22, 23, 36). Ch.~\ref{cap:vuln-c}.
+\item[Payload] code delivered by the exploit to the victim; in Metasploit singles, staged, stages. Chs.~\ref{cap:va}, \ref{cap:binary}.
+\item[Penetration testing (PT)] identification of vulnerabilities and attempt to exploit them to understand what an attacker gains; black box, mostly manual; phases according to PTES. Chs.~\ref{cap:assessment}, \ref{cap:va}.
+\item[PIE] Position-Independent Executable: code that uses only offsets relative to a base chosen by the loader; allows randomizing the main executable too. Ch.~\ref{cap:binary}.
+\item[PLT] Procedure Linkage Table: redirects calls to shared functions to the GOT and, at the first call, to the dynamic linker. Ch.~\ref{cap:dynamic-analysis}.
+\item[Port states] states of a port for nmap: open, closed, filtered, open\textbar filtered, closed\textbar filtered. Ch.~\ref{cap:va}.
+\item[Potency] measure (without a valid formula) of how much a protection makes code hard for a human to understand; one of Collberg's criteria. Ch.~\ref{cap:protection}.
+\item[PP] Protection Profile: implementation-independent set of security requirements for a category of TOEs. Ch.~\ref{cap:certification}.
+\item[Prepared statement] query with a constant string and placeholders, in which parameters are treated as data; main defense against SQL injection. Ch.~\ref{cap:vuln-java}.
+\item[Program slicing] abstraction computed from the code: only the variables in the cone of influence of the property are kept, replacing the removed decisions with non-deterministic choices. Ch.~\ref{cap:static-analysis}.
+\item[Proof / theorem] sequence of wffs in which each one is an axiom or follows from the previous ones by an inference rule / wff for which a proof exists. Chs.~\ref{cap:formal-spec}, \ref{cap:formal-verif}.
+\item[Proof assistant / automated theorem prover] interactive theorem provers that help the user build the proof (Coq, HOL, PVS) / that search for it on their own (SETHEO, Vampire). Ch.~\ref{cap:formal-verif}.
+\item[ProVerif] automatic theorem prover for protocols in the Dolev-Yao model (B.~Blanchet): pi-calculus translated into Horn clauses, resolution, unbounded sessions. Chs.~\ref{cap:protocols}, \ref{cap:lab-2}.
+\item[ptrace] system call through which a tracer observes and controls a tracee; basis of gdb, strace, ltrace; only one tracer per thread. Chs.~\ref{cap:dynamic-analysis}, \ref{cap:protection}.
+\item[PVS-Studio] commercial static analyzer that hooks into compilation: structural, data/control flow, symbolic execution. Chs.~\ref{cap:static-analysis}, \ref{cap:lab-4}.
+\item[pwntools] Python library that automates building and sending payloads in exploitation exercises. Ch.~\ref{cap:lab-3}.
+\item[PyVEX / VEX] VEX is Valgrind's architecture-independent intermediate representation; PyVEX is its Python binding used by angr. Ch.~\ref{cap:fuzzing}.
+\item[radare2] command-line reverse engineering framework used in the labs: disassembly, debugging, patching (\code{-w}), scripting; GUI iaito. Chs.~\ref{cap:dynamic-analysis}, \ref{cap:lab-3}.
+\item[Reachability analysis] generation of all reachable states to verify an invariant ($\Box P$). Ch.~\ref{cap:formal-verif}.
+\item[Reaching definitions] data flow analysis that computes which assignments can reach each program point. Ch.~\ref{cap:static-analysis}.
+\item[RELRO] Relocation Read-Only: Partial RELRO reorders the sections; Full RELRO resolves all symbols at startup and makes the GOT read-only, giving up lazy binding. Ch.~\ref{cap:dynamic-analysis}.
+\item[Remote attestation] verification of the behavior of a remote program with secure hardware (TPM, secure/measured boot); outside the syllabus. Ch.~\ref{cap:protection}.
+\item[Renewability] periodic update of the software and of the protections to interrupt the exploitation of an attack. Ch.~\ref{cap:protection}.
+\item[Resolution] inference algorithm on Horn clauses used by logic programming and by ProVerif. Chs.~\ref{cap:formal-verif}, \ref{cap:protocols}.
+\item[Return address] return address saved on the stack by \code{call}; overwriting it redirects execution. Ch.~\ref{cap:binary}.
+\item[Return-to-libc (ret2libc)] code reuse that jumps directly to libc functions (for example \code{system()}) after preparing the stack; simpler than ROP. Ch.~\ref{cap:binary}.
+\item[Reverse engineering] activity that determines how a product works, reconstructing a human-understandable representation of it. Chs.~\ref{cap:dynamic-analysis}, \ref{cap:protection}.
+\item[Reverse shell] payload that opens a shell from the victim towards the attacker, to bypass filters on incoming traffic. Ch.~\ref{cap:va}.
+\item[Risk management] documented and repeatable process for making decisions on risks; in NIST: frame, assess (where VA fits), respond, monitor. Ch.~\ref{cap:va}.
+\item[Risk response] avoid, reduce, share/transfer, accept: ways of responding to an assessed risk. Ch.~\ref{cap:va}.
+\item[ROP] Return-Oriented Programming: building the desired behavior by chaining existing gadgets; bypasses DEP. Ch.~\ref{cap:binary}.
+\item[S-Adversary] in ProVerif, any closed process whose initial knowledge is the names in $S$; basis of the definition of secrecy. Ch.~\ref{cap:protocols}.
+\item[SAR] Security Assurance Requirement: CC assurance requirement (Part~3), organized into classes, families, components and D, C, E elements. Ch.~\ref{cap:certification}.
+\item[SAST] Static Application Security Testing: white box static analysis of the source code; finds more vulnerabilities but with more false positives, indicates the cause. Chs.~\ref{cap:assessment}, \ref{cap:static-analysis}.
+\item[Satisfiability / validity] a formula is satisfiable if true in at least one interpretation, valid if true in all; $f$ valid $\iff \neg f$ unsatisfiable. Ch.~\ref{cap:formal-spec}.
+\item[SCAP] Security Content Automation Protocol (NIST SP~800-126): suite of specifications (languages, report formats, enumerations, scores) to automate vulnerability management. Ch.~\ref{cap:va}.
+\item[Secrecy] property by which no S-Adversary can obtain a secret term; in ProVerif \code{query attacker(s)}. Ch.~\ref{cap:protocols}.
+\item[Security assurance] confidence that an entity meets its security requirements; obtained with assurance techniques, with increasing rigor, depth and scope. Ch.~\ref{cap:certification}.
+\item[Security certification] formal attestation of security properties produced by an independent, accredited third party, with evidence and according to recognized criteria. Chs.~\ref{cap:assessment}, \ref{cap:certification}.
+\item[Security protocol] protocol that uses cryptography to exchange information securely over insecure channels (authentication, key exchange, integrity, confidentiality). Ch.~\ref{cap:protocols}.
+\item[Seed] starting input of a mutational fuzzer, not necessarily valid; the set is the seed corpus. Ch.~\ref{cap:fuzzing}.
+\item[SEI CERT C] coding standard for secure C, with rules and recommendations and priorities L1--L3 from severity, likelihood and remediation cost. Ch.~\ref{cap:vuln-c}.
+\item[Selective symbolic execution] execution that alternates symbolic and concrete regions (for example functions without code executed concretely); false negatives possible. Chs.~\ref{cap:static-analysis}, \ref{cap:fuzzing}.
+\item[Seven Kingdoms] Fortify (2004) taxonomy of weaknesses: Input Validation and Representation, API Abuse, Security Features, Time and State, Errors, Code Quality, Encapsulation. Ch.~\ref{cap:vulnerabilities}.
+\item[SFR] Security Functional Requirement: CC security functional requirement (Part~2), in classes, families, components and elements (for example \code{FIA\_UAU.1}). Ch.~\ref{cap:certification}.
+\item[Shellcode] small fragment of machine code used as a payload (for example to execute \code{/bin/sh}), often preceded by NOPs. Ch.~\ref{cap:binary}.
+\item[Shift left] moving verification and testing to the early phases of the development cycle, where fixing a defect costs less. Ch.~\ref{cap:assessment}.
+\item[SimOS / SimProcedures] model of the operating system in angr and symbolic representation of library functions; an imprecise model hides paths or creates spurious ones. Chs.~\ref{cap:fuzzing}, \ref{cap:lab-5}.
+\item[SimulationManager] angr object that organizes and explores symbolic states in groups (\code{find}, \code{avoid}). Chs.~\ref{cap:fuzzing}, \ref{cap:lab-5}.
+\item[SMT / SAT] SAT asks whether a system of boolean formulas has a solution; SMT (Satisfiability Modulo Theories) checks constraints over theories such as bit-vectors and arrays. Chs.~\ref{cap:static-analysis}, \ref{cap:fuzzing}.
+\item[Software attestation] verification, without secure hardware, that a remote program behaves as expected, with a verifier on a trusted server. Ch.~\ref{cap:protection}.
+\item[Software protection] techniques (anti-reverse engineering, obfuscation, anti-tampering, diversification, renewability) that delay and discourage a MATE attacker. Ch.~\ref{cap:protection}.
+\item[Soundness] property by which every theorem is true in the interpretation (or every property verified on the abstraction holds in the real system); essential, at the price of false positives. Chs.~\ref{cap:formal-verif}, \ref{cap:static-analysis}.
+\item[Source / sink] point where data (potentially tainted) enters / use in which tainted data is dangerous. Chs.~\ref{cap:static-analysis}, \ref{cap:vuln-java}.
+\item[Specification pattern] mappings between typical properties (absence, existence, universality, precedence, response\ldots) and temporal logic formulas, combined with a scope. Ch.~\ref{cap:formal-spec}.
+\item[Spin / nuSMV / Uppaal] model checkers: explicit with LTL (Spin), symbolic with BDDs (nuSMV), on timed automata with TCTL (Uppaal). Ch.~\ref{cap:formal-verif}.
+\item[SpotBugs] open source static analyzer for Java integrated into Eclipse (structural, data/control flow); with FindSecBugs it shows the source--sink path. Chs.~\ref{cap:static-analysis}, \ref{cap:vuln-java}.
+\item[SQL injection] tainted data entering an SQL query and changing its meaning (CWE-89); defenses: prepared statements, validation, sanitization. Chs.~\ref{cap:assessment}, \ref{cap:vuln-java}.
+\item[SSE-CMM] System Security Engineering Capability Maturity Model (ISO/IEC 21827): certifies the process, not the product. Chs.~\ref{cap:assessment}, \ref{cap:certification}.
+\item[ST] Security Target: requirements and specifications used as the basis for evaluating a specific TOE, often built by enriching a PP. Ch.~\ref{cap:certification}.
+\item[Stack canary] random value between local variables and the frame's control data, checked on function exit; a contiguous overwrite alters it and the program terminates. Ch.~\ref{cap:binary}.
+\item[Stack frame] stack area of an invocation: arguments, return address, saved EBP, local variables. Ch.~\ref{cap:binary}.
+\item[State explosion] exponential growth of the number of states with the number of concurrent components. Chs.~\ref{cap:formal-spec}, \ref{cap:formal-verif}.
+\item[State exploration] exploration of the states of a model looking for violations, explicit or symbolic; proves the property only if exhaustive. Ch.~\ref{cap:formal-verif}.
+\item[Strong secrecy] the attacker gains no information at all about the secret: $P[x/N]\approx_S P[x'/N]$ (\code{noninterf} in ProVerif). Ch.~\ref{cap:protocols}.
+\item[Structural checker] analysis on AST and symbol table that reports dangerous structures; a family that includes type, style and dependency checking. Ch.~\ref{cap:static-analysis}.
+\item[Symbolic execution] execution of the program with symbolic data, as if testing many inputs together; the SMT solver decides the feasibility of branches and generates concrete inputs. Chs.~\ref{cap:static-analysis}, \ref{cap:fuzzing}.
+\item[Symbol table] table of symbols (functions, variables) produced by the compiler and present in ELF binaries. Chs.~\ref{cap:static-analysis}, \ref{cap:dynamic-analysis}.
+\item[Taint analysis] information flow problem solved with data flow analysis: establishing whether data from a source reaches a sink without being validated. Chs.~\ref{cap:static-analysis}, \ref{cap:vuln-java}.
+\item[Tainted] data controllable (even partially) by an untrusted party; local or remote sources depending on the threat model. Chs.~\ref{cap:vuln-c}, \ref{cap:vuln-java}.
+\item[Temporal logic] logic with operators that describe how the truth of formulas varies along runs (linear or branching). Ch.~\ref{cap:formal-spec}.
+\item[Theorem proving] given a theory and a wff, searches for a proof: YES with a proof, or ``proof not found''. Ch.~\ref{cap:formal-verif}.
+\item[Threat] circumstance or event that can cause harm by exploiting a vulnerability. Chs.~\ref{cap:assessment}, \ref{cap:va}.
+\item[Threat modelling] identification of the threat sources and plausible attack scenarios for the assets (supported by CAPEC, ATT\&CK). Ch.~\ref{cap:va}.
+\item[TOCTOU] Time Of Check -- Time Of Use: the condition for using a resource is checked at a different moment from its use, and can be invalidated in the meantime. Ch.~\ref{cap:vulnerabilities}.
+\item[TOE] Target of Evaluation: system or component (with its guidance) undergoing CC evaluation. Ch.~\ref{cap:certification}.
+\item[Token scanner] lexical analysis that reports dangerous keywords (for example \code{gets}); fast and imprecise (Flawfinder). Chs.~\ref{cap:static-analysis}, \ref{cap:lab-4}.
+\item[Tracing] observation of behavior during execution in the least intrusive way possible, without reading the code; in the kernel with Ftrace and \code{trace-cmd}. Ch.~\ref{cap:dynamic-analysis}.
+\item[Transfer function] $D'=f_B(D)$: effect of a basic block on the abstract data model in data flow analysis. Ch.~\ref{cap:static-analysis}.
+\item[Triage] analysis of the inputs that caused an error to identify and study its causes. Ch.~\ref{cap:fuzzing}.
+\item[TSF] TOE Security Functionality: parts of the TOE relied upon to correctly enforce the SFRs. Ch.~\ref{cap:certification}.
+\item[Type confusion] use of a bit string as if it were of another type; ProVerif finds these attacks only with the untyped language. Ch.~\ref{cap:protocols}.
+\item[Undecidability] absence of an algorithm that always answers correctly in finite time; addressed with semi-decision procedures, abstraction or approximate analyses. Ch.~\ref{cap:formal-verif}.
+\item[Undefined behavior] behavior on which the C standard imposes no constraints (null pointer, out-of-bounds access, signed overflow); the most dangerous class of non-portable behavior. Ch.~\ref{cap:vuln-c}.
+\item[Use after free] use of memory after \code{free} (CWE-416); severe if there is a write with controllable data. Ch.~\ref{cap:vuln-c}.
+\item[VA] Vulnerability Assessment: identification and reporting of the vulnerabilities of a system, mostly with automated tools; phases planning, information gathering, scanning, report. Chs.~\ref{cap:assessment}, \ref{cap:va}.
+\item[Validation / verification] comparison of an artifact with the customer's informal requirements / check of internal consistency or of coherence with another artifact. Chs.~\ref{cap:assessment}, \ref{cap:certification}.
+\item[Vector string] string with the values of the CVSS metrics from which the score is computed. Chs.~\ref{cap:assessment}, \ref{cap:va}.
+\item[Virtualization obfuscation] translates the code into the bytecode of a custom virtual CPU executed by an interpreter; superoperators against one-to-one mapping. Ch.~\ref{cap:protection}.
+\item[Vulnerability] bug or flaw in design, specification, implementation or configuration that could be exploited to compromise security; instance of a weakness. Chs.~\ref{cap:assessment}, \ref{cap:vulnerabilities}.
+\item[Vulnerability management] process that compares the actual state and the desired state of the software to find, prioritize and fix vulnerabilities (NIST IR 8011); roles SWFM and PatMan. Ch.~\ref{cap:va}.
+\item[Vulnerability window] interval from discovery to the moment when most systems are patched (window of exposure). Ch.~\ref{cap:assessment}.
+\item[Watermark / fingerprint] mark identical in every copy to prove authorship / different for every copy to trace leaks. Ch.~\ref{cap:protection}.
+\item[Weak secret] secret subject to offline guessing: a guess can be checked without interacting with the protocol; \code{weaksecret} in ProVerif. Ch.~\ref{cap:protocols}.
+\item[Weakness] general type of flaw (for example SQL injection), cataloged in CWE. Chs.~\ref{cap:assessment}, \ref{cap:vulnerabilities}.
+\item[White-box cryptography] data obfuscation that merges cipher and symmetric key into encoded lookup tables; all public schemes have been broken. Ch.~\ref{cap:protection}.
+\item[Write-what-where] condition in which the attacker writes arbitrary values at arbitrary locations; yardstick for the severity of C weaknesses. Ch.~\ref{cap:vuln-c}.
+\item[XSS (cross-site scripting)] injection made possible by tainted output to the browser; example of Input Validation and Representation. Chs.~\ref{cap:vulnerabilities}, \ref{cap:vuln-java}.
+\item[Z3] open source SMT solver by Microsoft Research used in class and by angr (through Claripy). Chs.~\ref{cap:static-analysis}, \ref{cap:fuzzing}.
+\end{description}
+\end{multicols}

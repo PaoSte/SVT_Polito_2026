@@ -1,0 +1,903 @@
+% =====================================================================
+% Part "Quizzes and exam" -- Exam-style exercises
+% Small exercises on lab-like scenarios, with worked solutions
+% at the end of the chapter. Sources: only chapters 01-14 of the manual.
+% =====================================================================
+\chapter{Exercises}
+\label{cap:exercises}
+
+\begin{note}[Editors' exercises, not official questions]
+The exercises in this chapter were written for review based on the lectures and slides: they are \textbf{not}
+official exam questions. They imitate the type announced on the first day (Ch.~\ref{cap:exam-format}): small
+exercises on scenarios similar to those of the labs, to be solved closed book. They use only concepts and notation
+from the course; the numerical data of the scenarios (scores, host names, EPSS values) are \textbf{made up} for the
+exercise. The multiple-choice questions are in Ch.~\ref{cap:quiz}.
+\end{note}
+
+The solutions are at the end of the chapter (Sec.~\ref{sec:exercises-solutions}), each with a reference to the
+lecture in which the topic is covered: try on your own first.
+
+% =====================================================================
+\section{Exercise texts}
+% =====================================================================
+
+% ---------------------------------------------------------------------
+\subsection*{Exercise 1 --- Building and reading CVSS vectors}\label{ex:cvss}
+Use the CVSS~4.0 base metrics (AV, AC, AT, PR, UI; VC, VI, VA; SC, SI, SA) as presented in
+Ch.~\ref{cap:assessment}. The numerical score is not required.
+\begin{enumerate}[label=(\alph*)]
+  \item \textbf{Scenario A.} A web application reachable from the Internet has an SQL injection in the login form.
+        No account is needed, no other user has to do anything, the attack succeeds repeatably without
+        special conditions. The attacker can read and modify the whole application database; the
+        service keeps working; no other system is involved. Write the vector.
+  \item \textbf{Scenario B.} A local service has a buffer overflow exploitable only by a user already
+        authenticated on the machine with an ordinary account; the attack succeeds only if a non-default configuration
+        option is enabled, and it requires evading the buffer overflow protections, with a low
+        probability of success. If it succeeds, the attacker has full control of the machine (confidentiality,
+        integrity and availability); no other system is involved. Write the vector.
+  \item Which of the two is more severe? Justify it with the underlying principle of CVSS, even though B's impact is higher.
+  \item How does A's vector change if the attack required an administrator, tricked by phishing, to
+        actively perform an action? And if administrator privileges on the application were needed?
+  \item In your company, A's application is reachable only from the internal network, behind a perimeter
+        firewall; moreover, a public exploit exists and ongoing attacks are reported. Into which metric groups
+        does this information go? Does the base vector published in the repository change?
+  \item Interpret the vector on Prof.~Basile's slide (Base Score 7.5):
+        \begin{center}\code{CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N}\end{center}
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection*{Exercise 2 --- Prioritizing the results of a VA}\label{ex:prioritization}
+After scanning a medium-sized company with nmap and GVM you get the following results (made-up values).
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X c c}
+\toprule
+\textbf{\#} & \textbf{Finding} & \textbf{CVSS} & \textbf{EPSS}\\
+\midrule
+F1 & CVE in the public web server (DMZ), version detected from the banner & 9.1 & 0.90\\
+F2 & CVE in the internal DBMS, reachable only from the server LAN & 9.0 & 0.02\\
+F3 & CVE in the mail client on the employees' workstations & 4.3 & 0.85\\
+F4 & administration interface of a network printer with default credentials; no CVE & -- & --\\
+F5 & GVM reports a CVE on a service, but the administrator says they applied a vendor patch that
+     does not change the version number; a Metasploit exploit launched against the service fails & 7.5 & 0.40\\
+F6 & CVE in a medical device with an operating system that can no longer be updated; no patch available & 8.8 & 0.30\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\begin{enumerate}[label=(\alph*)]
+  \item For each finding choose one of the responses on slide~15 of deck \emph{\_02} (urgent action, planned
+        remediation, further investigation, temporary risk acceptance) and justify it.
+  \item Propose an order of intervention and state which context information you would need to confirm it.
+  \item What do CVSS and EPSS \textbf{not} tell you about F1? And what can you conclude about F5 from the failure of
+        Metasploit?
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection*{Exercise 3 --- Interpreting an nmap scan}\label{ex:nmap}
+A SYN scan on an internal host gives, for some TCP ports, the following responses: port 22 SYN/ACK; port 23 RST;
+port 80 no response after several retransmissions; port 8080 ICMP unreachable. A FIN scan on port 443
+receives no response.
+\begin{enumerate}[label=(\alph*)]
+  \item Label each port with the nmap state.
+  \item Why does the SYN scan leave no trace in the server logs, while a TCP connect scan does?
+  \item What would an ACK scan on ports 80 and 8080 add? And the command \code{nmap -sV -p- host}?
+  \item Once the services have been identified, how does the VA continue with the lab tools, and what do
+        nmap, GVM and Metasploit provide, respectively?
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection*{Exercise 4 --- LTL and specification patterns}\label{ex:ltl}
+\begin{enumerate}[label=(\alph*)]
+  \item Let $\pi$ be the path $s_0\,s_1\,s_2\,s_2\,s_2\ldots$ (after $s_2$ it stays in $s_2$ forever), with $P$ true in
+        $s_0$ and $s_1$, $Q$ true only in $s_2$. Determine whether $\pi$ satisfies: $P$; $\bigcirc P$; $\bigcirc\bigcirc P$;
+        $\Box P$; $\Diamond Q$; $P\,\mathcal{U}\,Q$; $\neg P\,\mathcal{U}\,Q$; $Q\,\mathcal{U}\,P$;
+        $\Box(P\Rightarrow\Diamond Q)$.
+  \item Write in LTL, using as APs the states (e.g.\ $C_2$, $CR_3$) and the events of the ATM in
+        Ch.~\ref{cap:formal-spec}:
+        \begin{enumerate}[label=(\roman*)]
+          \item the controller and the card reader are never simultaneously in state~0 and state~3
+                respectively ($C_0$ and $CR_3$);
+          \item every time the card is ejected (\code{ec}), sooner or later the user takes it back (\code{tc}) or
+                the reader retains it (\code{sc});
+          \item the display sooner or later shows the home page ($AP$ \code{home}).
+        \end{enumerate}
+  \item For each sentence give the \textbf{pattern} and the \textbf{scope} (the formula is not needed):
+        \begin{enumerate}[label=(\roman*)]
+          \item ``A cash withdrawal is always preceded by the entry of the correct PIN.''
+          \item ``After the administrator logs in, the debug service is never active.''
+          \item ``Before the end of initialization, no network request is served.''
+          \item ``Between the end of initialization and the start of the reboot, every service request is followed by a
+                state in which $P$ holds.''
+          \item ``The system sooner or later reaches the ready state.''
+        \end{enumerate}
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection*{Exercise 5 --- Product LTS and model checking}\label{ex:kripke}
+Two processes A and B access a shared resource through a process L (lock). The LTSs:
+\begin{itemize}
+  \item A: $a_0\xrightarrow{lockA}a_1\xrightarrow{unlockA}a_0$ ($a_1$ = A in the critical section);
+  \item B: $b_0\xrightarrow{lockB}b_1\xrightarrow{unlockB}b_0$;
+  \item L: $l_0\xrightarrow{lockA}l_1\xrightarrow{unlockA}l_0$ and $l_0\xrightarrow{lockB}l_2\xrightarrow{unlockB}l_0$.
+\end{itemize}
+Events with the same name are synchronizations between the processes that have them.
+\begin{enumerate}[label=(\alph*)]
+  \item How many states does the product of A, B, L have in the worst case? Build the product LTS starting from
+        $(a_0,b_0,l_0)$: which states are reachable?
+  \item Consider the Kripke structure $K$ obtained with APs $A_i$, $B_j$, $L_k$ (true when the process is in the
+        indicated state). Determine by reachability analysis whether $K\models\Box\neg(A_1\land B_1)$ (mutual exclusion) and whether
+        $K\models\Box(A_0\Rightarrow L_0)$; for the false formula give a counterexample.
+  \item $K\models\Diamond B_1$? If not, what kind of counterexample would a model checker return?
+  \item Remove process L (A and B evolve independently): how many states does the product have, and what happens to
+        mutual exclusion? What does the comparison show about state explosion?
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection*{Exercise 6 --- ProVerif on the handshake}\label{ex:proverif}
+Reference: the handshake protocol of Ch.~\ref{cap:protocols} ($A\to B$: \code{penc(sign(k,sk(kpA)),pkB)};
+$B\to A$: \code{senc(s,k)}) in the course's typed version.
+\begin{enumerate}[label=(\alph*)]
+  \item Write the typed declarations of symmetric encryption (\code{senc}/\code{sdec}) and of a hash. Why does the hash not
+        have a \code{reduc}? How is collision resistance implicitly represented?
+  \item Write the queries (with the necessary declarations) for: secrecy of \code{s}; authentication of A to B with
+        integrity of $k$, in non-injective and injective form; reachability of the end of \code{pB} (event
+        \code{endB}); strong secrecy of \code{s}; resistance of \code{s} to offline guessing.
+  \item Event placement. In \code{pB} there are three possible positions: [1] right after \code{in(c,y)};
+        [2] after the \code{checksign} test, before \code{let xk=getmess(y1)}; [3] after the \code{let xk}. In \code{pA}
+        two: [$\alpha$] after \code{new k}, before the \code{out}; [$\beta$] after \code{in(c,x)}. Where do you put
+        \code{eB(pkA,pk(kpB),xk)} and \code{bA(pk(kpA),pkB,k)}? What would happen with the other positions?
+  \item Interpret each result (they are independent):
+        \begin{enumerate}[label=(\roman*)]
+          \item \code{Query not attacker(s[]) is true.}
+          \item the injective query is false, the non-injective one true;
+          \item \code{Query not event(endB) is true.}
+          \item \code{Weak secret s is false.}
+          \item ProVerif does not prove the query and attack reconstruction finds no attacks;
+          \item ProVerif reports an attack on secrecy on a model that, reasoning by hand, seems correct.
+        \end{enumerate}
+  \item Forward secrecy: which process do you add to the main process? Predict the result when revealing in phase~1 the key
+        material of A and that of B, and justify it.
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection*{Exercise 7 --- Reaching definitions and taint analysis}\label{ex:dataflow}
+\begin{enumerate}[label=(\alph*)]
+  \item Consider the function
+\begin{lstlisting}[style=c]
+int sum(int x, int n) {
+  int i = 0, s = 0;
+  while (i < n) {
+    s = s + x;
+    i = i + 1;
+  }
+  return s;
+}
+\end{lstlisting}
+        with blocks B0 (entry; parameter definitions $d_1$: \code{x}, $d_2$: \code{n}), B1 (\code{i=0} $d_3$,
+        \code{s=0} $d_4$), B2 (test \code{i<n}), B3 (\code{s=s+x} $d_5$, \code{i=i+1} $d_6$), B4 (\code{return s}).
+        Edges: B0$\to$B1$\to$B2, B2$\to$B3$\to$B2, B2$\to$B4. Write $Gen$ and $Kill$ of each block and solve the
+        reaching definitions equations with the iterative algorithm starting from $out[B]=\{\}$ (order B0, \ldots, B4).
+  \item Which definitions of \code{s} reach the \code{return}? If it were known that the function is always called with
+        $n>0$, would the analysis answer still be exact? What is this phenomenon called?
+  \item Taint analysis. Classify each statement and compute the set of tainted variables after each one:
+\begin{lstlisting}[style=c]
+char buf[64], cmd[128] = "ls ";
+fgets(buf, sizeof(buf), stdin);   /* 1 */
+strncat(cmd, buf, 60);            /* 2 */
+strncat(cmd, "\n", 2);            /* 3 */
+system(cmd);                      /* 4 */
+\end{lstlisting}
+        Does the tool report a vulnerability? Of what kind?
+  \item Between statements 1 and 2 the programmer adds a function that escapes HTML special characters
+        in \code{buf}. Why does a tool that models taint as a collection of flags keep
+        reporting statement 4? How can the tool be taught that a custom validation function removes the
+        taint for command injection?
+  \item \code{strncpy(dst, src, n)} with \code{src} read by \code{fgets}: should the tool report a buffer overflow
+        if \code{dst} is allocated with 16 bytes and $n=32$? And if $n$ is smaller than the size of \code{dst}? And if
+        \code{src} is a constant and $n=32$?
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection*{Exercise 8 --- Program slicing}\label{ex:slicing}
+\begin{lstlisting}[style=c]
+void h(int n, int v[]) {
+  int i = 0, cnt = 0, sum = 0;
+  while (i < n) {
+    if (v[i] > 0) {
+      cnt++;
+      sum = sum + v[i];
+    }
+    i++;
+  }
+  printf("%d %d\n", cnt, sum);
+}
+\end{lstlisting}
+\begin{enumerate}[label=(\alph*)]
+  \item Compute the influence cone and the slice for $f_1=\Box(cnt\ge 0)$.
+  \item Do the same for $f_2=\Box(sum\ge 0)$.
+  \item A model checker says that $f_1$ holds on the slice. What can you conclude about the original program, and why?
+        If it instead found a violation on a slice, what could you conclude?
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection*{Exercise 9 --- Symbolic and concolic execution}\label{ex:symbolic}
+\begin{lstlisting}[style=c]
+int g(int a, int b) {
+  int x = 1, y = 0;
+  if (a > 0) {
+    y = a + b;
+    if (y == 5)
+      x = 0;
+  }
+  assert(x != 0);
+  return 10 / x;
+}
+\end{lstlisting}
+CFG nodes: 0 entry, 1 \code{x=1, y=0}, 2 \code{a>0}, 3 \code{y=a+b}, 4 \code{y==5}, 5 \code{x=0},
+6 \code{assert(x != 0)}, 7 \code{return}, 8 exit.
+\begin{enumerate}[label=(\alph*)]
+  \item Execute the function symbolically with symbols $a_0$, $b_0$: for each path write the triple
+        $(cs,\sigma,\pi)$ on arrival at node~6.
+  \item On which paths can the assertion fail? Which check do you ask the SMT solver for, and which concrete input
+        (model) do you get?
+  \item If the second test were \code{if (a*b == 5)}, what problem would the solver have, and what are the two
+        possible choices, with which consequences?
+  \item Simulate dynamic symbolic execution starting from the random input $a=-3$, $b=7$: which runs are executed, which
+        constraints are negated, when is the violation found?
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection*{Exercise 10 --- Common Criteria and EAL}\label{ex:eal}
+A company develops a firewall and wants to certify it with the Common Criteria.
+\begin{enumerate}[label=(\alph*)]
+  \item What are the TOE and the TSF in this case? A PP for firewalls exists: how does the company use it to
+        write its own ST?
+  \item The administration interface lets you see the product version without logging in, but any other
+        action requires authentication. Which component between \code{FIA\_UAU.1} and \code{FIA\_UAU.2} goes into the ST?
+  \item Using the table of components per level (slide~35), list the components required at EAL4 for the families
+        ADV\_FSP, ADV\_IMP, ADV\_INT, ADV\_TDS, ATE\_DPT, AVA\_VAN, and state what changes when moving to EAL5,
+        classifying each change as ``new family'' or ``higher component''.
+  \item The company claims EAL4. During the independent PT a vulnerability is found that is exploitable only with attack potential
+        \emph{Moderate}. Is the certificate issued? And if the company had claimed EAL5?
+  \item From which level is a formal model of the security policy required, and with which family?
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection*{Exercise 11 --- Stack frame and mitigations (conceptual only)}\label{ex:binary}
+The program of Ch.~\ref{cap:binary} is modified as follows (32 bits, no optimizations, simplified model
+of the slides without padding):
+\begin{lstlisting}[style=c]
+void check(void) {
+  int authorized = 0;
+  char pin[16];
+  gets(pin);
+  if (authorized == 1)
+    printf("Access granted\n");
+}
+\end{lstlisting}
+\begin{enumerate}[label=(\alph*)]
+  \item Draw the frame of \code{check} from low to high addresses and state what gets overwritten, in
+        order, by writing past \code{pin[15]}. How many bytes separate the start of \code{pin} from the return address?
+  \item In what order are the bytes of the value 1 to be written into \code{authorized} stored in memory?
+  \item Which attack primitive does someone who overwrites only \code{authorized} obtain? And someone who overwrites the return address?
+  \item For each mitigation (DEP, stack canary, ASLR) say whether it prevents: (1) overwriting
+        \code{authorized}; (2) executing a shellcode written into \code{pin} with the return address pointing to the
+        buffer. Justify it from the definitions.
+  \item Which code fix removes the cause? Which static analysis tool seen in the course would report it
+        without any flow analysis?
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection*{Exercise 12 --- Overflow and wraparound checks}\label{ex:integers}
+In the following fragments (in the style of slides~29--34 of deck \emph{09}) \code{a}, \code{b}, \code{tot} are
+\code{unsigned int}, \code{i}, \code{j}, \code{sum} are \code{signed int}; \code{error()} stops processing.
+\begin{lstlisting}[style=c]
+/* A */ if (a + b > UINT_MAX) error(); else tot = a + b;
+/* B */ if (b > UINT_MAX - a) error(); else tot = a + b;
+/* C */ tot = a + b; if (tot < a) error();
+/* D */ if (a - b < 0) error(); else tot = a - b;
+/* E */ if (i > INT_MAX - j) error(); else sum = i + j;
+\end{lstlisting}
+Two larger fragments. In both, \code{struct rec} takes 64 bytes.
+\begin{lstlisting}[style=c]
+/* F */ unsigned long n;                  /* read with scanf */
+        struct rec *v = malloc(sizeof(struct rec) * n);
+        for (unsigned long k = 0; k < n; k++)
+            read_rec(&v[k]);                /* reads a record from the input */
+
+/* G */ int len, off;                     /* chosen by the user; len in 1..1000 */
+        char *buf = malloc(len);
+        if (off < 0 || off > len - sizeof(struct rec)) error();
+        else memcpy(buf + off, &r, sizeof(struct rec));   /* r filled in by the user */
+\end{lstlisting}
+\begin{enumerate}[label=(\alph*)]
+  \item For A--E say whether the check is correct or wrong and why; fix the wrong ones. Which are checks
+        \emph{before} and which \emph{after} the operation?
+  \item In F, what happens if \code{n} is just above the maximum \code{unsigned long} divided by 64? What kind of
+        vulnerability do you get? Is it enough to declare \code{n} as \code{unsigned long long}?
+  \item Propose two fixes for F and discuss the limitation of replacing \code{malloc} with \code{calloc}.
+  \item In G, what happens with \code{len} equal to 32 and \code{off} equal to 100? Why is writing the
+        check as a subtraction instead of as \code{off + sizeof(struct rec) > len} not enough? Assess the severity with
+        the lecturer's three criteria (write, tainted data, controlled position).
+  \item Fix G. Why does a larger type not help here, and why is input validation in general preferable to the
+        check right before the operation?
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection*{Exercise 13 --- True and false positives of a tool}\label{ex:false-positives}
+A static analysis tool for C reports lines S1--S8 of the following code. \code{f} is a file whose
+name is given by \code{argv[2]}; \code{handle} is called with the connected socket returned by \code{accept}.
+\begin{lstlisting}[style=c]
+#define BUFSIZE 256
+int main(int argc, char **argv) {
+  char name[BUFSIZE], log[64], fname[128];
+  char *p = malloc(10);
+  strcpy(p, "hello");                                   /* S1 */
+  strcpy(name, argv[1]);                                /* S2 */
+  if (fscanf(f, "%127s", fname) == 1)
+    strcat(fname, ".bak");                              /* S3 */
+  printf("Usage: %s target\n", argv[0]);                /* S4 */
+  snprintf(log, sizeof(log), "%s: %s", argv[0], argv[1]);
+  printf(log);                                          /* S5 */
+  ...
+}
+
+void handle(int sock) {
+  unsigned short n;
+  recv(sock, &n, sizeof(n), 0);
+  char *q = malloc(64);
+  if (q == NULL) log_error("no memory");               /* S6 */
+  recv(sock, q, n, 0);                                  /* S7 */
+  free(q);
+  if (n == 0) { free(q); return; }                      /* S8 */
+  ...
+}
+\end{lstlisting}
+\begin{enumerate}[label=(\alph*)]
+  \item For each warning say whether it is a true or a false positive, which CWE weakness it concerns and, for the true
+        positives, whether it is a read or a write and from which tainted source (local or remote) the data come.
+  \item For the true write positives check the write-what-where conditions and rank the warnings by
+        severity, with justification.
+  \item Give the fix for each true positive.
+  \item Which warnings would a simple token scanner also produce, and which of them is typically a false
+        positive? Why, according to the lecturer, is telling true from false positives the central task of the lab?
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection*{Exercise 14 --- Reading the stack of a format string (conceptual only)}\label{ex:format}
+Consider the simplified 32-bit model of slides~10--17 of deck \emph{\_04}. The function
+\begin{lstlisting}[style=c]
+void greet(void) {
+  int attempts = 3;
+  char buffer[64];
+  fgets(buffer, sizeof(buffer), stdin);
+  printf(buffer);
+}
+\end{lstlisting}
+at the time of the call to \code{printf} has, according to the analyzed disassembly, this layout (after the return
+address of \code{printf} and the address of the format string, words numbered starting from~1):
+\begin{center}
+\small
+\begin{tabular}{c l}
+\toprule
+Word & Content \\
+\midrule
+1, 2 & values saved by the compiler (not relevant) \\
+3--18 & the 64 bytes of \code{buffer} (16 words) \\
+19 & \code{attempts} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{enumerate}[label=(\alph*)]
+  \item A user types their name, without \code{\%} characters. What does \code{printf} print? Why is the
+        call vulnerable anyway, and which secure programming rule does it violate?
+  \item If the input contains three \code{\%x} conversions, which words are printed? What do you see in the third, and
+        why does this show that the attacker controls some of the ``arguments'' of \code{printf}?
+  \item Describe in words the marker method of the slides: what you look for in the output, which index $y$ you
+        expect with this layout, what direct access to the $y$-th argument is then used for. With which index would
+        the value of \code{attempts} be read?
+  \item What requirements must an address meet to be read with \code{\%s} and to be written with \code{\%n}?
+        Why is the GOT a typical write target, and which protection prevents it?
+  \item The programmer adds another local variable, or the program is analyzed under a debugger: what
+        can change in the previous reasoning? What does the lecturer mean by ``the stack layout is everything''?
+  \item Fix the function. Which static analysis technique seen in the course would report the problem, and with which
+        source and sink?
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection*{Exercise 15 --- Protecting an app in a MATE scenario}\label{ex:mate}
+A bank distributes a smartphone app that generates the OTPs used to authorize payments. The app contains a
+secret (a symmetric key) from which it computes the OTPs; it must also work on low-end phones, and the bank releases
+an update every few months. The app is also available as a desktop application.
+\begin{enumerate}[label=(\alph*)]
+  \item Who is the attacker in this scenario and what can they do? Why are encryption of the channel to the server and the
+        operating system mitigations (DEP, ASLR, stack canary) not enough? Which version is the attack likely
+        to start from?
+  \item What are the assets? Distinguish two attacker goals: extracting the secret and using the
+        generation code without extracting it. Which property is attacked in each case?
+  \item Propose a set of protections, justifying each one with respect to the attack step it hinders: protection
+        of the key, understanding of the code, use of debuggers, code modifications, online techniques.
+  \item Evaluate the choices with Collberg's criteria: which have high potency but low resilience, which have a cost that
+        weighs on low-end phones, which risk showing the attacker where to look?
+  \item What does ``success'' mean for the defender in this scenario? How do diversification and
+        renewability come into play in the attack economics graph?
+\end{enumerate}
+
+% =====================================================================
+\section{Worked solutions}
+\label{sec:exercises-solutions}
+% =====================================================================
+
+% ---------------------------------------------------------------------
+\begin{solution}[Exercise~1 -- CVSS]
+\begin{enumerate}[label=(\alph*)]
+  \item \code{CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N}. Arbitrarily remote attacker (N),
+        repeatable exploit (AC:L), no deployment condition (AT:N), no privileges (PR:N) and no interaction from
+        other users (UI:N); high impact on confidentiality and integrity of the vulnerable system, none on
+        availability and on subsequent systems.
+  \item \code{CVSS:4.0/AV:L/AC:H/AT:P/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N}. Local (L); evasion of protections,
+        low probability of success (AC:H); non-default configuration (AT:P: fewer installations are affected);
+        ordinary user (PR:L).
+  \item A is more severe. A vulnerability is severe if it is \emph{easy to exploit and} has high impact: if either
+        aspect is low the score is not high. B has maximum impact but all the exploitability metrics go in the
+        least severe direction (values listed on the slides from most to least severe).
+  \item Phishing with active participation: \code{UI:A} (lower severity). Administrator privileges: \code{PR:H}, which is
+        an obstacle for the attacker (they must first obtain the credentials); it is the case of the example vector on
+        Prof.~Sisto's slide~13.
+  \item The perimeter firewall is a control that depends on the environment: \textbf{Environmental} group (modified base
+        metrics). Public exploit and ongoing attacks: \textbf{Threat} group, exploit maturity \emph{attacked}. The
+        base vector in the repository does not change: base metrics are intrinsic, and those who know their own environment
+        start from them and compute the severity in their own context (which may go down or up).
+  \item Version 3.1; over the network, low complexity, no privileges, no interaction, scope unchanged (S:U: it does not
+        affect resources of another authorization scope), high impact on confidentiality only. Easy to exploit
+        but with impact limited to C: this is why it is 7.5 and not a higher value.
+\end{enumerate}
+(ref.\ \lec{2026-09-23}{23/09}, \lec{2026-10-20}{20/10})
+\end{solution}
+
+% ---------------------------------------------------------------------
+\begin{solution}[Exercise~2 -- prioritization]
+There is no single formula: the answers follow the guidance of the slides and must be confirmed by the
+organization's policies.
+\begin{enumerate}[label=(\alph*)]
+  \item \textbf{F1}: high CVSS and EPSS, system exposed to the Internet: \emph{urgent action} (``you don't go to sleep until
+        it is fixed''); reduce the exposure immediately while the fix is prepared. It must still be confirmed that the
+        version from the banner is correct.
+        \textbf{F2}: severe but with low EPSS and not exposed: \emph{planned remediation} with owner, deadline and temporary
+        controls, as long as the risk stays within the policy limits.
+        \textbf{F3}: low CVSS but actively exploited: generally not extremely urgent, but soon; the number of
+        workstations and the channel (email) increase the exposure: planned remediation, possibly in the monthly
+        update cycle, brought forward if the context requires it.
+        \textbf{F4}: no CVE does not mean low risk: default credentials on an administration
+        interface are an insecure configuration; the severity must be computed (consequences and prerequisites). The
+        fix is simple: change the credentials and restrict access (quick planned remediation, or urgent
+        action if the interface is reachable from untrusted networks).
+        \textbf{F5}: uncertain applicability (possible false positive of the scanner, which does not distinguish patched
+        from unpatched software): \emph{further investigation}; the urgency depends on the potential consequences.
+        \textbf{F6}: no patch possible: mitigations (isolate the device, increase detection) and documented
+        \emph{temporary risk acceptance}, with authorized approval, deadline and review conditions.
+  \item A reasonable order: F1, F4, F5 (investigation in parallel), F3, F2, F6 (mitigations immediately, formal acceptance).
+        Needed: importance of the assets and potential consequences, actual exposure given the scanner's position,
+        existing controls and their effectiveness, exploitation observed locally, operational constraints (SLAs, maintenance
+        windows), policies on deadlines and exceptions.
+  \item CVSS gives the technical severity, EPSS the probability of exploitation in the wild within 30 days: neither is the
+        probability of compromise of \emph{that} server nor the risk for the organization. On F5: a failed exploit
+        does not prove that the system is secure (the exploit may need to be fixed or rewritten); other evidence is needed (for
+        example checking the patch level on the host).
+\end{enumerate}
+(ref.\ \lec{2026-10-20}{20/10}, \lec{2026-09-24}{24/09})
+\end{solution}
+
+% ---------------------------------------------------------------------
+\begin{solution}[Exercise~3 -- nmap]
+\begin{enumerate}[label=(\alph*)]
+  \item 22 open (SYN/ACK); 23 closed (RST); 80 filtered (no response after the retransmissions); 8080 filtered (ICMP
+        unreachable); 443 with FIN scan: open\textbar filtered (no response: the two cannot be distinguished).
+  \item The SYN scan does not complete the 3-way handshake, so the connection does not reach the application and does not appear in
+        its logs; the connect scan completes the handshake, is slower and is likely to be logged.
+  \item The ACK scan is not used for port scanning but distinguishes stateful from stateless firewalls: RST $\to$ unfiltered,
+        no response or ICMP errors $\to$ filtered. \code{-sV -p-} detects services and versions on all open ports,
+        information needed to associate known vulnerabilities (for example with the \code{vulners} script).
+  \item nmap provides the exposure (ports and services) as seen from the scanner's position; GVM the vulnerabilities with
+        evidence and technical severity (to be validated; partly overlapping with \code{vulners}); Metasploit the validation: a
+        successful exploit proves the vulnerability along a specific attack path, a failed one does not prove security.
+        Then comes the report with severity, consequences and countermeasures in order of priority.
+\end{enumerate}
+(ref.\ \lec{2026-09-30}{30/09}, \lec{2026-10-20}{20/10})
+\end{solution}
+
+% ---------------------------------------------------------------------
+\begin{solution}[Exercise~4 -- LTL and patterns]
+\begin{enumerate}[label=(\alph*)]
+  \item $P$: true (first state $s_0$). $\bigcirc P$: true ($s_1$). $\bigcirc\bigcirc P$: false ($s_2$). $\Box P$: false.
+        $\Diamond Q$: true. $P\,\mathcal{U}\,Q$: true with $k=2$ ($Q$ in $s_2$, $P$ in $s_0$ and $s_1$).
+        $\neg P\,\mathcal{U}\,Q$: false ($Q$ is false in $s_0$, and for $k\ge1$ $\neg P$ would be needed in $s_0$).
+        $Q\,\mathcal{U}\,P$: true with $k=0$, because $P$ already holds in the first state (no constraint on $Q$).
+        $\Box(P\Rightarrow\Diamond Q)$: true (every state with $P$ is followed by $s_2$; in the $s_2$ states the premise is false).
+  \item (i) $\Box\neg(C_0\land CR_3)$. (ii) $\Box(ec\Rightarrow\Diamond(tc\lor sc))$, with the AP of an event true in the state
+        reached right after the event, as in the example on slide~48; the outer $\Box$ makes the implication hold at every
+        ejection. (iii) $\Diamond\,home$.
+  \item (i) precedence, globally. (ii) absence, after $Q$ (Q = administrator login). (iii) absence, before $Q$
+        (Q = end of initialization). (iv) response, between $Q$ and $R$: it is the example on slide~53, whose formula
+        is copied from the patterns website. (v) existence, globally.
+\end{enumerate}
+(ref.\ \lec{2026-09-30}{30/09}, \lec{2026-09-29}{29/09})
+\end{solution}
+
+% ---------------------------------------------------------------------
+\begin{solution}[Exercise~5 -- product LTS]
+\begin{enumerate}[label=(\alph*)]
+  \item Worst case $2\times2\times3=12$ states. From $(a_0,b_0,l_0)$: \code{lockA} (A and L) leads to $(a_1,b_0,l_1)$;
+        \code{lockB} (B and L) to $(a_0,b_1,l_2)$. From $(a_1,b_0,l_1)$ the only possible event is \code{unlockA}, which goes back to
+        $(a_0,b_0,l_0)$: \code{lockB} requires L in $l_0$. Symmetrically for $(a_0,b_1,l_2)$. Reachable states:
+        $(a_0,b_0,l_0)$, $(a_1,b_0,l_1)$, $(a_0,b_1,l_2)$: only 3.
+  \item $\Box\neg(A_1\land B_1)$: true, none of the three reachable states has $A_1$ and $B_1$. $\Box(A_0\Rightarrow L_0)$:
+        false, counterexample $(a_0,b_0,l_0)\,(a_0,b_1,l_2)$: A is in $a_0$ but L is in $l_2$.
+  \item No. There is the infinite run $(a_0,b_0,l_0)\,(a_1,b_0,l_1)\,(a_0,b_0,l_0)\ldots$ in which only A uses the resource and B
+        never enters $b_1$. LTL requires the formula to hold on \emph{every} path: the counterexample is a run (here
+        infinite, looping) with $\pi\not\models\Diamond B_1$.
+  \item Without L the product has $2\times2=4$ states, all reachable by interleaving, including $(a_1,b_1)$: mutual
+        exclusion is violated, counterexample $(a_0,b_0)\,(a_1,b_0)\,(a_1,b_1)$. The worst case grows as the product
+        of the components' states (exponential in the number of processes); synchronizations can greatly reduce
+        the reachable states (here 3 out of 12), as in the ATM.
+\end{enumerate}
+(ref.\ \lec{2026-09-29}{29/09}, \lec{2026-09-30}{30/09}, \lec{2026-10-06}{06/10})
+\end{solution}
+
+% ---------------------------------------------------------------------
+\begin{solution}[Exercise~6 -- ProVerif]
+\begin{enumerate}[label=(\alph*)]
+  \item
+\begin{lstlisting}[language={},numbers=none]
+type key.
+fun senc(bitstring, key): bitstring.
+reduc forall m:bitstring, k:key; sdec(senc(m,k),k) = m.
+fun hash(bitstring): bitstring.
+\end{lstlisting}
+        (In the course examples the handshake key is a \code{bitstring}: \code{fun senc(bitstring, bitstring):
+        bitstring.}) The hash is a constructor without a destructor because it cannot be inverted. Two different terms are
+        different unless some equation declares them equal, so $\mathit{hash}(a)\neq\mathit{hash}(b)$: collision
+        resistance is implicit.
+  \item
+\begin{lstlisting}[language={},numbers=none]
+query attacker(s).
+event bA(pkey,pkey,bitstring).
+event eB(pkey,pkey,bitstring).
+query x:pkey,y:pkey,z:bitstring; event(eB(x,y,z)) ==> event(bA(x,y,z)).
+query x:pkey,y:pkey,z:bitstring;
+  inj-event(eB(x,y,z)) ==> inj-event(bA(x,y,z)).
+event endB().
+query event(endB()).
+noninterf s.
+weaksecret s.
+\end{lstlisting}
+        The query on \code{endB} must turn out \emph{false} (the end is reachable).
+  \item \code{eB} in [3]: after the signature check and after computing \code{xk}, which is an argument. In [1] B
+        has no reason yet to believe that the message comes from A (and \code{xk} does not exist); in [2] \code{xk} is not
+        computed yet. \code{bA} in [$\alpha$], right before the \code{out}. In [$\beta$] ProVerif, which considers every
+        interleaving with no notion of time, would find a trace in which \code{eB} precedes \code{bA}: a false attack.
+  \item (i) Secrecy of \code{s} holds. (ii) There is no distinct \code{bA} for each \code{eB}: the attacker can make
+        B believe it has received two messages from A when A sent only one (replay). Understanding the trace and
+        fixing the protocol is a lab task. (iii) \code{endB} is never reached: there is an error in the
+        model (for example a mismatch between what A sends and what B expects) and the other properties turn out true
+        ``vacuously''. (iv) \code{s} is subject to offline guessing (as in \code{hash.pv}, where however
+        \code{attacker(s)} is true). (v) Nothing is known. (vi) It may be a false attack due to
+        over-approximation (repetition of messages, fresh names conflated): the translation is sound but not complete,
+        so the attack must be checked on the trace.
+  \item In parallel with the main process, \code{( phase 1; out(c,kpA) )} is added (or \code{kpB}); the query
+        stays \code{query attacker(s)}. Revealing \code{kpA}: true, because A's private key is used only for signing.
+        Revealing \code{kpB}: false; the attacker records the session in phase~0, in phase~1 derives $sk_B$, decrypts the
+        first message, extracts $k$ and decrypts $\{s\}_k$.
+\end{enumerate}
+(ref.\ \lec{2026-10-07}{07/10}, \lec{2026-10-13}{13/10}, \lec{2026-10-14}{14/10})
+\end{solution}
+
+% ---------------------------------------------------------------------
+\begin{solution}[Exercise~7 -- data flow]
+\begin{enumerate}[label=(\alph*)]
+  \item $Gen[B0]=\{d_1,d_2\}$; $Gen[B1]=\{d_3,d_4\}$, $Kill[B1]=\{d_5,d_6\}$; $Gen[B3]=\{d_5,d_6\}$, $Kill[B3]=\{d_3,d_4\}$;
+        B2 and B4 neither generate nor kill. $in[B2]=out[B1]\cup out[B3]$, the other $in$ sets are the $out$ of the single predecessor.
+        \begin{center}
+        \small
+        \begin{tabular}{lll}
+        \toprule
+        Iteration & Computation & Result \\
+        \midrule
+        1 & $out[B0]$, $out[B1]$ & $\{d_1,d_2\}$, $\{d_1,d_2,d_3,d_4\}$ \\
+          & $in[B2]=out[B2]$ & $\{d_1,d_2,d_3,d_4\}$ ($out[B3]$ still empty) \\
+          & $out[B3]$ & $\{d_5,d_6\}\cup(\{d_1..d_4\}-\{d_3,d_4\})=\{d_1,d_2,d_5,d_6\}$ \\
+          & $out[B4]$ & $\{d_1,d_2,d_3,d_4\}$ \\
+        2 & $in[B2]=out[B2]$ & $\{d_1,\ldots,d_6\}$ \\
+          & $out[B3]$ & $\{d_1,d_2,d_5,d_6\}$ (unchanged) \\
+          & $out[B4]$ & $\{d_1,\ldots,d_6\}$ (changed) \\
+        3 & -- & no change: fixed point \\
+        \bottomrule
+        \end{tabular}
+        \end{center}
+        Result: $in$ of B2, B3, B4 $=\{d_1,\ldots,d_6\}$; $out[B3]=\{d_1,d_2,d_5,d_6\}$.
+  \item Both $d_4$ (\code{s=0}, loop never executed) and $d_5$ reach the \code{return}. With $n>0$ the loop is
+        executed at least once and $d_4$ does not actually reach the \code{return}, but the analysis, which does not track
+        values, includes it anyway: it is an \textbf{over-approximation}, as for \code{f(x,x)} in the slides. Being more
+        precise would require a more detailed data model.
+  \item 1: taint source, tainted $=\{buf\}$. 2: propagation (\code{src} tainted $\Rightarrow$ \code{dst} tainted),
+        $\{buf,cmd\}$. 3: pass-through, $\{buf,cmd\}$. 4: sink with tainted argument: \textbf{command
+        injection} warning.
+  \item Taint is a collection of flags: a filter function can remove only some kinds of taint (here the one
+        for HTML injection), and the \code{system} sink is sensitive to the ``command injection'' kind, which is still present. For a
+        custom validation, configuration rules are added to the tool (extension of the knowledge base): the
+        function is declared as a cleanser for that kind of taint.
+  \item The check is $\neg\mathit{tainted}(src)\lor\neg(\mathit{alloc\_size}(dst)\le n)$. With 16 bytes, $n=32$ and \code{src}
+        tainted the assertion is false: warning. With $n<16$ the second disjunct is true: no warning. With
+        \code{src} constant the first disjunct is true: the buffer may overflow (bug), but the attacker does not control what
+        is written, so it is not reported as a vulnerability.
+\end{enumerate}
+(ref.\ \lec{2026-11-04}{04/11})
+\end{solution}
+
+% ---------------------------------------------------------------------
+\begin{solution}[Exercise~8 -- slicing]
+\begin{enumerate}[label=(\alph*)]
+  \item $C$ starts from $\{cnt\}$; \code{cnt} is assigned only by \code{cnt=0} and \code{cnt++}, which use only \code{cnt}:
+        $C=\{cnt\}$. \code{i}, \code{sum}, \code{v}, the \code{printf} and the statements that do not modify
+        \code{cnt} are removed; the two decisions (\code{i<n}, \code{v[i]>0}) depend on removed variables and become
+        nondeterministic:
+\begin{lstlisting}[style=c]
+cnt = 0;
+while (nd(true,false)) {
+  if (nd(true,false))
+    cnt++;
+}
+\end{lstlisting}
+  \item $C$ starts from $\{sum\}$; \code{sum = sum + v[i]} adds \code{v} and \code{i}; \code{i} is assigned by
+        \code{i=0} and \code{i++}: $C=\{sum,v,i\}$. \code{n} is not needed to compute values in $C$ and is removed,
+        so \code{i<n} becomes nondeterministic; \code{v[i]>0} remains. \code{cnt} and the \code{printf} disappear.
+\begin{lstlisting}[style=c]
+i = 0; sum = 0;
+while (nd(true,false)) {
+  if (v[i] > 0)
+    sum = sum + v[i];
+  i++;
+}
+\end{lstlisting}
+        (Unlike the constant \code{MAX} in the slides' example, \code{n} is a variable.)
+  \item The slice over-approximates the program with respect to $f$: the original runs are a subset of those of the
+        slice, so if $f_1$ holds on the slice it also holds on the original (correctness-preserving). A violation
+        found on the slice may instead concern a run added by the nondeterministic choices: it must be checked
+        (possible false positive).
+\end{enumerate}
+(ref.\ \lec{2026-11-10}{10/11}, \lec{2026-11-04}{04/11})
+\end{solution}
+
+% ---------------------------------------------------------------------
+\begin{solution}[Exercise~9 -- symbolic and concolic]
+\begin{enumerate}[label=(\alph*)]
+  \item Three paths reach node~6 (with $\sigma$ always containing $a=a_0$, $b=b_0$):
+        \begin{center}
+        \small
+        \begin{tabular}{lll}
+        \toprule
+        Path & $\sigma$ (x, y) & $\pi$ \\
+        \midrule
+        $2\to6$ (branch \code{a<=0}) & $x=1$, $y=0$ & $\neg(a_0>0)$ \\
+        $2\to3\to4\to6$ & $x=1$, $y=a_0+b_0$ & $a_0>0\land\neg(a_0+b_0=5)$ \\
+        $2\to3\to4\to5\to6$ & $x=0$, $y=a_0+b_0$ & $a_0>0\land a_0+b_0=5$ \\
+        \bottomrule
+        \end{tabular}
+        \end{center}
+        At each test the solver checks that both branches are satisfiable: here they all are.
+  \item At the assertion one asks whether $\pi\land\neg(x\neq0)$ is satisfiable. On the first two paths $x=1$: unsat,
+        the assertion holds. On the third $x=0$: $a_0>0\land a_0+b_0=5$ is sat, so the assertion can fail; the model
+        gives a concrete input, for example $a=1$, $b=4$ (any pair with $a>0$ and $a+b=5$).
+  \item $a_0\cdot b_0=5$ is a nonlinear constraint, beyond the reach of solvers (decidability depends on the
+        theory): the solver may not decide or may not terminate. If the branch is followed anyway one gets an over-approximation
+        (possible false positives); if it is not followed, an under-approximation (possible false negatives).
+  \item Run~1 with $a=-3$, $b=7$: path $2\to6$, $\pi=\neg(a_0>0)$, assertion respected. The last constraint is negated:
+        $a_0>0$, the solver gives for example $a=1$, $b=0$. Run~2: path $2\to3\to4\to6$, $\pi=a_0>0\land a_0+b_0\neq5$.
+        The last constraint is negated: $a_0>0\land a_0+b_0=5$, the solver gives $a=1$, $b=4$. Run~3: reaches $x=0$ and violates
+        the assertion with a real concrete execution: no false positive. During the runs the solver is not needed at every
+        branch, because feasibility is guaranteed by the concrete execution.
+\end{enumerate}
+(ref.\ \lec{2026-11-10}{10/11}, \lec{2026-11-11}{11/11})
+\end{solution}
+
+% ---------------------------------------------------------------------
+\begin{solution}[Exercise~10 -- Common Criteria]
+\begin{enumerate}[label=(\alph*)]
+  \item TOE: the firewall (software, possibly hardware and firmware) \emph{plus its guidance}. TSF: the parts that are
+        relied upon to enforce the SFRs correctly (filtering, administrator authentication, configuration
+        management\ldots), not only the security mechanisms in the strict sense. The ST is built starting from the
+        PP (implementation-independent, for the ``firewall'' category) and enriching it or specializing its
+        requirements for the specific product; if it complies with the PP the product can be ``PP compliant''.
+  \item \code{FIA\_UAU.1} (Timing of authentication): it allows some actions before authentication, to be specified (here
+        viewing the version). \code{FIA\_UAU.2} would require authentication before any action,
+        and is incompatible.
+  \item EAL4: ADV\_FSP.4, ADV\_IMP.1, ADV\_INT absent, ADV\_TDS.3, ATE\_DPT.1, AVA\_VAN.3. At EAL5: ADV\_FSP.5 (higher
+        component), ADV\_IMP.1 (unchanged), ADV\_INT.2 (new family), ADV\_TDS.4 (higher component), ATE\_DPT.3
+        (higher component), AVA\_VAN.4 (higher component). Both ways of moving up a level can be seen.
+  \item EAL4 corresponds to AVA\_VAN.3, with attack potential Enhanced-Basic: a vulnerability that requires attack
+        potential Moderate (higher) does not block certification, and may appear in the report. At EAL5 (AVA\_VAN.4,
+        Moderate) the vulnerability is exploitable with the level's attack potential: the certificate is not
+        issued; the level is not lowered automatically, but the product can be resubmitted with a different claim.
+  \item From EAL6, with the ADV\_SPM family (formal model of the security policy and proof of correspondence with the
+        functional specification).
+\end{enumerate}
+(ref.\ \lec{2026-10-21}{21/10}, \lec{2026-11-03}{03/11})
+\end{solution}
+
+% ---------------------------------------------------------------------
+\begin{solution}[Exercise~11 -- stack and mitigations]
+\begin{enumerate}[label=(\alph*)]
+  \item From low addresses: \code{pin[0..15]}, \code{authorized}, saved EBP, return address (then the caller's
+        frame). Writing past \code{pin[15]} overwrites, in order, \code{authorized}, saved EBP, return
+        address. In the simplified model: 16 bytes of \code{pin} + 4 of \code{authorized} + 4 of saved EBP = 24 bytes
+        from the start of \code{pin} to the start of the return address (in a real binary the offset depends on what the
+        compiler saves on the stack, and must be verified).
+  \item Little endian: \code{01 00 00 00}.
+  \item Overwriting \code{authorized}: setting the value of a variable, altering the behavior, bypassing a
+        check (``Access granted'' without a PIN). Overwriting the return address: redirecting execution to a chosen
+        address or skipping portions of code.
+  \item (1) None of the three: DEP concerns code execution, ASLR addresses (not needed here), and the
+        canary sits between the local variables and the control data, so an overwrite that stops at
+        \code{authorized} does not touch it. (2) Shellcode on the stack is blocked by DEP (non-executable stack); the canary
+        detects the contiguous overwrite up to the return address when the function returns; ASLR randomizes
+        the stack address, so a return address chosen offline may not point to the buffer. Each can be
+        bypassed with other primitives (leaks, code reuse), but the attack becomes much more costly.
+  \item Do not use \code{gets} (removed in C11): read with a function that limits the bytes read to the buffer size, for example
+        \code{fgets(pin, sizeof(pin), stdin)}. A token scanner (e.g.\ Flawfinder) already reports it from the keyword alone:
+        \code{gets} is always dangerous.
+\end{enumerate}
+(ref.\ \lec{2026-10-27}{27/10}, \lec{2026-10-28}{28/10}, \lec{2026-11-03}{03/11})
+\end{solution}
+
+% ---------------------------------------------------------------------
+\begin{solution}[Exercise~12 -- integers]
+\begin{enumerate}[label=(\alph*)]
+  \item \textbf{A} wrong (check before): \code{a + b} itself wraps around and never exceeds
+        \code{UINT\_MAX}, so the \code{else} is always taken; fix: B. \textbf{B} correct (before):
+        \code{UINT\_MAX - a} cannot wrap around. \textbf{C} correct (after): if wraparound occurred the
+        result is smaller than an operand; the check is only a comparison. \textbf{D} wrong (before): between unsigned values
+        \code{a - b} is never negative and wraparound also happens below zero; fix:
+        \code{if (b > a) error();}. \textbf{E} wrong (before): with \code{j} negative \code{INT\_MAX - j} itself
+        overflows, and the case in which the sum goes below \code{INT\_MIN} is missing; fix from slide~33:
+        \code{if ((j>0 \&\& i>INT\_MAX-j) || (j<0 \&\& i<INT\_MIN-j)) error();}, one condition for each sign of
+        \code{j}.
+  \item The product \code{sizeof(struct rec) * n} wraps around: few bytes are allocated (with \code{n} just above
+        the maximum divided by 64, only 64, the space of one record), but the loop, which on its own has no errors, writes
+        \code{n} records read from the input. It is a \textbf{heap buffer overflow} caused by an integer error, with tainted
+        data. A larger type is not enough: the attacker just needs to choose a larger \code{n}.
+  \item (1) Input validation: reject \code{n > ULONG\_MAX / sizeof(struct rec)} right after reading it; here it coincides
+        with the check before the operation. (2) Use \code{calloc(n, sizeof(struct rec))}, which on the system used in
+        class returns an error if the product wraps around. Limitation: the contract of \code{calloc} does not guarantee the
+        check (slide~34), so to be safe with any library you must do the check yourself.
+  \item \code{sizeof} is a \code{size\_t} (unsigned, wider than \code{int}): \code{len - sizeof(struct rec)} is
+        computed in unsigned arithmetic and with \code{len} equal to 32 it wraps around, becoming huge; \code{off} equal to 100 passes
+        the check and the \code{memcpy} writes 64 bytes at 100 bytes from the start of a 32-byte buffer. The subtraction avoids
+        the overflow of \code{off + sizeof(...)}, but introduces an implicit conversion: the problem is not the operation,
+        it is the type in which it is computed. Severity: there is a write, the attacker chooses what (the structure
+        \code{r}) and where (the offset): \textbf{write-what-where}, the highest level.
+  \item Validate the input by rejecting \code{len <= sizeof(struct rec)} (instead of accepting any positive
+        \code{len}): from then on the subtraction cannot go below zero. A larger type does not help because
+        \code{size\_t} is generally already the widest integer type. There may be other computations between the input and the operation:
+        validation at the entry point stops execution immediately, which is why the lecturer prefers it in
+        general; still, no technique is always valid.
+\end{enumerate}
+(ref.\ \lec{2026-11-12}{12/11}, \lec{2026-11-17}{17/11}, \lec{2026-11-18}{18/11})
+\end{solution}
+
+% ---------------------------------------------------------------------
+\begin{solution}[Exercise~13 -- true and false positives]
+\begin{enumerate}[label=(\alph*)]
+  \item
+        \begin{center}
+        \small
+        \begin{tabularx}{\linewidth}{c l l X}
+        \toprule
+        & Outcome & Weakness & Notes \\
+        \midrule
+        S1 & false positive & -- & 5 characters plus the terminator in 10 bytes (example on slide~6) \\
+        S2 & true & CWE-121 & write on the stack; local source (command line) \\
+        S3 & true & CWE-121 & write: 127 characters from the file plus 4 constant ones overflow 128 bytes; the name
+          read from the file is tainted (local), the excess characters are constant \\
+        S4 & false positive & -- & constant format, \code{argv[0]} is just an argument \\
+        S5 & true & CWE-134 & format string containing command-line data (local); memory read and
+          write \\
+        S6 & true & NULL pointer dereference & the error branch does not stop processing: the following
+          \code{recv} writes starting from \code{NULL} \\
+        S7 & true & CWE-122 & write on the heap: \code{n} comes from the socket (remote) and can be up to 65,535,
+          against 64 bytes allocated \\
+        S8 & true & CWE-415 & with \code{n} equal to 0 (chosen by the attacker) \code{q} is freed twice \\
+        \bottomrule
+        \end{tabularx}
+        \end{center}
+  \item S7: the remote attacker chooses what to write (the socket data) and how far (\code{n}): write-what-where
+        on the heap (allocator metadata, function pointers), maximum severity because the vector is remote. S2 and
+        S5: write-what-where (S2 on the stack up to the return address; S5 with \code{\%n}), but with a local source: they are
+        severe if whoever uses the command line is not trusted (it depends on the threat model). S8: corruption of the allocator
+        structures, crash or the same pointer returned by two \code{malloc} calls, triggerable remotely but without
+        direct writing of tainted data in this fragment. S3: writes only constant characters, so crash or
+        unpredictable modifications, no write-what-where. S6: crash (DoS). Proposed order: S7, S2/S5, S8, S3, S6.
+  \item S2: \code{strncpy} with limit \code{BUFSIZE - 1} and explicit terminator, or a length check with
+        an error. S3: check that the length read leaves room for the 4 characters (for example read at most 123
+        characters) or \code{strncat} with the remaining space. S5: \code{printf("\%s", log)}, formats always constant.
+        S6: exit (\code{return}) in the error branch. S7: reject \code{n > 64} before the \code{recv} (input
+        validation). S8: remove the second \code{free} and assign \code{NULL} to the pointer after every \code{free}.
+  \item A token scanner (for example Flawfinder) sees only the token sequence: it reports every \code{strcpy} and
+        \code{strcat} (S1, S2, S3) without being able to tell a correct use apart; S1 is the typical false positive, because
+        \code{strcpy} can be used correctly. Every tool, even an LLM, produces false positives: telling them apart
+        requires applying the conditions of the weakness, tainted origin of the data and write-what-where, i.e.\ the manual code
+        review step of the tool usage cycle (Ch.~\ref{cap:static-analysis}).
+\end{enumerate}
+(ref.\ \lec{2026-11-11}{11/11}, \lec{2026-11-12}{12/11}, \lec{2026-11-18}{18/11}, \lec{2026-11-03}{03/11})
+\end{solution}
+
+% ---------------------------------------------------------------------
+\begin{solution}[Exercise~14 -- format string]
+\begin{enumerate}[label=(\alph*)]
+  \item It prints the name: without conversions the format string is just text. The call remains vulnerable because
+        the user controls the format: whoever writes conversions gets them executed. It violates the rule ``format strings
+        always constant, data as arguments'' (CWE-134).
+  \item Words 1, 2 and 3. The third is the first word of \code{buffer}: you see in hexadecimal the codes of the first
+        four characters of the input itself. The buffer sits on the stack among the words that \code{printf} uses as
+        arguments, so the attacker controls their content.
+  \item The input starts with a recognizable marker (in the slides four \code{A}s, which in hexadecimal give
+        \code{41414141}) followed by many \code{\%x} conversions; you count how many words are printed before the
+        marker. With this layout the marker appears in word 3, so $y=3$. Direct access to the $y$-th
+        argument prints only that word: if the marker appears, the index is confirmed. \code{attempts} is in word 19:
+        with direct access to argument 19 you would read 3.
+  \item For \code{\%s} the address must be readable, otherwise the program crashes; for \code{\%n} it must be
+        writable. The GOT contains absolute addresses that execution jumps to: replacing one of its entries (for
+        example the one for \code{printf} with \code{system}) hijacks execution. Full RELRO makes the GOT read-only.
+        The lecturer also notes that \code{\%n} is largely disabled in recent versions of libc.
+  \item The positions of the words, and thus the index $y$, change; a debugger can alter the address space,
+        so what is observed under a debugger may not hold when running the program directly. Format strings
+        require having the exact stack layout in mind: if it changes even slightly, the attack does not work.
+  \item \code{printf("\%s", buffer);} (constant format). \textbf{Taint analysis}: \code{fgets} is the source that makes
+        \code{buffer} tainted; the sink is the format string argument of \code{printf}.
+\end{enumerate}
+(ref.\ \lec{2026-10-28}{28/10}, \lec{2026-11-18}{18/11}, \lec{2026-11-04}{04/11})
+\end{solution}
+
+% ---------------------------------------------------------------------
+\begin{solution}[Exercise~15 -- software protection]
+\begin{enumerate}[label=(\alph*)]
+  \item A \textbf{Man-at-the-End} attacker: they own the phone, have physical access and all the analysis tools
+        (disassembler, decompiler, debugger, fuzzer, symbolic and concolic execution, emulators, memory control). Channel
+        encryption protects against man-in-the-middle, but the MATE is an endpoint: sooner or later the secret is in the clear
+        in the app's memory. DEP, ASLR and canaries work against a remote attacker; the MATE controls the operating
+        system and can disable them. The attack probably starts from the weakest platform, the mobile app, whose
+        protections are tuned for the least powerful devices.
+  \item Assets: the cryptographic secret, the generation algorithm (intellectual property), the bank's
+        reputation. Extracting the secret allows building one's own generator (the lecturer's example): confidentiality is
+        attacked. Using the code without extracting the key is \textbf{code lifting}: the implementation becomes an
+        oracle run on another device. Modifying the app (for example bypassing a check) attacks
+        integrity.
+  \item A proposal consistent with the course:
+        \begin{itemize}
+          \item \textbf{white-box cryptography} for the key, with countermeasures against code lifting (external encodings,
+                binding to the device, cryptographic code spread across different places); data obfuscation of the
+                constants;
+          \item against understanding: renaming, string encryption, removal of symbols and DWARF; CFF, opaque
+                predicates and, only on the sensitive parts, virtualization;
+          \item against dynamic analysis, which obfuscation forces the attacker into: \textbf{anti-debugging} with self-debugging;
+          \item against modifications: overlapping \textbf{code guards} that protect each other, with delayed reactions;
+                \textbf{software attestation} with the verifier on the bank's server;
+          \item online techniques, possible because the server exists: \textbf{client-server code splitting} (many small
+                pieces) or \textbf{code mobility} of the sensitive blocks, accepting the limitation on offline
+                use.
+        \end{itemize}
+        The principle is layering: obfuscation (delays understanding) and anti-tampering (delays modifications)
+        are complementary.
+  \item High potency and low resilience: arithmetic opaque predicates and MBA, which an SMT solver removes in a few hours.
+        High cost: virtualization, JIT (which also violates W\^{}X and is not allowed on iOS), many guards: on low-end
+        phones the overhead translates into user experience (nobody waits minutes to open the bank's app).
+        Stealth: a single heavily obfuscated block in a large app points to the asset; it is better to spread the
+        protections. White-box is not definitive: all public schemes have been broken (DCA, DFA), but it
+        buys time.
+  \item Not preventing the attack, but delaying it beyond the next update and making it unprofitable, so that
+        the attacker chooses another target. Anti-reverse engineering, obfuscation and anti-tampering lengthen the
+        construction phase; \textbf{diversification} makes a crack work only on part of the copies,
+        \textbf{renewability} (also dynamic, decided by the server) interrupts exploitation. It can be tolerated that a
+        single user breaks their own copy, as long as a large-scale attack is not possible.
+\end{enumerate}
+(ref.\ \lec{2026-11-25}{25/11}, \lec{2026-12-02}{02/12})
+\end{solution}

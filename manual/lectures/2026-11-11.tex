@@ -1,0 +1,104 @@
+% =====================================================================
+\lecture{11/11/2026}{Concolic execution, static analysis tools and first C vulnerabilities}
+  {Prof.~Riccardo Sisto}
+  {project proposals (ProVerif challenges, eBPF code security); concolic execution; properties of symbolic and
+   concolic execution; tools and evaluation metrics; OWASP Benchmark; tool workflow and reporting; C and
+   undefined behavior; memory segments; write-what-where; stack-based buffer overflow; returning stack
+   addresses}
+\label{lec:2026-11-11}
+% =====================================================================
+
+\begin{note}[Source]
+Automatic transcript of the recording, revised. Slides: \emph{08-StaticAnalysis}, slides~47--61 (end of the
+deck), and \emph{09-CVulnerabilities}, slides~1--11. The code examples shown in class from the CWE pages (not on
+the slides) are described in words. Some passages of the transcript are unintelligible (see the last section).
+\end{note}
+
+\section{Summary}
+Prof.~Sisto opens with two \textbf{project proposals} that can replace parts of the written exam. He then closes
+static analysis: \textbf{concolic execution} (dynamic and selective symbolic execution), false positives and
+negatives, the tool landscape, evaluation metrics with the OWASP Benchmark scoring system, and the tool workflow
+with manual review (Ch.~\ref{cap:static-analysis}). The second part starts the C vulnerabilities deck
+(Ch.~\ref{cap:vuln-c}): the language's philosophy, \textbf{undefined behavior}, memory organization,
+\textbf{write-what-where}, \textbf{stack-based buffer overflow} and \textbf{returning the address of a local
+variable}, with interactive examples and a demo.
+
+\section{Practical notices}
+\begin{itemize}
+  \item \textbf{Prof.~Sisto's project proposals} (details in the file published by the lecturer):
+  \begin{enumerate}
+    \item \textbf{New ProVerif challenges}: prepare CTF challenges in which a simple real protocol with an
+          implementation and a weakness ProVerif can find (e.g.\ replay or man-in-the-middle) must be modeled
+          and broken, with all the material (implementation, flag\ldots). \textbf{Individual}; replaces the
+          \textbf{ProVerif} part of the exam. Previous CTF experience is a preference criterion and must be
+          stated in the application.
+    \item \textbf{eBPF code security and static analysis}: the eBPF verifier does not catch all C
+          vulnerabilities in eBPF programs; study them, try several static analyzers and extend them with
+          configuration rules (e.g.\ taint analysis) where they fail, then check the extensions. Possible
+          \textbf{in groups}, with distinct tasks; replaces the \textbf{code security} part of the exam. It can
+          continue as a \textbf{master's thesis}.
+  \end{enumerate}
+  \item Each project can be assigned to several students. To apply, email the lecturer with a \textbf{CV},
+        relevant experience and \textbf{exams passed with grades}, used for selection if requests exceed the
+        places. More proposals may come, possibly also from Prof.~Basile (not certain).
+  \item Master's thesis proposals, including the eBPF one, will be presented at \textbf{Cyber Monday}.
+  \item \textbf{PVS-Studio}: the educational license program has changed and old licenses no longer work;
+        following the current instructions with the free license, the tool will not work. Using an older version
+        in the lab is being checked; updates in the next lectures.
+  \item \textbf{Tomorrow (12/11) no lab}: extra lecture from 13:00 to 16:00.
+\end{itemize}
+
+\begin{exam}[projects and points stressed in class]
+\begin{itemize}
+  \item The ``ProVerif challenges'' project replaces the ProVerif questions/exercises; the eBPF project replaces
+        those on code security. The written exam covers the other parts (Ch.~\ref{cap:exam-format}).
+  \item Concolic execution: why it gives no false positives but can give false negatives.
+  \item The OWASP Benchmark scoring system (TPR, FPR, distance from the diagonal).
+  \item To assess the severity of a buffer overflow, what matters is whether the attacker controls \emph{what}
+        and \emph{where} is written (write-what-where): the lecturer asks this in every exercise.
+\end{itemize}
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{Concolic execution}: dynamic symbolic execution (used by angr) and selective symbolic execution,
+        the example of slide~49 (Sec.~\ref{sec:sa-concolic}).
+  \item \textbf{Properties} of symbolic and concolic execution with respect to false positives and negatives
+        (Sec.~\ref{sec:sa-concolic}).
+  \item \textbf{Tools and metrics}: precision, depth/scope, scalability; OWASP Benchmark, NIST SARD, WAVSEP and the
+        TPR/FPR diagram; Flawfinder, PVS-Studio, SpotBugs+FindSecBugs (Sec.~\ref{sec:sa-tool}).
+  \item \textbf{Tool workflow and reporting}: plan, run, review, fix; manual review always needed
+        (Sec.~\ref{sec:sa-use}).
+  \item \textbf{C from a security viewpoint}: flexible and lightweight, locale-specific, unspecified,
+        implementation-defined and undefined behavior (Sec.~\ref{sec:vc-language}).
+  \item \textbf{Memory segments} and the exercise of slide~6 (Sec.~\ref{sec:vc-memory}).
+  \item \textbf{Main weaknesses and write-what-where} (Sec.~\ref{sec:vc-map}).
+  \item \textbf{Stack-based buffer overflow (CWE-121)} with the CWE page examples, and \textbf{returning a stack
+        address (CWE-562)} with the lecturer's demo (Sec.~\ref{sec:vc-overflow}).
+\end{itemize}
+
+\section{Remarks from class}
+\begin{itemize}
+  \item Buffer overflows are not dangerous only on the stack: they can occur in heap, BSS or data.
+  \item In companies, fast tools run at every commit and deep analyses only at major releases.
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item The lecture stops at slide~11 of \emph{09-CVulnerabilities}; the next one resumes with buffer overflows in
+        BSS and heap (slide~12).
+  \item The code of the CWE-121 examples is not on the slides: the sizes (64, 128, 127, 4 characters) and the
+        size of the log buffer (the lecturer speaks of strings ``longer than 255'') come from the transcript only.
+  \item On the example of slide~6, the transcript at one point says that \code{g} ``points to the data
+        segment'', contradicting what was said just before (constant string in the text segment, as on
+        slide~5): probably a slip of the tongue or ASR error.
+  \item In the discussion of the \code{snprintf} fix some exchanges (questions from the class about ``another
+        problem'') are unintelligible; the lecturer concludes that the fix is correct.
+  \item The severity comparison between the \code{sprintf} and \code{fscanf}/\code{strcat} examples is
+        reconstructed from a partly confused passage of the transcript.
+  \item Two short passages (around 01:21 and 01:29--01:34 of the recording) are ASR noise: there the
+        introduction of unspecified behavior and the part on dynamic memory are missing, reconstructed from
+        slides~4--5.
+\end{itemize}
+\end{tocheck}

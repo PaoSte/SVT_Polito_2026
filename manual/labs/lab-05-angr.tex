@@ -1,0 +1,96 @@
+\chapter{Lab 5 -- Binary code analysis with angr}
+\label{cap:lab-5}
+
+\begin{note}[Sources and limits of this chapter]
+The official lab text is \textbf{not} among the sources of this manual and the lab was not recorded. The
+chapter only collects what Prof.~Basile said in class (\lec{2026-11-25}{25/11}, \lec{2026-12-02}{02/12}) and
+slides~33--41 of \emph{\_05\_Fuzzying\_Concolic}, which contain explicit references to the lab (``in the lab:
+\ldots''). The assignment cannot be reconstructed: for programs, steps and dates, the text published on the
+portal is authoritative. As for the other labs, there are no solutions here.
+\end{note}
+
+\section{Context and goals}
+This is the \textbf{last lab under Prof.~Basile's supervision} (\lec{2026-11-25}{25/11}); at the end of the
+lecture of 02/12 the lecturer says goodbye to ``half of you tomorrow'', i.e.\ the group that is in the lab on
+03/12. The tool is \textbf{angr}, the Python binary analysis framework presented in Ch.~\ref{cap:fuzzing}:
+\textbf{symbolic/concolic execution} is used to reach points of the program (for example the branch that
+prints a success message) and have the solver compute the inputs that get there, instead of reconstructing
+them by hand with disassembler and debugger as in Ch.~\ref{cap:lab-3}.
+
+The lecturer links the lab to the challenges: the final part of the course CTF is designed to force you to
+\textbf{master angr}. The programs are built to be hard to analyze with the standard commands, but they are
+solved quickly if, after studying the code, you give angr the right hints.
+
+\section{Related theory}
+\begin{itemize}
+  \item Symbolic execution, path constraints and SMT solvers (Z3): Ch.~\ref{cap:static-analysis}, Secs.
+        \ref{sec:sa-symbolic} and \ref{sec:sa-concolic}; concolic execution and angr: Ch.~\ref{cap:fuzzing}.
+  \item ELF format, disassemblers, decompilers, debuggers: Ch.~\ref{cap:dynamic-analysis}.
+  \item Crack-mes and reading machine code: Ch.~\ref{cap:lab-3}.
+\end{itemize}
+
+\section{The angr objects mentioned in the slides for the lab}
+Slides~33--41 indicate which objects you meet in the lab:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Object} & \textbf{What it is for}\\
+\midrule
+\code{angr.Project(...)} & entry point: loads the binary (example of slide~33:
+                            \code{load\_options=\{"auto\_load\_libs": False\}}) and gives access to loader,
+                            architecture, factory and analyses\\
+\code{p.loader} & the CLE loader: address space of the program (\code{main\_object}) and of the libraries\\
+\code{p.arch} & information on the architecture (name, bits, endianness) from archinfo\\
+\code{p.factory.entry\_state()}, \code{blank\_state()} & create the initial state: registers, memory, I/O,
+                                                         constraints\\
+SimulationManager & organizes the states into \emph{stashes} (active, found, avoid, deadended);
+                    \code{sm.explore(find=..., avoid=...)} explores until the target addresses\\
+\code{claripy.BVS} & symbolic bit-vector, for example for a command-line argument\\
+\code{found.solver.eval(..., cast\_to=bytes)} & asks the solver for a concrete value that leads to the found
+                                                state\\
+\code{found.posix.dumps(0)} / \code{dumps(1)} & content of stdin / stdout in the found state\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{General method}
+\begin{enumerate}
+  \item \textbf{Study the binary first} with the tools already seen (disassembler, decompiler): identify the
+        address to reach and those to avoid, and where the input comes from (stdin or arguments).
+  \item \textbf{Create the project} and the appropriate initial state; if the input is an argument,
+        represent it with a symbolic bit-vector.
+  \item \textbf{Explore} with the simulation manager, specifying \code{find} and \code{avoid}.
+  \item \textbf{Extract the input} from the found state (stdin with \code{posix.dumps}, or
+        \code{solver.eval}) and check it by actually running the program.
+  \item The lecturer recommends working \textbf{interactively with IPython} first and then writing a
+        \textbf{script} that makes the result reproducible (\lec{2026-11-25}{25/11}).
+\end{enumerate}
+
+\section{Common pitfalls}
+\begin{itemize}
+  \item \textbf{Path explosion} and constraints that are too hard: without hints (addresses to avoid,
+        starting point, constraints on the input) the search may not terminate in a useful time; the solver
+        gives no time guarantees.
+  \item \textbf{Operating system models}: SimOS and the SimProcedures are models, not the real behavior;
+        imprecise models can hide paths or create spurious ones (slide~39).
+  \item Starting from an arbitrary point of the code is possible, but the state must be prepared carefully,
+        otherwise the simulation gets stuck or crashes (\lec{2026-11-25}{25/11}).
+\end{itemize}
+
+\section{Checklist}
+\begin{itemize}
+  \item[$\square$] I can explain what CLE, archinfo, SimEngine, PyVEX, SimOS and Claripy do.
+  \item[$\square$] I can find in the binary the address to reach and those to avoid.
+  \item[$\square$] I can create a state, explore with \code{find}/\code{avoid} and extract the input from the
+        found state.
+  \item[$\square$] I verify the obtained input by running the real program.
+\end{itemize}
+
+\begin{tocheck}
+\begin{itemize}
+  \item Official text, lab programs and dates of the two groups are not available.
+  \item At the end of the lecture of 02/12 the sentence about the remaining labs is garbled in the transcript
+        (``one lab on angr and the final two labs''): it is not clear how many labs remain and on what.
+\end{itemize}
+\end{tocheck}

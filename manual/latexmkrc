@@ -1,0 +1,4 @@
+# latexmk -- builds main.tex with pdfLaTeX; auxiliary files and PDF go to build/
+$pdf_mode = 1;
+$out_dir = 'build';
+@default_files = ('main.tex');

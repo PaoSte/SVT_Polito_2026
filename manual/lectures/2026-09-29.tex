@@ -1,0 +1,64 @@
+% =====================================================================
+\lecture{29/09/2026}{ATM product LTS, propositional and predicate logic, formal systems}
+  {Prof.~Riccardo Sisto}
+  {ATM as LTS; product LTS and state explosion; descriptive specifications; propositional logic; predicate logic;
+   formal systems, proof and theorem; temporal properties}
+\label{lec:2026-09-29}
+% =====================================================================
+
+\begin{note}[Source]
+Reviewed automatic transcript of the recording. Slides: \emph{03-FormalSpecification}, slides~17--41; at the end
+the lecturer anticipates orally the content of slide~42 (types of temporal logic), covered in the next lecture.
+\end{note}
+
+\section{Summary}
+The lecture resumes formal models from the virtual classroom (\lec{2026-09-24}{24/09}). A guided example (a
+simplified ATM) shows how to model concurrent processes as LTSs and build the \textbf{product LTS}, which leads to
+\textbf{state explosion}. Then the \textbf{descriptive} approach: propositional and predicate logic, semantics by
+interpretation, \textbf{satisfiability} and \textbf{validity}, and the alternative semantics given by a
+\textbf{formal system} (axioms, inference rules, proof, theorem). The lecture closes by motivating temporal properties.
+
+\section{Practical notices}
+\begin{itemize}
+  \item Wednesday 30/09 \textbf{double lecture}: first part with Prof.~Sisto, second part with Prof.~Basile,
+        introducing the lab on Thursday and the following week (\lec{2026-09-30}{30/09}).
+\end{itemize}
+
+\begin{exam}[lecturer's hints]
+\begin{itemize}
+  \item For the product LTS, what matters is \textbf{being able to build the model} of a concurrent system; handling
+        state explosion will be seen with verification techniques.
+  \item The definitions of \textbf{satisfiability} and \textbf{validity} must be well understood: one of the formal
+        verification techniques (\term{Satisfiability Modulo Theories}) is based on satisfiability.
+  \item The concepts of \textbf{proof} and \textbf{theorem} are needed to understand \term{theorem provers}.
+\end{itemize}
+\end{exam}
+
+\section{Topics covered}
+\begin{itemize}
+  \item \textbf{The ATM as LTS.} Concurrent components (user, card reader, display, dispenser, controller) and their
+        events; LTSs of card reader and controller; the user, i.e.\ the attacker, is unconstrained
+        (Ch.~\ref{cap:formal-spec}).
+  \item \textbf{Product LTS and state explosion.} Global states as tuples, independent moves and synchronizations on
+        common events, step-by-step construction; worst-case state count is the product of the processes' counts
+        (Ch.~\ref{cap:formal-spec}).
+  \item \textbf{Propositional logic.} Minimal syntax and derived operators, interpretation, the ATM properties under
+        $I_1$ and $I_2$, tautology, contradiction, satisfiability and validity with their duality
+        (Ch.~\ref{cap:formal-spec}).
+  \item \textbf{Predicate logic.} Terms, predicates, quantifiers, free and bound variables, interpretation over a
+        domain (Ch.~\ref{cap:formal-spec}).
+  \item \textbf{Formal systems.} Formal language and deductive apparatus; \L{}ukasiewicz's system and the proof of
+        $P \Rightarrow P$; proof, theorem, $\vdash$ vs $\models$ (Ch.~\ref{cap:formal-spec}).
+  \item \textbf{Temporal properties.} Why properties over time are needed, why predicate logic with a time variable
+        is impractical, and the announcement of LTL (\lec{2026-09-30}{30/09}) (Ch.~\ref{cap:formal-spec}).
+\end{itemize}
+
+\section{Open questions and points to check}
+\begin{tocheck}
+\begin{itemize}
+  \item In the oral construction of the product LTS some final transitions (among $(4,7)$, $(5,7)$, $(0,7)$,
+        $(4,0)$, $(5,0)$ and $(0,0)$) are described confusingly: check against the diagram on slide~20.
+  \item Among the specializations of predicate logic the lecturer cites ``first-order logics'' (slide~22: ``I order
+        logics''); however, the slide also calls predicate logic itself ``I order logic'': clarify the distinction.
+\end{itemize}
+\end{tocheck}
