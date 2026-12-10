@@ -1,0 +1,281 @@
+% =====================================================================
+\lezione{14/10/2026}{Forward, strong e weak secrecy; Secure SOME/IP; classificazioni delle vulnerabilità}
+  {Prof.~Riccardo Sisto}
+  {forward secrecy con le fasi; observational equivalence e strong secrecy (\code{noninterf}); weak secret e
+   offline guessing (\code{weaksecret}); caso reale Secure SOME/IP; natura delle vulnerabilità software;
+   bug e vulnerabilità; impatto CIA; Fortify Seven Kingdoms; CWE Top 25 e metodologia; On the Cusp;
+   CWE Top 10 KEV}
+\label{lez:2026-10-14}
+% =====================================================================
+
+\begin{nota}[Fonte]
+Trascrizione automatica della registrazione (\code{20261014\_lecture\_10}), revisionata. Slide di riferimento:
+\emph{05-ProtocolVerification}, slide~47--62 (fine del deck), poi, dopo la pausa (circa 01:13),
+\emph{06-SoftwareVulnerabilities}, slide~1--23. La data è ricavata dal nome del file della registrazione.
+Audio con rumore di fondo; alcuni tratti della prima parte sono trascritti senza punteggiatura.
+\end{nota}
+
+\section{Sintesi}
+La prima parte chiude ProVerif (\rif{2026-10-13}{13/10}): le fasi servono a esprimere la \textbf{forward
+secrecy}; l'\textbf{observational equivalence} permette di definire la \textbf{strong secrecy}
+(non-interference) e di verificare che un segreto non sia \textbf{weak}, cioè soggetto a offline guessing. Il
+tutto è mostrato con demo sull'handshake e poi su un caso reale, il protocollo \textbf{Secure SOME/IP} per le
+comunicazioni in-vehicle (capitolo~\ref{cap:protocolli}). Dopo la pausa inizia l'introduzione alle
+\textbf{vulnerabilità software}: da dove può attaccare un attaccante, differenza tra bug e vulnerabilità, impatto
+secondo la triade CIA, domande a cui il corso vuole rispondere e prime classificazioni: Fortify
+\textbf{Seven Kingdoms}, \textbf{CWE Top 25} (con la lista On the Cusp) e \textbf{CWE Top 10 KEV}
+(capitolo~\ref{cap:vulnerabilita}).
+
+\section{Avvisi pratici}
+\begin{itemize}
+  \item Laboratorio su ProVerif: per il primo gruppo \textbf{domani} (15/10), per il secondo la settimana
+        successiva.
+  \item Il modello ProVerif completo di Secure SOME/IP è tra il materiale del corso, nella cartella dell'esempio
+        SOME/IP (circa 230 righe, secondo il docente).
+  \item La classificazione OWASP Top 10 sarà completata nella prossima lezione di Sisto; poi si passerà allo
+        studio delle singole vulnerabilità e degli strumenti per trovarle.
+\end{itemize}
+
+\begin{esame}[sottolineato in aula]
+\begin{itemize}
+  \item Conoscere le vulnerabilità della CWE Top 25 e della OWASP Top 10 e saper rispondere, per ciascuna classe,
+        alle domande della slide~7 di \emph{06}: come si materializza, come si sfrutta, che impatto ha. Per il
+        docente è un ottimo punto di partenza, considerato che i CWE sono più di 1000.
+  \item Distinguere bug e vulnerabilità tramite comportamenti richiesti, permessi e possibili.
+\end{itemize}
+\end{esame}
+
+\section{Contenuti}
+
+\subsection{Fasi e forward secrecy}
+\begin{definizione}[forward secrecy, slide~47]
+La segretezza di un segreto scambiato durante una fase di un protocollo (per esempio una sessione) non può essere
+compromessa dopo la fine di quella fase, anche se vengono rivelati altri segreti \emph{long-term}. Si modella con
+due fasi: in fase~0 la sessione in cui si scambia il segreto, in fase~1 il tempo successivo, in cui i segreti
+long-term vengono rivelati.
+\end{definizione}
+
+\begin{esempio}[demo: forward secrecy nell'handshake]
+Lo script resta identico; nel processo principale, in parallelo alle sessioni illimitate dei ruoli (in fase~0),
+si aggiunge un processo che opera solo in fase~1 e pubblica sul canale \code{c} il key material di A. Verificando
+di nuovo la secrecy di \code{s} si verifica la forward secrecy: il risultato è vero (le altre due query false
+sono quelle di raggiungibilità della fine, \rif{2026-10-13}{13/10}). Se invece in fase~1 si rivela il key material
+di \textbf{B}, la proprietà è falsa. Nella attack trace, in fase~0 si svolge una sessione regolare; in fase~1
+l'attaccante ottiene il key material di B, ne ricava la chiave privata, decifra il primo messaggio, ne estrae
+$k$ e con $k$ decifra il secondo, ottenendo \code{s}. Con la sola chiave privata di A questo non è possibile.
+\end{esempio}
+
+\subsection{Observational equivalence e strong secrecy}
+L'attaccante potrebbe non ottenere il segreto ma imparare qualcosa su di esso (conoscenza parziale). Anche se il
+modello è simbolico, si può definire una secrecy più forte tramite indistinguibilità.
+
+\begin{definizione}[observational equivalence, slide~48]
+$P \approx Q$: $P$ e $Q$ sono esternamente indistinguibili, cioè nessun processo $R$ può capire se sta
+interagendo con $P$ o con $Q$ (non si può costruire $R$ tale che $R|P$ si comporti diversamente da $R|Q$).
+$P \approx_S Q$ è la stessa nozione ristretta agli S-Adversary: come per tutte le proprietà di secrecy, dipende
+dalla conoscenza iniziale data all'attaccante.
+\end{definizione}
+
+\begin{definizione}[strong secrecy, slide~49]
+Un processo chiuso $P$ preserva la \textbf{strong secrecy} di $N$ dagli S-Adversary (\en{noninterference}) se
+$P[x/N] \approx_S P[x'/N]$, dove $P[x/N]$ è $P$ con $N$ sostituito da $x$. Gli S-Adversary non possono acquisire
+alcuna informazione su $N$: non esiste un S-Adversary che produca un output diverso (``yes''/``no'') a seconda che
+interagisca con $P[x/N]$ o con $P[x'/N]$.
+\end{definizione}
+
+In ProVerif la query è \code{noninterf x, y, ...}, dove \code{x, y, ...} sono i termini liberi che devono restare
+fortemente segreti (slide~50). ProVerif cerca una dimostrazione dell'equivalenza o, se non la trova, tenta di
+ricostruire un attacco che distingua le due versioni.
+
+\begin{esempio}[demo: strong secrecy nell'handshake]
+Allo script si aggiunge \code{noninterf s} accanto alla query di secrecy semplice. La seconda implicherebbe la
+prima, ma conviene verificarle entrambe quando non si sa quale valga. Il risultato: l'handshake soddisfa sia la
+secrecy semplice sia la strong secrecy.
+\end{esempio}
+
+\subsection{Weak secrets}
+\begin{definizione}[weak secret, slide~51]
+Un segreto $N$ è \textbf{weak} se è soggetto a \en{offline guessing attacks}: un attaccante che fa un'ipotesi su
+$N$ può verificare se è corretta senza interagire ancora con il protocollo. Lo schema ha due fasi: una
+\emph{interaction phase}, in cui l'attaccante interagisce con gli attori onesti, e una \emph{offline guessing
+phase}, in cui prova ipotesi e le verifica da solo, una sorta di brute force reso possibile dalla verificabilità.
+\end{definizione}
+
+\begin{esempio}[slide~52]
+A invia a B \code{hash(s)}. L'attaccante intercetta \code{hash(s)}, ipotizza che \code{s} valga \code{g}, calcola
+\code{hash(g)} e confronta: se coincidono l'ipotesi è corretta. Il docente lo paragona alla memorizzazione
+dell'hash delle password.
+\end{esempio}
+
+La query \code{weaksecret n} chiede di verificare che \code{n} \textbf{non} sia un weak secret. ProVerif lo fa
+combinando fasi e observational equivalence (slide~53):
+\[
+(\,P \mid \mathtt{phase\ 1;\ out(c,n)}\,) \approx_S (\,P \mid \mathtt{phase\ 1;\ new\ n'{:}t;\ out(c,n')}\,)
+\]
+In fase~0 c'è il protocollo $P$, uguale nelle due versioni; la fase~1 è l'inizio del guessing: a sinistra viene
+pubblicato il segreto vero (ipotesi corretta), a destra un altro valore dello stesso tipo (ipotesi sbagliata). Se
+un osservatore potesse distinguerle, l'attaccante saprebbe verificare un'ipotesi.
+
+\begin{esempio}[demo: weak secret nell'handshake]
+Nell'handshake \code{s} viaggia cifrato con una chiave simmetrica ignota all'attaccante, quindi non ci si aspetta
+che sia verificabile un'ipotesi: aggiungendo \code{weaksecret s} il risultato è vero. Attenzione all'output, un po'
+fuorviante: ``weak secret s is true'' significa che \code{s} \textbf{non} è un weak secret.
+\end{esempio}
+
+Secondo il docente, la nozione di indistinguibilità permette di esprimere anche altre proprietà (per esempio non
+ripudio o la tracciabilità dei processi che si spostano), non trattate nel corso.
+
+\subsection{Un caso reale: Secure SOME/IP}
+Protocollo per la protezione delle comunicazioni \emph{in-vehicle}, sviluppato e brevettato dal Politecnico di
+Torino con IDG e verificato formalmente con ProVerif (riferimenti a slide~54). \textbf{SOME/IP}
+(\en{Scalable service-Oriented MiddlewarE over IP}) è un middleware per l'Ethernet automotive: le \en{offerer app}
+offrono servizi che le \en{requester app} usano (in pratica client-server), ma non prevede sicurezza. Secure
+SOME/IP lo rende sicuro; lo stack è app, SOME/IP, TCP/IP e sistema operativo della ECU sopra l'Ethernet automotive.
+
+\paragraph{Threat model (slide~57).} Attaccanti potenziali: il proprietario dell'auto (secondo il docente, per
+esempio per sbloccare funzioni opzionali già installate senza pagarle) e un'officina disonesta. Obiettivi:
+accesso non autorizzato a servizi e informazioni del veicolo, interruzione o alterazione dei servizi. Le ECU sono
+raggiungibili dalla rete (si può collegare un dispositivo alla rete IP del veicolo e ottenere pieno accesso alle
+comunicazioni) e possono essere sostituite da ECU false.
+
+\paragraph{Controlli e chiavi (slide~58--59).} Ogni ECU ha un \textbf{hardware secure storage} (HSS)
+tamper-proof, che conserva il materiale crittografico ed esegue le operazioni crittografiche ed è difficile da
+leggere, duplicare, spostare o rimuovere. Ogni app ha una coppia di chiavi: la pubblica nel certificato dell'app,
+che contiene anche le \textbf{access policy} (firmate, quindi non modificabili senza essere scoperti), la privata
+nell'HSS. Le richieste di servizio sono protette con una chiave simmetrica \code{srvk}, una per istanza di
+servizio, rigenerata a ogni riavvio dell'app (frequente: avviene a ogni spegnimento del veicolo). La crittografia
+asimmetrica, più costosa, è limitata all'handshake.
+
+\paragraph{Protocollo (slide~60).} Handshake: il requester R invia \code{srv, nonce, certR}; l'offerer O verifica
+\code{certR}, controlla che R sia autorizzato al servizio e assegna a R un \code{pId} per la sessione; risponde con
+\code{srv, nonce, certO, pId, \{srvk\}pkR} e una firma sul messaggio. R verifica firma, \code{certO}, \code{srv} e
+\code{nonce}, poi decifra \code{srvk}. Le richieste successive sono \code{\{msg\}srvk}, con un initialization vector
+calcolato da \code{pId}.
+
+\paragraph{Proprietà verificate.} Secrecy di \code{srvk} e \code{msg} (\code{query attacker(srvk)},
+\code{query attacker(msg)}), assumendo che l'attaccante acceda ai canali ma non all'HSS (slide~61); secondo il
+docente anche la strong secrecy. \textbf{Mutual authentication}, per esempio la \en{offerer authentication}
+(slide~62):
+\begin{lstlisting}[language={},numbers=none]
+query off: cert, req: cert, srv: srvid, n: nonce, id: peerid, k: key;
+  inj-event(end_off_auth(off, req, srv, n, id, k)) ==>
+  inj-event(begin_off_auth(off, req, srv, n, id, k)).
+\end{lstlisting}
+\code{begin\_off\_auth} è nell'offerer, \code{end\_off\_auth} nel requester dopo le verifiche. Oltre alle identità
+(i due certificati) si includono servizio, nonce, \code{pId} e chiave, per evitare che il requester accetti una
+risposta di un'altra sessione o con un \code{pId} o una chiave diversi. Nel file mostrato ci sono tre correspondence
+query, tra cui una catena di eventi; secondo il docente sono state verificate anche altre proprietà, tra cui
+scenari con chiavi compromesse.
+
+\subsection{Natura delle vulnerabilità software}
+Un attaccante può compromettere un software (slide~2):
+\begin{itemize}
+  \item \textbf{interagendo} con esso tramite input e output, il modo principale (per esempio input inattesi
+        non gestiti secondo i requisiti di sicurezza);
+  \item con l'\textbf{ispezione} dei binari, che basta per esempio se una password è scritta nel codice;
+  \item con un'\textbf{interazione indiretta} tramite il runtime, eseguendo altri programmi nello stesso
+        ambiente (per esempio variabili d'ambiente di cui il software si fida);
+  \item \textbf{compromettendo la supply chain}, cioè le librerie usate (vulnerabili o malevole).
+\end{itemize}
+Le vulnerabilità sono \textbf{strutturali} (non legate al comportamento: un segreto nel codice pubblico) o, nella
+maggior parte dei casi, \textbf{legate al comportamento}. Per le web app (slide~3) software gira sia sul client
+(runtime del browser) sia sul server, con le rispettive librerie; altre app, anche malevole, possono girare nello
+stesso browser o sullo stesso server, e il vettore principale è la rete, con client e server malevoli (per esempio
+un fornitore di librerie JavaScript).
+
+\subsection{Bug e vulnerabilità}
+Non tutti i bug sono vulnerabilità e viceversa. I requisiti funzionali specificano i comportamenti
+\textbf{richiesti}, quelli di sicurezza i comportamenti \textbf{permessi}: violare i primi è un bug, violare i
+secondi una vulnerabilità (slide~4--5). Con i comportamenti \textbf{possibili} del software:
+\begin{itemize}
+  \item richiesti $\subseteq$ possibili $\subseteq$ permessi: né bug né vulnerabilità;
+  \item possibili non contenuti nei permessi: \textbf{vulnerabilità} di confidenzialità o integrità (il software
+        può fare qualcosa di non permesso);
+  \item possibili contenuti strettamente nei richiesti: \textbf{bug}, e vulnerabilità se si considerano i requisiti
+        di \textbf{availability}.
+\end{itemize}
+
+\paragraph{Impatto (slide~6).} \textbf{Confidenzialità}: fuga di dati riservati dal software o dal sistema ospite.
+\textbf{Integrità}: \en{behavior hijacking} (il software fa ciò che il programmatore non intendeva), corruzione dei
+dati, esecuzione di codice arbitrario o privilege escalation nel sistema ospite, gli impatti più gravi e quelli a
+cui mirano gli attaccanti. \textbf{Disponibilità}: crash del software o del sistema ospite, DoS (per esempio per
+esaurimento delle risorse o loop infiniti).
+
+\paragraph{Domande a cui rispondere (slide~7).} Quali sono le classi più rilevanti (per dare priorità allo
+sforzo, ordinando le vulnerabilità per severità); per ogni classe, in quali condizioni si materializza e quali
+strumenti aiutano a trovarla e correggerla (correggere significa rimuovere quelle condizioni; esempio: una query
+SQL in parte controllata da un attaccante), come si sfrutta e quanto è facile e deterministico farlo, che impatto
+ha e in quali condizioni. Lo scopo è identificare, prioritizzare, valutare la severità e correggere.
+
+\subsection{Fortify Taxonomy: i Seven Kingdoms}
+Tre classificazioni (slide~8): Fortify Seven Kingdoms (generale, a grana grossa), CWE Top 25 (generale, a grana
+fine), OWASP Top 10 (web). Le ultime due sono il \emph{minimo} da considerare. I Seven Kingdoms classificano gli
+errori comuni che portano a vulnerabilità; pubblicati nel 2004 e confermati nel 2014, con un ordinamento non
+derivato da dati e mai aggiornato, quindi interessano le classi, non il ranking. Le classi non sono disgiunte.
+\begin{enumerate}
+  \item \textbf{Input Validation and Representation}: fidarsi di input non fidato (buffer overflow, format string,
+        injection come SQL injection e XSS).
+  \item \textbf{API Abuse}: non rispettare il contratto di un'API (non controllare il valore di ritorno o gli
+        argomenti) o fraintenderne il comportamento. Esempio: \code{chroot} senza cambiare anche la directory
+        corrente, per cui la \en{jail} non è efficace.
+  \item \textbf{Security Features}: uso scorretto di controllo d'accesso, crittografia, gestione dei privilegi.
+  \item \textbf{Time and State}: interazioni inattese tra thread o processi, race condition. Esempio: l'esito
+        dell'autenticazione controllato in concorrenza con l'autenticazione stessa. \textbf{TOCTOU}: la condizione
+        per usare una risorsa è controllata in un momento (TOC) diverso dall'uso (TOU), e nel mezzo un attaccante
+        può invalidarla.
+  \item \textbf{Errors}: gestione degli errori mancante o scorretta, per cui il programma continua con
+        comportamenti non permessi, o messaggi d'errore che rivelano informazioni sensibili (anche solo sul
+        sistema ospite, utili per altri attacchi; esempio in risposta a una domanda: ``username inesistente'').
+  \item \textbf{Code Quality}: codice di cattiva qualità (esempio: aritmetica su booleani in C). Esistono
+        strumenti di controllo e linee guida, obbligatorie per il software critico (MISRA C).
+  \item \textbf{Encapsulation}: confini mal implementati, per esempio codice nel browser non protetto da altro
+        codice nello stesso browser (\en{cross-session contamination}).
+\end{enumerate}
+
+\subsection{CWE Top 25}
+Pubblicazione periodica di MITRE sulle 25 ``most dangerous software weaknesses'', basata su statistiche dei dati
+pubblici di NVD; ultima release 2025 (slide~18).
+
+\paragraph{Metodologia (slide~19).} Dataset: i record CVE di un intervallo (per la versione 2025 dal 1/6/2024 al
+1/6/2025); per ciascuno si estrae la severità CVSS da NVD e lo si mappa alla CWE \en{root cause}. Le CWE sono
+ordinate per frequenza e severità media nel dataset (normalizzate rispetto a minimo e massimo):
+\[ \mathit{score} = \mathit{frequency} \times \mathit{severity} \times 100 \]
+
+\paragraph{La lista 2025 (slide~20).} 1.~79 XSS; 2.~89 SQL injection; 3.~352 CSRF; 4.~862 missing authorization;
+5.~787 out-of-bounds write; 6.~22 path traversal; 7.~416 use after free; 8.~125 out-of-bounds read; 9.~78 OS command
+injection; 10.~94 code injection; 11.~120 classic buffer overflow; 12.~434 unrestricted upload of file with
+dangerous type; 13.~476 NULL pointer dereference; 14.~121 stack-based buffer overflow; 15.~502 deserialization of
+untrusted data; 16.~122 heap-based buffer overflow; 17.~863 incorrect authorization; 18.~20 improper input
+validation; 19.~284 improper access control; 20.~200 exposure of sensitive information; 21.~306 missing
+authentication for critical function; 22.~918 SSRF; 23.~77 command injection; 24.~639 authorization bypass through
+user-controlled key; 25.~770 allocation of resources without limits or throttling. Il docente non la commenta: le
+vulnerabilità saranno studiate una per una più avanti.
+
+\paragraph{On the Cusp (slide~21).} Le CWE dalla 26 alla 40, appena escluse, per chi vuole una ``top 40'' (tra
+queste 190 integer overflow, 287 improper authentication, 798 hard-coded credentials, 362 race condition,
+119 improper restriction of operations within memory buffer bounds, 601 open redirect).
+
+\subsection{CWE Top 10 KEV}
+Pubblicazione MITRE con le 10 CWE più presenti nel catalogo CISA \textbf{Known Exploited Vulnerabilities} (KEV),
+che contiene solo vulnerabilità di cui è noto lo sfruttamento reale. Stessa metodologia della Top 25, ristretta a
+quel dataset; solo 10 perché oltre la decima posizione i dati non sono statisticamente significativi (slide~22).
+
+Confronto (slide~23): KEV 1ª è la 78 (OS command injection, nona nella Top 25), poi 416, 787, 306, 502, 22, 94,
+288 (fuori dalla Top 25: 33ª, nella On the Cusp), 122 e infine 79 (XSS, prima nella Top 25 ma decima nella KEV).
+SQL injection, seconda nella Top 25, non è nella KEV. Severità teorica e sfruttamento reale non coincidono, per
+questo conviene guardare entrambe le liste; per il docente tutte le 25 sono comunque importanti.
+
+\section{Domande aperte e punti da verificare}
+\begin{verifica}
+\begin{itemize}
+  \item Il codice dei processi aggiunti nelle demo (fase~1 con la rivelazione del key material) non è nelle slide:
+        verificare sugli script distribuiti.
+  \item Un altro strumento citato come ``molto popolare, simile a ProVerif'' è trascritto in modo incomprensibile
+        (``the family''); probabilmente Tamarin, da verificare.
+  \item Le proprietà ``altre'' (non ripudio, tracciabilità) sono solo citate a voce; il numero di righe del modello
+        SOME/IP (200 o 230) è incerto.
+  \item Alcuni tratti sono rumore dell'ASR (circa 00:07:50, 00:33:30, 01:20:11, 02:18:50).
+  \item La lezione si ferma alla slide~23 di \emph{06}; l'OWASP Top 10 (slide~24 e seguenti) è nella lezione
+        successiva di Sisto (\rif{2026-10-21}{21/10}).
+\end{itemize}
+\end{verifica}

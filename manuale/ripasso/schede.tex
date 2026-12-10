@@ -1,0 +1,98 @@
+% =====================================================================
+\chapter{Schede: quale scelta quando}
+\label{cap:schede}
+% =====================================================================
+
+Tabelle di decisione rapida per il ripasso e per gli esercizi dello scritto (cap.~\ref{cap:esercizi}). Sono una
+riorganizzazione di quanto spiegato nei capitoli indicati; le mappe concettuali sono nel cap.~\ref{cap:mappe}.
+
+\section{Che cosa concludere dall'esito di uno strumento}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Strumento} & \textbf{Esito} & \textbf{Che cosa si può concludere}\\
+\midrule
+Model checker & TRUE / FALSE + controesempio & la proprietà vale sul \emph{modello}; il controesempio mostra una violazione (cap.~\ref{cap:formal-verif})\\
+Theorem prover & proof trovata / ``proof not found'' & se la teoria è sound la proprietà vale; ``not found'' \textbf{non} vuol dire falso\\
+ProVerif & vera / falsa con attack trace / non dimostrabile & ``vera'' è affidabile (over-approximation sound); un attacco va controllato perché può essere falso (cap.~\ref{cap:protocolli})\\
+Static analyzer & lista di segnalazioni & ogni segnalazione può essere un falso positivo; un'analisi non sound può anche avere falsi negativi (cap.~\ref{cap:analisi-statica})\\
+Concolic execution & input che raggiunge un punto & niente falsi positivi: il percorso è eseguito davvero; possibili falsi negativi\\
+Vulnerability scanner (GVM) & vulnerabilità candidate & da confermare (es.\ con Metasploit): un exploit fallito non prova che il sistema sia sicuro (cap.~\ref{cap:va})\\
+Fuzzer & crash trovati / nessun crash & nessun crash \textbf{non} garantisce assenza di bug, neanche con coverage alta (cap.~\ref{cap:fuzzing})\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Proprietà di sicurezza e query ProVerif}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Proprietà} & \textbf{Come si esprime (cap.~\ref{cap:protocolli})}\\
+\midrule
+Secrecy & \code{query attacker(s).} (pattern di absence)\\
+Authentication, integrity & correspondence \code{event(e(x)) ==> event(b(x))} con eventi posizionati con cura\\
+Una sola accettazione per ogni esecuzione dell'altro ruolo & injective correspondence con \code{inj-event}\\
+Forward secrecy & fasi: segreto scambiato in fase 0, chiave di lungo termine rivelata in fase 1\\
+Strong secrecy & observational equivalence (\code{noninterf})\\
+Resistenza a offline guessing & \code{weaksecret}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Attacchi ai binari e mitigazioni}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Mitigazione} & \textbf{Che cosa blocca} & \textbf{Come può essere aggirata (cap.~\ref{cap:binary})}\\
+\midrule
+DEP / W\^{}X & esecuzione di codice iniettato in stack, heap, dati & riuso di codice esistente: ROP, return-to-libc\\
+Stack canary & sovrascrittura contigua del return address & leak del valore del canary e riscrittura identica\\
+ASLR / PIE & uso di indirizzi assoluti fissi & leak di un indirizzo base, exploit basato su offset, forza bruta\\
+Full RELRO & scrittura nella GOT (cap.~\ref{cap:analisi-dinamica}) & ---\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Debolezze del C: riconoscerle e prevenirle}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.6cm} l >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Debolezza} & \textbf{CWE} & \textbf{Prevenzione (cap.~\ref{cap:vuln-c})}\\
+\midrule
+Stack-based overflow & 121 & controllare le dimensioni; niente \code{gets}; funzioni con limite\\
+Heap/BSS overflow & 122 & come sopra: gravità pari allo stack (write-what-where)\\
+Read overflow & 125 & controllare indici anche negativi\\
+Puntatore a variabile locale restituito & 562 & non restituire indirizzi di variabili sullo stack\\
+Use after free / double free & 416 / 415 & mettere il puntatore a \code{NULL} dopo la \code{free}\\
+Integer overflow / wraparound & 190 & tipi più grandi, input validation, controlli che non vadano in overflow\\
+Format string & 134 & format string \textbf{costanti}\\
+Path traversal & 22, 23, 36 & non basta controllare il prefisso o \code{../} iniziale\\
+chroot jail & 243 & \code{chdir("/")} dopo \code{chroot}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Quale tecnica per quale obiettivo}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Obiettivo} & \textbf{Tecnica e strumenti del corso}\\
+\midrule
+Garanzie sul design di un protocollo & verifica formale con ProVerif (cap.~\ref{cap:protocolli})\\
+Proprietà di un sistema concorrente & model checking su un modello a stati (cap.~\ref{cap:formal-verif})\\
+Trovare vulnerabilità nel sorgente C & Flawfinder (molti falsi positivi), PVS-Studio (più preciso) (cap.~\ref{cap:lab-4})\\
+Trovare vulnerabilità nel sorgente Java & SpotBugs con FindSecBugs (cap.~\ref{cap:vuln-java})\\
+Trovare vulnerabilità note in una rete & nmap, GVM, conferma con Metasploit (cap.~\ref{cap:va})\\
+Capire un binario senza sorgente & radare2, Ghidra, gdb, tracing (cap.~\ref{cap:analisi-dinamica})\\
+Trovare crash con molti input & fuzzing coverage-guided: AFL++, libFuzzer (cap.~\ref{cap:fuzzing})\\
+Raggiungere un ramo protetto da controlli difficili & symbolic / concolic execution con angr (cap.~\ref{cap:fuzzing}, \ref{cap:lab-5})\\
+Dare garanzie formali a un cliente o al mercato & certificazione Common Criteria, EAL (cap.~\ref{cap:certificazione})\\
+Proteggere il software dall'attaccante MATE & obfuscation, anti-tampering, protezioni a strati (cap.~\ref{cap:protezione})\\
+\bottomrule
+\end{tabularx}
+\end{center}

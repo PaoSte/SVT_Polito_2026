@@ -1,0 +1,1093 @@
+% =====================================================================
+% Manuale del corso -- Capitolo: vulnerabilità del codice C
+% Fonti: lezioni 11/11 (seconda parte), 12/11, 17/11, 18/11 (fino a ~01:52);
+%        slide 09-CVulnerabilities, 1--45
+% =====================================================================
+\chapter{Vulnerabilità del codice C}
+\label{cap:vuln-c}
+\fonti{\rif{2026-11-11}{11/11}, \rif{2026-11-12}{12/11}, \rif{2026-11-17}{17/11},
+  \rif{2026-11-18}{18/11}}{09-CVulnerabilities, slide 1--45}
+
+Il capitolo studia le \textbf{code vulnerabilities} del linguaggio C: debolezze che dipendono da come è scritto il
+codice e che si correggono modificandolo, a differenza delle debolezze di design (crittografia usata male,
+autenticazione mancante). Il punto di vista è quello del \textbf{programmatore} e di chi rivede il codice: per ogni
+debolezza si vedono la classificazione CWE, le condizioni in cui diventa sfruttabile, come valutarne la gravità e
+come prevenirla o correggerla, spesso confrontando controlli sbagliati e controlli corretti. Lo studio è anche
+l'occasione per conoscere le principali linee guida di secure coding per il C. Riferimento di studio indicato nella
+slide~1: R.\,C.~Seacord, \emph{Secure Coding in C and C++}, 2ª ed., Addison Wesley, 2014.
+
+Rimandi ad altri capitoli:
+\begin{itemize}
+  \item lo \textbf{sfruttamento} dal punto di vista dell'attaccante (stack frame, shellcode, mitigazioni come stack
+        canary, ASLR e DEP, ROP e return-to-libc) è nel capitolo~\ref{cap:binary}; GOT/PLT e lo sfruttamento delle
+        format string sono nel capitolo~\ref{cap:analisi-dinamica};
+  \item la classificazione CWE e i database delle vulnerabilità sono nel capitolo~\ref{cap:vulnerabilita};
+  \item le tecniche di static analysis che trovano queste debolezze (in particolare la taint analysis,
+        sezione~\ref{sec:sa-taint}) e gli strumenti Flawfinder e PVS-Studio sono nel
+        capitolo~\ref{cap:analisi-statica} (sezione~\ref{sec:sa-tool}); il loro uso pratico è nel
+        laboratorio (capitolo~\ref{cap:lab-4}).
+\end{itemize}
+
+\begin{nota}[esempi orali]
+Gran parte delle lezioni è stata dedicata a esempi presi dalle pagine CWE e a programmi dimostrativi eseguiti in
+aula. Il loro codice \textbf{non è nelle slide}: nel capitolo sono descritti a parole e segnalati come esempi orali;
+le dimensioni e i valori citati vengono dalla trascrizione. Secondo il docente tutti gli esempi visti in aula sono
+disponibili in un file zip nella sezione materiale del portale della didattica (\rif{2026-11-18}{18/11}). I listati
+in \code{lstlisting} sono invece quelli delle slide.
+\end{nota}
+
+% ---------------------------------------------------------------------
+\section{Il C dal punto di vista della sicurezza}
+\label{sec:vc-linguaggio}
+% ---------------------------------------------------------------------
+\subsection{Un linguaggio, molti standard}
+Il C non è un solo linguaggio: gli standard si sono susseguiti nel tempo (slide~2).
+\begin{center}
+\small
+\begin{tabular}{l l}
+\toprule
+Standard & Nome abituale \\
+\midrule
+K\&R (1978) & --- \\
+ANSI C (1989), ISO/IEC 9899-1990 & C89 \\
+ISO/IEC 9899:1999 & C99 \\
+ISO/IEC 9899:2011 & C11 \\
+ISO/IEC 9899:2018 & C17 \\
+ISO/IEC 9899:2024 & C23 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Scrivere il codice pensando a uno standard e compilarlo con un compilatore che ne segue un altro è già una possibile
+fonte di comportamento inatteso (\rif{2026-11-11}{11/11}).
+
+\subsection{Flessibile e leggero}
+Due caratteristiche del linguaggio sono all'origine di molte vulnerabilità (slide~3).
+\begin{itemize}
+  \item \textbf{Flessibile}: dà accesso a basso livello alle risorse (i puntatori sono indirizzi), permette al
+        programmatore di fare ciò che gli serve e lascia ai \textbf{compilatori} la libertà di fare scelte diverse,
+        tutte conformi allo standard: di qui i problemi di portabilità.
+  \item \textbf{Leggero}: per non penalizzare le prestazioni ha un type checking limitato e quasi nessuna
+        protezione incorporata. Il C \textbf{si fida del programmatore}: è lui che deve inserire i controlli
+        necessari, e solo quelli.
+\end{itemize}
+
+\subsection{Comportamenti non portabili e undefined behavior}
+\begin{definizione}[classi di comportamento non portabile, slide~4]
+\begin{itemize}
+  \item \textbf{locale-specific behavior}: dipende dalla localizzazione (per esempio il separatore decimale o la
+        rappresentazione del tempo); di solito innocuo;
+  \item \textbf{unspecified behavior}: l'implementazione sceglie fra alternative vincolate dallo standard;
+  \item \textbf{implementation-defined behavior}: l'implementazione sceglie e \textbf{deve documentare} la scelta;
+  \item \textbf{undefined behavior}: lo standard non pone vincoli e non richiede documentazione; serve a lasciare
+        al compilatore libertà di ottimizzazione.
+\end{itemize}
+Tutte e quattro sono possibili fonti di \textbf{comportamento non voluto}: il programma funziona in modo leggermente
+diverso da come il programmatore pensa, e la differenza può essere importante.
+\end{definizione}
+
+L'\textbf{undefined behavior} è la classe più pericolosa: secondo il docente corrisponde in pratica alle
+vulnerabilità più gravi del C (\rif{2026-11-11}{11/11}). Due esempi:
+\begin{itemize}
+  \item dereferenziare un \textbf{puntatore nullo}: che cosa succede dipende dal compilatore (tipicamente un crash);
+  \item leggere o scrivere \textbf{fuori dai limiti di un array}: lo standard non dice che cosa accade, e
+        l'implementazione più semplice, quindi la più comune, è leggere o scrivere la memoria adiacente. È il motivo
+        per cui i buffer overflow sono pericolosi.
+\end{itemize}
+
+\begin{attenzione}[la regola generale]
+Scrivere codice C sicuro significa anzitutto conoscere le situazioni di undefined behavior ed \textbf{evitarle}. Il
+compilatore non è tenuto a segnalarle e il programma può sembrare funzionare correttamente.
+\end{attenzione}
+
+% ---------------------------------------------------------------------
+\section{Organizzazione della memoria}
+\label{sec:vc-memoria}
+% ---------------------------------------------------------------------
+Per capire che cosa può sovrascrivere un overflow bisogna sapere dove il C alloca ciascun oggetto (slide~5 e~7). La
+tabella elenca i segmenti dagli indirizzi più bassi ai più alti.
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Segmento & Contenuto \\
+\midrule
+\textbf{text} & codice e costanti; read-only; caricato dall'eseguibile \\
+\textbf{data} & variabili statiche (globali o \code{static}) \textbf{inizializzate}; caricato dall'eseguibile \\
+\textbf{BSS} & variabili statiche \textbf{non inizializzate} \\
+\textbf{heap} & memoria dinamica, allocata e liberata \textbf{esplicitamente} (\code{malloc}, \code{free}) \\
+\textbf{stack} & variabili automatiche (locali), allocate solo mentre sono \textbf{in scope} \\
+args, env & argomenti della riga di comando e variabili d'ambiente (indirizzi più alti) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+L'heap cresce verso indirizzi alti, lo stack verso indirizzi bassi (\rif{2026-11-11}{11/11}); il dettaglio dello
+stack frame è nel capitolo~\ref{cap:binary} (sezione~\ref{sec:bin-richiami}).
+
+\begin{esempio}[riconoscere le classi di memoria, slide~6]
+\begin{lstlisting}[style=c]
+int a;
+
+
+int main(void) {
+  char b[10];
+  static int c = 10;
+  static int d;
+  float e;
+  float f=10.0;
+  char* g = "hello";
+  char* p = (char*)malloc(sizeof(char)*10);
+  strcpy(p,"hello");
+  gets(b);
+  // ...
+  return 0;
+}
+\end{lstlisting}
+Soluzione svolta in aula (\rif{2026-11-11}{11/11}):
+\begin{itemize}
+  \item \code{a}: globale non inizializzata, BSS;
+  \item \code{b}, \code{e}, \code{f}, \code{g}, \code{p}: variabili locali, stack (anche se inizializzate);
+  \item \code{c}: \code{static} inizializzata, data; \code{d}: \code{static} non inizializzata, BSS;
+  \item la stringa costante \code{"hello"} puntata da \code{g}: text segment (costante);
+  \item l'area puntata da \code{p} dopo la \code{malloc}: heap.
+\end{itemize}
+La \code{strcpy(p,"hello")} \textbf{non} va in overflow: copia 5 caratteri più il terminatore, 6 byte su 10. La
+\code{gets(b)} invece sì: \code{gets} non limita i byte scritti, quindi è uno stack-based buffer overflow. Si
+corregge con \code{fgets}, che riceve un limite.
+\end{esempio}
+
+\begin{attenzione}[non solo sullo stack]
+È sbagliato pensare che i buffer overflow siano pericolosi solo sullo stack. Se \code{b} fosse dichiarata
+\code{static} finirebbe nel BSS, ma l'overflow resterebbe: un overflow si può avere nello stack, nel BSS, nel data
+segment o nell'heap, e sovrascrive ciò che si trova nello stesso segmento.
+\end{attenzione}
+
+% ---------------------------------------------------------------------
+\section{Le debolezze principali e la condizione write-what-where}
+\label{sec:vc-mappa}
+% ---------------------------------------------------------------------
+\subsection{La mappa delle debolezze}
+La slide~8 elenca le principali debolezze del C che possono portare a vulnerabilità. Il resto del capitolo le segue
+in quest'ordine.
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X l}
+\toprule
+Categoria & Debolezze & Sezione \\
+\midrule
+Out-of-bounds write e read & buffer overflow in scrittura su stack, BSS, heap; overflow in lettura &
+  \ref{sec:vc-overflow} \\
+Altre letture o scritture non volute & use after free, double free, return dell'indirizzo di una variabile sullo
+  stack, format string controllata dall'esterno & \ref{sec:vc-overflow}, \ref{sec:vc-dinamica},
+  \ref{sec:vc-format} \\
+Operazioni che fanno crashare & NULL pointer dereference & \ref{sec:vc-linguaggio}, \ref{sec:vc-tainted} \\
+Altre fonti di comportamento non voluto & integer overflow & \ref{sec:vc-interi} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+A queste il deck aggiunge le debolezze legate al file system (sezione~\ref{sec:vc-filesystem}). Il NULL pointer
+dereference non ha una slide dedicata: il docente lo cita come esempio di undefined behavior che di solito causa un
+crash (\rif{2026-11-11}{11/11}) e lo ritrova in un esempio di gestione degli errori (\rif{2026-11-18}{18/11}).
+
+\subsection{Write-what-where}
+\begin{definizione}[write-what-where condition, slide~9]
+Condizione in cui un attaccante può \textbf{scrivere valori arbitrari in posizioni arbitrarie} della memoria.
+Diverse debolezze del C la rendono possibile, e a sua volta essa permette:
+\begin{itemize}
+  \item \textbf{arbitrary code execution}: si modifica un puntatore a funzione perché punti all'area in cui è stato
+        scritto il codice dell'attaccante;
+  \item \textbf{privilege escalation}: si sovrascrivono le variabili usate per determinare i privilegi.
+\end{itemize}
+\end{definizione}
+
+I puntatori a funzione sono ovunque: nelle librerie, nel codice applicativo e soprattutto in C++, dove il dynamic
+binding del polimorfismo è realizzato internamente con puntatori a funzione. Il codice eseguito può essere
+iniettato dall'attaccante o, più spesso date le protezioni moderne, essere codice già presente, come la funzione
+\code{system} o altri gadget (\rif{2026-11-11}{11/11}; le tecniche sono nel capitolo~\ref{cap:binary}).
+
+La write-what-where è il metro con cui il docente valuta la \textbf{gravità} di ogni debolezza: per ogni esempio
+chiede se c'è, e quindi se si può arrivare all'esecuzione di codice.
+
+\begin{esame}[criteri di gravità sottolineati in aula, \rif{2026-11-12}{12/11}]
+Per decidere quanto è grave una debolezza di memoria ci si chiede:
+\begin{enumerate}
+  \item si \textbf{scrive} (non solo si legge)?
+  \item l'attaccante controlla \textbf{che cosa} viene scritto, cioè i dati scritti sono \textbf{tainted}?
+  \item controlla, almeno in parte, \textbf{dove} si scrive, e lo spazio sovrascrivibile è sufficiente?
+\end{enumerate}
+Se tutte le risposte sono sì si ha write-what-where, il livello di gravità più alto. Un overflow che scrive solo
+caratteri costanti porta al più a crash o a comportamento imprevedibile.
+\end{esame}
+
+% ---------------------------------------------------------------------
+\section{Buffer overflow e puntatori allo stack}
+\label{sec:vc-overflow}
+% ---------------------------------------------------------------------
+\subsection{Stack-based write buffer overflow (CWE-121)}
+CWE-121 è figlia di CWE-787 (\en{out-of-bounds write}). Come si sfrutta (stack frame, return address, shellcode) è
+nel capitolo~\ref{cap:binary} (sezione~\ref{sec:bin-overflow}); qui interessano condizioni, gravità e correzione.
+
+\begin{esempio}[slide~10]
+\begin{lstlisting}[style=c]
+#define BUFSIZE 256
+int main(int argc, char **argv) {
+  char buf[BUFSIZE];
+  int i=10;
+  strcpy(buf, argv[1]);
+  ...
+}
+\end{lstlisting}
+\code{strcpy} copia \code{argv[1]} senza limiti. L'overflow può sovrascrivere altre variabili sullo stack (qui
+\code{i}) e l'indirizzo di ritorno, con un crash o un cambio di comportamento del programma. Se l'attaccante
+controlla i dati che traboccano, e qui li controlla perché vengono dalla riga di comando, sono possibili
+write-what-where e arbitrary code execution, anche se di solito ci sono mitigazioni da aggirare.
+\end{esempio}
+
+\paragraph{Correzione.} Usare funzioni che limitano il numero di byte scritti. Per l'esempio della slide il docente
+indica \code{strncpy} con limite \code{BUFSIZE} meno uno, perché una posizione serve al terminatore
+(\rif{2026-11-11}{11/11}); per \code{gets} si usa \code{fgets}, per \code{sprintf} \code{snprintf} con la dimensione
+del buffer, per \code{strcat} \code{strncat}. \code{strncpy} non garantisce il terminatore quando l'input è lungo,
+quindi va aggiunto esplicitamente (\rif{2026-11-18}{18/11}).
+
+\begin{esempio}[esempi orali dalla pagina CWE-121, \rif{2026-11-11}{11/11}]
+\begin{itemize}
+  \item Un buffer di 64 byte per un hostname viene riempito con \code{strcpy} dal campo \code{h\_name} restituito da
+        \code{gethostbyaddr}: nulla garantisce che il nome stia in 64 caratteri. Troncare la copia a 63 caratteri e
+        terminare la stringa evita l'overflow, ma il programma lavorerebbe con un nome troncato; la correzione
+        proposta è \textbf{controllare la lunghezza} e, se supera 63, restituire un errore.
+  \item Una \code{sprintf} scrive in un buffer di log una stringa che contiene un argomento della riga di comando,
+        di lunghezza arbitraria (si controlla solo che sia alfanumerico). Correzione: \code{snprintf} con la
+        dimensione del buffer, che il docente conclude essere sufficiente.
+  \item Un nome di file è letto in un buffer di 128 caratteri con \code{fscanf} e formato \code{\%127s} (fin qui
+        nessun overflow), poi gli si concatenano 4 caratteri: con un nome di 127 caratteri si esce dal buffer.
+\end{itemize}
+Confronto di gravità fra il secondo e il terzo esempio: nel terzo i 4 caratteri sono costanti e l'esito più
+probabile è un crash o una modifica imprevedibile (per esempio del puntatore al file sullo stack); nel secondo
+l'attaccante decide che cosa scrivere e, con la lunghezza dell'input, fino a dove. Solo il secondo soddisfa la
+write-what-where.
+\end{esempio}
+
+\subsection{Return dell'indirizzo di una variabile sullo stack (CWE-562)}
+\begin{esempio}[slide~11]
+\begin{lstlisting}[style=c]
+char* getName() {
+  char name[STR_MAX];
+  strncpy(name,"abcd",STR_MAX);
+  return name;
+}
+\end{lstlisting}
+\code{name} è automatica: quando la funzione termina il suo spazio sullo stack è deallocato e riusato dalle chiamate
+successive, ma l'indirizzo resta un valore valido. Il puntatore restituito diventa \textbf{indeterminato}
+(undefined behavior). Di solito il programma va in crash quando lo dereferenzia, ma in alcuni casi il puntatore può
+essere usato per \textbf{sovrascrivere altre variabili sullo stack}.
+\end{esempio}
+
+Il pericolo è che il programma compili e sembri funzionare: se quella memoria non è ancora stata riusata si legge il
+valore giusto, altrimenti un valore diverso. Il caso peggiore è quando il puntatore viene usato per scrivere.
+
+\begin{esempio}[demo orale, \rif{2026-11-11}{11/11}]
+Se \code{getName} restituisce direttamente \code{name} il compilatore emette un warning; se l'indirizzo passa per un
+altro puntatore (\code{p = name; return p;}) non segnala nulla. Nella demo il puntatore restituito è passato a una
+seconda funzione che ha sullo stack un intero \code{x} inizializzato a 2 e copia una stringa di caratteri \code{A}
+nell'area puntata: su Ubuntu il programma restituisce 65 invece di 2, perché \code{x} è stato sovrascritto come in
+uno stack-based overflow. Con altri compilatori restituisce 2: il comportamento è indefinito.
+\end{esempio}
+
+Per essere sfruttabile la debolezza richiede che l'indirizzo non sia restituito direttamente (altrimenti il warning
+la rivela) e che il puntatore sia usato in scrittura dopo il return. Per questo, e perché su alcuni target il
+comportamento è innocuo, il docente non la considera fra le più gravi. La stessa debolezza compare nel CERT C come
+regola DCL30-C (sezione~\ref{sec:vc-standard}), dove l'indirizzo di un array locale è salvato in un puntatore
+globale.
+
+\begin{attenzione}[prevenzione]
+Non restituire né salvare in variabili che sopravvivono alla funzione l'indirizzo di una variabile automatica, e
+\textbf{non ignorare il warning} del compilatore: è l'unico segnale nel caso diretto.
+\end{attenzione}
+
+\subsection{Write buffer overflow su BSS e heap (CWE-122)}
+Anche CWE-122 fa parte di CWE-787. Rispetto allo stack nell'area sovrascritta non ci sono return address e frame
+pointer, ma per il resto la situazione è analoga: un array nel BSS o nell'heap sovrascrive la variabile o il chunk
+che lo segue (slide~12). Conseguenze:
+\begin{itemize}
+  \item modifica del contenuto della memoria (se l'attaccante controlla i dati sceglie il nuovo valore);
+  \item crash o \textbf{ciclo infinito} (per esempio se si altera l'indice di un ciclo: un problema di
+        disponibilità);
+  \item cambio del comportamento del programma.
+\end{itemize}
+
+Si può arrivare all'\textbf{arbitrary code execution} (slide~13):
+\begin{itemize}
+  \item sovrascrivendo un \textbf{puntatore a funzione} o una voce della \textbf{Global Offset Table} (GOT) perché
+        punti a codice inserito dall'attaccante (che però deve trovarsi in un segmento eseguibile) oppure a codice
+        scelto dall'attaccante fra quello presente, come \code{system()} o altri gadget ROP;
+  \item in alcune implementazioni dell'heap, sovrascrivendo i \textbf{metadati} (housekeeping information) che
+        l'allocatore conserva nei chunk; in certi casi anche questo porta all'esecuzione di codice arbitrario.
+\end{itemize}
+
+\begin{esempio}[dlmalloc, slide~14]
+\code{dlmalloc} è la \code{malloc} usata nella GNU C. I chunk dell'heap contengono metadati: le dimensioni e i
+puntatori che formano una lista doppiamente concatenata dei chunk liberi. Una macro, \code{unlink}, toglie un chunk
+dalla lista quando lo si alloca o quando si fondono chunk adiacenti. Un overflow che esce dal chunk e sovrascrive in
+modo opportuno i metadati del successivo può indurre \code{unlink} a scrivere dati arbitrari a un indirizzo
+arbitrario: una write-what-where sfruttabile per eseguire codice. Il docente non entra nei dettagli: conta sapere
+che è possibile (\rif{2026-11-12}{12/11}).
+\end{esempio}
+
+\begin{esame}[\rif{2026-11-12}{12/11}]
+Un buffer overflow su BSS o heap è \textbf{grave quanto} uno sullo stack.
+\end{esame}
+
+Per riconoscere un overflow sull'heap bisogna anzitutto accorgersi che il buffer è allocato dinamicamente
+(\code{malloc}, \code{calloc}); la correzione è la stessa vista per lo stack.
+
+\begin{esempio}[esempi orali e demo, \rif{2026-11-12}{12/11}]
+\begin{itemize}
+  \item \textbf{Codifica di una stringa} (pagina CWE-122). Il buffer di destinazione è allocato di
+        \code{4*MAX\_SIZE} caratteri e la funzione rifiuta input di lunghezza non minore di \code{MAX\_SIZE}; poi
+        sostituisce ogni \code{\&} con \code{\&amp;}, che occupa più di 4 caratteri. Un input di soli \code{\&}
+        (al più \code{MAX\_SIZE} meno uno) manda il buffer in overflow. L'attaccante \textbf{non controlla ciò che
+        viene scritto} (caratteri costanti): niente write-what-where, ma crash o interferenze imprevedibili con
+        metadati e altre variabili dell'heap.
+  \item \textbf{Overflow fra due array nel BSS}. Due array statici non inizializzati, la cui posizione relativa
+        dipende dalle scelte del compilatore; una \code{memset} sul primo, lunga quanto la distanza fra i due più la
+        dimensione di un indirizzo, cambia il primo elemento del secondo, in cui il programma non ha mai scritto.
+  \item \textbf{Write-what-where nel file system}. Nel BSS ci sono un buffer di 20 caratteri e, dopo di esso, il nome
+        di un file temporaneo; il programma concatena con \code{strcat} l'argomento della riga di comando al buffer
+        e poi scrive il buffer nel file. Con un argomento abbastanza lungo si sovrascrive il nome del file:
+        l'attaccante sceglie \emph{quale} file aprire e \emph{che cosa} scriverci. Non è una write-what-where in
+        memoria, ma una sorta di write-what-where nel file system, altrettanto grave (si possono modificare file
+        di sistema, per esempio quelli che regolano i permessi di accesso). Correzione: \code{strncat}.
+\end{itemize}
+\end{esempio}
+
+\subsection{Read buffer overflow (CWE-125)}
+Leggere fuori dai limiti (\en{out-of-bounds read}, slide~15) permette all'attaccante di leggere locazioni di memoria:
+informazioni utili per condurre altri attacchi o per aggirare meccanismi di protezione (anche avendo il sorgente non
+si sa sempre in anticipo dove saranno buffer e variabili). Può anche causare un crash. In genere è meno grave di una
+scrittura.
+
+\begin{esempio}[esempio orale dalla pagina CWE-125, \rif{2026-11-12}{12/11}]
+Una funzione \code{getValueFromArray} riceve un array, la sua lunghezza e un indice (tainted, per esempio dalla riga
+di comando) e controlla soltanto che l'indice sia minore della lunghezza. L'indice è un \code{int} e può essere
+\textbf{negativo}: con $-1$ si legge la posizione prima dell'array, con $-2$ quella ancora prima, e invocando il
+programma più volte si scandisce la memoria fino al segmentation fault. Correzione: controllare entrambi i limiti,
+\code{index >= 0 \&\& index < len}.
+\end{esempio}
+
+% ---------------------------------------------------------------------
+\section{Errori nell'uso della memoria dinamica}
+\label{sec:vc-dinamica}
+% ---------------------------------------------------------------------
+Allocazione e rilascio della memoria dinamica sono responsabilità del programmatore, e il compilatore non può
+capire se \code{malloc} e \code{free} sono usate in modo coerente: non emette warning. Diversi errori sono
+sfruttabili perché provocano undefined behavior (slide~16): \textbf{use after free}, \textbf{double free},
+\textbf{errori di inizializzazione}. I \textbf{memory leak} permettono invece attacchi DoS. Lo stesso vale, secondo
+il docente, per altre risorse di sistema non rilasciate, come file descriptor e socket (\rif{2026-11-12}{12/11}).
+
+\subsection{Use after free (CWE-416)}
+Lo scenario della slide~17:
+\begin{enumerate}
+  \item si alloca una \code{struct Foo}: \code{p=(Foo *)malloc(...)};
+  \item la si libera: \code{free(p)};
+  \item si alloca una \code{struct Bar}: \code{q=(Bar *)malloc(...)}; la \code{malloc} può restituire proprio il
+        chunk appena liberato;
+  \item si usa \code{p} per leggere o scrivere \code{Foo}: in realtà si leggono o scrivono i dati di \code{Bar}.
+\end{enumerate}
+Usare \code{p} dopo la \code{free} è undefined behavior, ma di solito \code{p} conserva il vecchio valore e punta
+alla stessa area di \code{q}, che il programma crede essere un'altra struttura. Le conseguenze sono come quelle di un
+overflow (modifica di variabili, anche di puntatori a funzione, fino all'arbitrary code execution) se dopo la
+\code{free} c'è una \textbf{scrittura} con dati \textbf{controllabili} dall'attaccante.
+
+\begin{esempio}[esempi orali dalla pagina CWE-416, \rif{2026-11-12}{12/11}]
+\begin{itemize}
+  \item Più buffer sono allocati nell'heap, uno viene liberato, se ne allocano altri due e poi si copia
+        \code{argv[1]} con \code{strncpy} (fino a 500 byte) proprio nel buffer liberato: scrittura dopo la
+        \code{free} con dati dell'attaccante, condizioni di write-what-where presenti, gravità massima.
+  \item La \code{free} avviene in un ramo di errore che però non termina il programma, e il puntatore è poi usato in
+        un'operazione di log. Errore tipico: manca un \code{exit} o un \code{return} dopo la \code{free}. È una
+        lettura, quindi meno grave: il rischio è che nel log finiscano informazioni sensibili.
+\end{itemize}
+\end{esempio}
+
+\subsection{Double free (CWE-415)}
+Chiamare \code{free()} due volte sullo stesso puntatore può corrompere le strutture dati del gestore della memoria
+(slide~18): l'allocatore non controlla se il chunk è già nella lista dei liberi. Conseguenze possibili:
+\begin{itemize}
+  \item crash del programma;
+  \item due successive chiamate a \code{malloc} restituiscono \textbf{lo stesso puntatore}: una \textbf{silent
+        failure}, perché due aree che dovrebbero essere distinte coincidono e scrivere nell'una modifica l'altra
+        senza alcun errore. Se nel puntatore restituito due volte si scrivono dati tainted si arriva a modifiche
+        della memoria e del comportamento e all'arbitrary code execution.
+\end{itemize}
+Il fenomeno non è deterministico ed è difficilissimo da diagnosticare. Nell'esempio della pagina CWE, mostrato a
+voce, il puntatore è liberato dentro un \code{if} che non termina il programma e poi di nuovo alla fine
+(\rif{2026-11-12}{12/11}).
+
+\begin{nota}[prevenzione di use after free e double free, indicata a voce]
+Subito dopo ogni \code{free} assegnare \code{NULL} al puntatore. Costa un assegnamento, ma il puntatore non punta
+più al chunk che verrà riusato: dereferenziarlo dà di norma un errore invece di toccare i dati di un'altra struttura,
+e non si libera due volte lo stesso chunk. Va aggiunta la cura di terminare (o uscire dalla funzione) nei rami di
+errore che liberano la memoria (\rif{2026-11-12}{12/11}).
+\end{nota}
+
+\subsection{Errori di inizializzazione}
+Due debolezze, entrambe legate al fatto che le funzioni di allocazione non toccano il contenuto della memoria
+(slide~19):
+\begin{itemize}
+  \item \textbf{lettura di memoria allocata non inizializzata} (CWE-908): \code{malloc} e \code{realloc} non
+        inizializzano la memoria allocata;
+  \item \textbf{mancata pulizia della memoria heap prima della free} (CWE-244): \code{free} non cancella la memoria
+        rilasciata.
+\end{itemize}
+Ciò che si legge da un blocco non inizializzato è indeterminato, ma in pratica è il contenuto precedente del blocco,
+che può essere sensibile: le due debolezze insieme possono portare a una \textbf{fuga non voluta di dati sensibili o
+confidenziali}.
+
+\paragraph{Correzioni (slide~20).}
+\begin{itemize}
+  \item non leggere dati non inizializzati;
+  \item usare \code{calloc}, che azzera la memoria, invece di \code{malloc} (con un costo in prestazioni);
+  \item subito prima della \code{free} di un puntatore che può contenere dati sensibili, cancellare la memoria con
+        \code{memset()} o, meglio, con \code{memset\_s()} se disponibile.
+\end{itemize}
+Secondo il docente \code{memset\_s} è preferibile perché una \code{memset} seguita solo dalla \code{free}, cioè su
+un blocco che non viene più letto, può essere eliminata dall'ottimizzatore, mentre \code{memset\_s} non può essere
+rimossa; inoltre gestisce meglio il padding dei blocchi allocati (\rif{2026-11-12}{12/11}).
+
+\subsection{Memory leak (CWE-401)}
+In C/C++ i memory leak sono causati da chiamate a \code{free} mancanti (slide~21); la conseguenza è l'esaurimento
+della memoria, quindi crash o indisponibilità. Diventano un problema di sicurezza quando l'attaccante sa in quali
+condizioni il leak si verifica e può provocarlo ripetutamente. Il compilatore non li segnala; li trovano strumenti di
+testing come Valgrind o di static analysis (\rif{2026-11-12}{12/11}; per l'analisi dei leak con modelli a stati si
+veda la sezione~\ref{sec:sa-abstraction}).
+
+\begin{esempio}[leak provocabile dall'attaccante, esempio orale]
+Una funzione alloca un buffer, lo riempie con una \code{read} da un file descriptor e, se la \code{read} non
+restituisce esattamente la dimensione del blocco, restituisce \code{NULL} senza liberare il buffer, che resta
+irraggiungibile. Se il descrittore è un socket l'attaccante invia ripetutamente dati di lunghezza sbagliata e fa
+crescere la memoria persa fino al crash. Correzione: \code{free} del buffer prima di restituire \code{NULL}.
+\end{esempio}
+
+% ---------------------------------------------------------------------
+\section{Vulnerabilità legate agli interi}
+\label{sec:vc-interi}
+% ---------------------------------------------------------------------
+\subsection{Perché gli interi sono un problema di sicurezza}
+I programmatori ignorano spesso i limiti degli interi e la possibilità di overflow o wraparound: gestirli è noioso e
+pesa sulla semplicità e sulle prestazioni del programma (slide~22). Il risultato errato di un'operazione non provoca
+crash né warning; le vulnerabilità nascono quando il valore inatteso viene usato per calcolare:
+\begin{itemize}
+  \item \textbf{indici di array} e \textbf{puntatori};
+  \item \textbf{dimensioni}, per esempio quella passata a una \code{malloc}: se si alloca meno del previsto, gli
+        accessi successivi escono dai limiti;
+  \item \textbf{condizioni}, che cambiano valore e quindi il flusso del programma.
+\end{itemize}
+Gli errori sugli interi sono così la \textbf{causa radice} di buffer overflow e di altri comportamenti non voluti
+sfruttabili: per questa via anche un errore aritmetico può portare all'esecuzione di codice.
+
+\subsection{I tipi interi}
+Lo standard fissa per ogni tipo solo una \textbf{larghezza minima}; quella effettiva dipende dalla piattaforma. Il
+\textbf{portable range} è l'intervallo garantito con la larghezza minima, quindi valido su qualunque piattaforma.
+
+\paragraph{Unsigned (slide~23).} Rappresentazione binaria pura; il minimo è sempre 0.
+\begin{center}
+\small
+\begin{tabular}{l c r}
+\toprule
+Tipo & Larghezza minima (bit) & Massimo con la larghezza minima \\
+\midrule
+\code{\_Bool} (\code{bool}, da C99) & 1 & 1 \\
+\code{unsigned char} & 8 & 255 \\
+\code{unsigned short} & 16 & 65.535 \\
+\code{unsigned int} & 16 & 65.535 \\
+\code{unsigned long} & 32 & $2^{32}-1$ (vedi nota) \\
+\code{unsigned long long} & 64 & $\approx 1{,}844674407370955\cdot 10^{19}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Signed (slide~24).} La rappresentazione non è specificata:
+\begin{itemize}
+  \item \textbf{complemento a 2} (prevalente): intervallo asimmetrico $[-2^{n-1},\ +(2^{n-1}-1)]$;
+  \item \textbf{complemento a 1} e \textbf{modulo e segno}: intervallo simmetrico $[-(2^{n-1}-1),\ +(2^{n-1}-1)]$.
+\end{itemize}
+Il portable range è quindi quello simmetrico:
+\begin{center}
+\small
+\begin{tabular}{l c r}
+\toprule
+Tipo & Larghezza minima (bit) & Portable range \\
+\midrule
+\code{char} & 8 & $\pm 127$ \\
+\code{short} & 16 & $\pm 32.767$ \\
+\code{int} & 16 & $\pm 32.767$ \\
+\code{long} & 32 & $\pm 2.147.483.647$ \\
+\code{long long} & 64 & $\approx \pm 9{,}223372036854776\cdot 10^{18}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Altri tipi (slide~25).}
+\begin{itemize}
+  \item \code{size\_t}: unsigned, è il tipo del risultato di \code{sizeof};
+  \item \code{ptrdiff\_t}: signed, è il tipo della differenza fra puntatori;
+  \item tipi indipendenti dalla piattaforma con larghezza nota o controllata: \code{int8\_t}, \code{int16\_t},
+        \ldots, \code{uint8\_t}, \code{uint16\_t}, \ldots;
+  \item tipi specifici di una piattaforma, non portabili.
+\end{itemize}
+
+\subsection{Overflow e wraparound (CWE-190)}
+\begin{definizione}[integer overflow or wraparound, slide~26]
+Condizione che si verifica quando il risultato di un'operazione \textbf{non è rappresentabile} nel tipo intero di
+destinazione. Il comportamento è diverso per unsigned e signed:
+\begin{itemize}
+  \item \textbf{unsigned} $\Rightarrow$ \textbf{wraparound}: il risultato è quello corretto modulo $2^n$, un
+        comportamento \emph{definito}. Esempio della slide: \code{unsigned char c=255; c++} dà \code{c} uguale a 0
+        ($256 \bmod 2^8$);
+  \item \textbf{signed} $\Rightarrow$ \textbf{overflow}: il risultato è sbagliato e per lo standard il comportamento
+        è \emph{undefined}: \textbf{silent overflow} (la scelta prevalente), trap, saturazione, troncamento o
+        qualunque altro comportamento.
+\end{itemize}
+\end{definizione}
+
+Il docente rappresenta il silent overflow con i valori disposti su un cerchio: superando il massimo positivo si
+ricomincia dai negativi, scendendo sotto il minimo si ricomincia dai positivi; vale per ogni operazione aritmetica,
+non solo per l'addizione. In pratica il silent overflow è una sorta di wraparound anche per i signed. Il wraparound
+unsigned non genera errori e ha un comportamento prevedibile, ma proprio per questo è pericoloso: non lascia
+traccia e produce tipicamente un valore \textbf{più piccolo} del previsto, per esempio una dimensione
+(\rif{2026-11-12}{12/11}, \rif{2026-11-17}{17/11}).
+
+\paragraph{Dove nascono (slide~27).} Overflow e wraparound possono avvenire:
+\begin{itemize}
+  \item nelle \textbf{conversioni di tipo}, esplicite (cast) o \textbf{implicite} (promozioni e conversioni dettate
+        da operazioni e assegnamenti), quando il tipo di destinazione non è abbastanza ampio per il valore esatto;
+  \item negli \textbf{assegnamenti} e nelle \textbf{operazioni aritmetiche}.
+\end{itemize}
+Le conversioni implicite sono le più insidiose perché non si vedono nel codice; il compilatore avverte in alcuni
+casi, non in tutti. Overflow e wraparound sono sfruttabili soprattutto se l'attaccante può provocarli controllando,
+con dati tainted, alcuni dei valori coinvolti; se avvengono solo in condizioni rare e non influenzabili sono meno
+gravi.
+
+\subsection{Tre casi dimostrativi}
+I seguenti programmi (esempi orali e demo, codice non nelle slide) mostrano le tre conseguenze tipiche.
+
+\begin{esempio}[dimensione di una \code{malloc}: heap overflow, \rif{2026-11-12}{12/11}, \rif{2026-11-17}{17/11}]
+Il numero \code{n} di elementi (un \code{unsigned long} letto con \code{scanf}) è tainted, e l'array di strutture
+\code{user} (64 byte ciascuna, secondo il docente) è allocato con \code{malloc(sizeof(user) * n)}, il modo abituale
+di allocare un array di strutture. Un ciclo da 0 a $n-1$ legge poi i dati di ogni utente. Il ciclo, guardato da solo,
+non ha overflow; ma se il prodotto va in wraparound si alloca meno spazio del previsto (di fatto quanto decide
+l'attaccante) e il ciclo scrive oltre i limiti. Con \code{n} appena superiore al massimo \code{unsigned long} diviso
+64 si allocano soltanto 64 byte, lo spazio per un utente. È un \textbf{heap buffer overflow} causato da un errore
+sugli interi.
+
+La pagina CWE-190 contiene casi analoghi, discussi in aula: una tabella di immagini il cui numero, signed e
+tainted, è moltiplicato per \code{sizeof} e convertito in unsigned per la \code{malloc}; e una vulnerabilità reale di
+\textbf{OpenSSH~3.3}, dove un numero di risposte tainted, controllato solo come maggiore di zero, è moltiplicato per
+la dimensione di un puntatore per allocare un array poi riempito in un ciclo con dati in input. Dare 0 non serve
+all'attaccante; serve un numero molto grande.
+\end{esempio}
+
+\begin{esempio}[controllo di somma: comportamento alterato, \rif{2026-11-17}{17/11}]
+L'utente inserisce valori \code{unsigned short} (2 byte) la cui somma non deve superare 32; il programma calcola
+\code{total + next} e lo confronta con il massimo prima di accettarlo. Dopo 30, inserendo $2^{16}-1$ la somma va in
+wraparound e vale $30-1=29$: il controllo passa e il totale dichiarato è 29. Non c'è buffer overflow, ma il
+comportamento atteso è \textbf{sovvertito}; se lo stesso intero fosse un indice si avrebbe un overflow.
+\end{esempio}
+
+\begin{esempio}[conversione implicita in un controllo di offset: write-what-where, \rif{2026-11-17}{17/11}]
+L'utente sceglie il numero di byte \code{n} da allocare (controllato: maggiore di zero e al più 1000) e un
+\code{offset} a cui copiare una struttura \code{user} che compila lui stesso. Entrambi sono \code{int}. L'offset è
+rifiutato se è negativo o maggiore di \code{n - sizeof(user)}: una sottrazione, scelta apposta per non usare
+\code{offset + sizeof(user) > n}, che potrebbe andare in overflow. Ma \code{sizeof(user)} è un \code{size\_t}
+(unsigned, 8 byte sulla macchina usata) mentre \code{n} è un \code{int} (4 byte): la sottrazione è eseguita in
+\textbf{unsigned}. Se \code{n} è minore di 64 la differenza, che dovrebbe essere negativa, va in wraparound e diventa
+enorme, e qualunque offset supera il controllo (in aula: \code{n} pari a 32, offset 100). L'attaccante sceglie dove
+scrivere (l'offset) e che cosa (la struttura): \textbf{write-what-where}.
+\end{esempio}
+
+\subsection{Le tecniche di prevenzione}
+\begin{definizione}[prevenire overflow e wraparound, slide~28]
+\begin{enumerate}
+  \item scegliere \textbf{tipi abbastanza grandi};
+  \item fare \textbf{input validation}: accettare solo valori in un intervallo che esclude overflow e wraparound;
+  \item \textbf{controllare} le condizioni di overflow o wraparound \textbf{prima} di eseguire l'operazione (e non
+        eseguirla se andrebbe fuori range) oppure \textbf{dopo} (riconoscendo dal risultato che è avvenuto).
+\end{enumerate}
+\end{definizione}
+
+Non esiste una tecnica valida sempre: va scelta in base al programma e ai dati. Il docente lo mostra applicandole ai
+tre casi dimostrativi (\rif{2026-11-17}{17/11}, \rif{2026-11-18}{18/11}):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+Caso & Che cosa non funziona & Che cosa funziona \\
+\midrule
+Dimensione della \code{malloc} & Tipo più grande (\code{unsigned long long}): basta un numero più grande per il
+  wraparound & Validare \code{n} $\le$ massimo \code{unsigned long} / \code{sizeof(user)}; oppure, sul sistema usato,
+  \code{calloc}, che con un prodotto in wraparound restituisce errore \\
+Controllo di somma & --- & Tipo più grande per \code{next} e \code{total}: il valore arriva da un \code{int} e non
+  può far andare in wraparound la somma nel tipo più ampio \\
+Offset & Tipo più grande: \code{size\_t} è in genere già il tipo intero più ampio & Input validation: rifiutare
+  \code{n <= sizeof(user)} invece di \code{n <= 0} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Nel primo caso validazione dell'input e controllo prima dell'operazione coincidono, ma in generale no: fra l'input
+e l'operazione che va in wraparound possono esserci altri calcoli, e la validazione all'ingresso blocca subito
+l'esecuzione. Per questo il docente indica l'\textbf{input validation} come generalmente preferibile al controllo
+subito prima dell'operazione.
+
+\subsection{Controlli corretti e controlli sbagliati}
+Il controllo preventivo è delicato: il principio comune alle slide~29--33 è che \textbf{il controllo non deve
+contenere a sua volta operazioni che possono andare in overflow o wraparound}. In ogni slide il primo blocco è
+sbagliato, il secondo corretto.
+
+\begin{esempio}[addizione unsigned, \code{sum += i}, controllo prima, slide~29]
+\begin{lstlisting}[style=c]
+unsigned int i,sum;
+
+if (sum + i > UINT_MAX)
+     printf("error: too big\n");
+else
+     sum += i;
+
+if (i > UINT_MAX - sum)
+     printf("error: too big\n");
+else
+     sum += i;
+\end{lstlisting}
+Il primo controllo è logicamente giusto ma inutile: \code{sum + i} va esso stesso in wraparound e non può mai
+superare \code{UINT\_MAX} (con entrambi i valori al massimo si ottiene un numero piccolo), quindi si entra sempre nel
+ramo \code{else}. Il secondo sposta il termine dall'altra parte: \code{UINT\_MAX - sum} non può andare in wraparound.
+\end{esempio}
+
+\begin{esempio}[sottrazione unsigned, controllo prima, slide~30]
+\begin{lstlisting}[style=c]
+unsigned int j,sum;
+
+if (sum - j < 0)
+     printf("error: negative\n");
+else
+     sum -= i;
+
+if (j > sum)
+     printf("error: negative\n");
+else
+     sum -= j;
+\end{lstlisting}
+Il wraparound avviene anche \textbf{verso il basso}, sotto lo zero. Fra unsigned \code{sum - j} non è mai minore di
+zero, quindi il primo controllo passa sempre. Quello corretto confronta gli operandi: se \code{j} è maggiore di
+\code{sum} la sottrazione andrebbe in wraparound. (Nel primo blocco il ramo \code{else} della slide sottrae \code{i}:
+vedi la nota in fondo al capitolo.)
+\end{esempio}
+
+\begin{esempio}[addizione unsigned in una terza variabile, controllo prima, slide~31]
+\begin{lstlisting}[style=c]
+unsigned int i,j,sum;
+
+if (i+j > UINT_MAX)
+     printf("error: out of range\n");
+else
+     sum = i+j;
+
+if (i > UINT_MAX-j)
+     printf("error: out of range\n");
+else
+     sum = i+j;
+\end{lstlisting}
+Stesso ragionamento della slide~29: la condizione va riscritta come sottrazione dal massimo.
+\end{esempio}
+
+\begin{esempio}[addizione unsigned, controllo dopo, slide~32]
+\begin{lstlisting}[style=c]
+unsigned int i,j,sum;
+
+if (i+j > UINT_MAX)
+     printf("error: out of range\n");
+else
+     sum = i+j;
+
+sum = i+j;
+if (sum < i)
+     {...};
+\end{lstlisting}
+Si esegue l'operazione e poi si confronta il risultato con un operando: se \code{sum} è minore di \code{i} c'è stato
+wraparound. Il controllo non contiene operazioni aritmetiche ma solo un confronto. Secondo il docente è questo il
+vantaggio del controllo a posteriori: se il caso di errore è raro, l'addizione andava eseguita comunque e si
+risparmia la sottrazione del controllo preventivo (\rif{2026-11-17}{17/11}).
+\end{esempio}
+
+\begin{esempio}[addizione signed, controllo prima, slide~33]
+\begin{lstlisting}[style=c]
+signed int i,j,sum;
+
+if (i+j < INT_MIN || i+j > INT_MAX)
+     printf("error: out of range\n");
+else
+     sum = i+j;
+
+if ((j>0 && i>INT_MAX-j) || (j<0 && i<INT_MIN-j))
+     printf("error: out of range\n");
+else
+     sum = i+j;
+\end{lstlisting}
+Con i signed si esce dal range sia sotto il minimo sia sopra il massimo, e il primo controllo è sbagliato perché
+\code{i+j} va esso stesso in overflow. Non basta neppure riscrivere le due condizioni come sottrazioni valide in
+ogni caso (per esempio \code{i < INT\_MIN - j} sempre): bisogna distinguere \code{j} positivo (rischio di
+superare il massimo) e \code{j} negativo (rischio di scendere sotto il minimo), con una condizione diversa per
+ciascun caso. Il controllo corretto non è immediato: programmare in modo sicuro richiede impegno.
+\end{esempio}
+
+\begin{esame}[sottolineato in aula, \rif{2026-11-12}{12/11}, \rif{2026-11-17}{17/11}]
+\begin{itemize}
+  \item Un controllo contro overflow o wraparound non deve contenere operazioni che possono andare a loro volta in
+        overflow o wraparound; il wraparound unsigned avviene anche sotto lo zero.
+  \item Le conversioni di tipo implicite (per esempio fra \code{int} e \code{size\_t} in una sottrazione) possono
+        rendere sbagliato un controllo che a prima vista sembra corretto.
+  \item Non c'è una tecnica di prevenzione valida sempre; in generale l'input validation è da preferire al
+        controllo subito prima dell'operazione.
+\end{itemize}
+\end{esame}
+
+\subsection{Operazioni aritmetiche nascoste (slide~34)}
+Il rischio maggiore viene dalle operazioni che non si vedono nel codice. La slide~34 ne mostra due.
+\begin{lstlisting}[style=c]
+p = calloc(sizeof(element_t), count);
+
+signed int off, len;
+if (off > len - sizeof(element_t)) goto error;
+\end{lstlisting}
+\begin{itemize}
+  \item \code{calloc} riceve la dimensione di un elemento e il numero di elementi e internamente li
+        \textbf{moltiplica}, come nel caso della \code{malloc}. Il contratto di \code{calloc} \textbf{non garantisce}
+        che si controlli l'overflow, anche se la maggior parte delle implementazioni lo fa: per essere sicuri con
+        qualunque compilatore e libreria il controllo va fatto da sé.
+  \item Nel controllo su \code{off} la sottrazione \code{len - sizeof(element\_t)} è eseguita in \textbf{unsigned}
+        per la conversione automatica, quando \code{len} non è più ampio di \code{size\_t} (di solito un
+        \code{unsigned long}): è esattamente il terzo caso dimostrativo. Il problema non è la sottrazione in sé, ma il
+        tipo in cui viene calcolata (\rif{2026-11-18}{18/11}).
+\end{itemize}
+
+\begin{nota}[librerie di aritmetica sicura, indicazione orale]
+Esistono librerie di operazioni aritmetiche che contengono i controlli e garantiscono l'assenza di overflow e
+wraparound, al prezzo di un overhead in contrasto con la ricerca di prestazioni tipica del C. Secondo il docente si
+può limitare questa protezione alle operazioni su dati provenienti da sorgenti tainted (\rif{2026-11-17}{17/11}).
+\end{nota}
+
+% ---------------------------------------------------------------------
+\section{Format string controllata dall'esterno (CWE-134)}
+\label{sec:vc-format}
+% ---------------------------------------------------------------------
+La debolezza riguarda le funzioni che usano una format string: la famiglia \code{printf}/\code{scanf}, ma anche
+\code{syslog} e in generale le funzioni con format string e numero variabile di argomenti (slide~35). Si ha quando la
+format string contiene almeno una parte \textbf{tainted}. Le funzioni di output come \code{printf} sono le più
+sfruttabili, in vari modi: buffer overflow, lettura e scrittura di locazioni arbitrarie. Con specificatori che
+leggono più argomenti di quelli passati si legge memoria (per esempio lo stack); con \code{\%n} si scrivono interi, e
+una format string costruita ad arte li scrive dove vuole l'attaccante, fino alla write-what-where e all'esecuzione
+remota di codice. Con \code{scanf}, che scrive in memoria, lo sfruttamento è possibile ma più complesso
+(\rif{2026-11-18}{18/11}). Il dettaglio dello sfruttamento è nel capitolo~\ref{cap:analisi-dinamica}.
+
+\paragraph{Come riconoscerla.} Individuare le chiamate alle funzioni con format string e verificare che il formato
+non contenga mai dati tainted. Una chiamata con la sola format string non costante, come \code{printf(s)}, è già
+sospetta: bisogna risalire all'origine della variabile.
+
+\begin{esame}[regola di secure programming, \rif{2026-11-18}{18/11}]
+Usare sempre \textbf{format string costanti}: le parti non note staticamente si passano come \textbf{argomenti}, mai
+dentro il formato.
+\end{esame}
+
+\begin{esempio}[esempi orali, \rif{2026-11-18}{18/11}]
+\begin{itemize}
+  \item Dalla pagina CWE-134: una funzione \code{printWrapper} chiama \code{printf} usando il proprio argomento come
+        formato e riceve \code{argv[1]}: se la riga di comando non è fidata il programma è vulnerabile.
+  \item Un programma con due funzioni che ricevono argomenti della riga di comando. \code{usage} chiama
+        \code{printf} con una stringa costante: nessuna vulnerabilità. \code{suggestion} costruisce con
+        \code{snprintf} un messaggio che contiene il nome del programma e il target (entrambi tainted) e lo passa
+        come \textbf{unico argomento} a \code{printf}: vulnerabile, sfruttabile soprattutto attraverso il target
+        (\code{argv[1]} è più facile da controllare di \code{argv[0]}).
+  \item La versione corretta di \code{suggestion} usa formati costanti sia in \code{printf} sia in \code{snprintf}
+        (anch'essa della famiglia \code{printf}): i dati tainted sono solo argomenti sostituiti nella stringa.
+\end{itemize}
+\end{esempio}
+
+% ---------------------------------------------------------------------
+\section{Vulnerabilità legate al file system}
+\label{sec:vc-filesystem}
+% ---------------------------------------------------------------------
+La slide~36 indica due debolezze del C che portano a vulnerabilità legate al file system: il \textbf{path
+traversal} (CWE-22) e la \textbf{creazione di una chroot jail senza cambiare la working directory}.
+
+\subsection{Path traversal (CWE-22)}
+Per il principio del \textbf{least privilege} l'accesso al file system dovrebbe essere limitato allo stretto
+necessario (slide~37). Leggere o scrivere dati non fidati da o verso file non previsti può avere conseguenze gravi:
+\begin{itemize}
+  \item \textbf{leakage} di informazioni segrete o sensibili (se ciò che si legge viene poi mostrato);
+  \item scrittura di \textbf{codice malevolo in file eseguibili} (secondo il docente anche in file di
+        configurazione);
+  \item i meccanismi di protezione del sistema operativo possono non bastare: se il codice gira con privilegi alti
+        o ha i permessi di scrittura sui file, i permessi non lo fermano.
+\end{itemize}
+
+\begin{definizione}[path traversal, slide~37--38]
+Si ha \textbf{path traversal} quando un attaccante può far leggere o scrivere al programma file non previsti. Il caso
+classico è un pathname calcolato a partire da dati tainted, nelle due varianti:
+\begin{itemize}
+  \item \textbf{relative path traversal} (CWE-23): con un percorso relativo;
+  \item \textbf{absolute path traversal} (CWE-36): con un percorso assoluto.
+\end{itemize}
+\end{definizione}
+La gravità cresce se ciò che si scrive è tainted o se ciò che si legge viene rivelato. Se il nome del file è noto
+staticamente si usa una costante; altrimenti la correzione è l'\textbf{input validation} delle parti tainted, fatta
+con cura.
+
+\begin{attenzione}[errore comune, slide~38]
+Pensare che il path traversal sia possibile solo se un percorso relativo \textbf{inizia} con \code{../}. Il
+\code{../} può comparire in qualunque punto del percorso.
+\end{attenzione}
+
+\begin{esempio}[validazione con il prefisso, esempio orale, \rif{2026-11-18}{18/11}]
+Il programma vuole consentire l'accesso solo ai file sotto una directory ``sicura'' (\code{safe path}, assoluto).
+Copia \code{argv[1]} in un array con \code{strncpy} limitato alla dimensione meno uno e aggiunge il terminatore, poi
+con \code{strncmp}, limitato alla lunghezza del safe path, verifica che questo sia un \textbf{prefisso} del nome
+inserito, e solo allora apre il file. La validazione è sbagliata: dopo il prefisso il percorso può contenere
+\code{../} e risalire la gerarchia uscendo dalla directory. Correzione mostrata: rifiutare anche gli input che
+contengono \code{../}; insieme al controllo del prefisso impedisce la traversal.
+
+Variante: l'utente indica solo il nome del file, che il programma concatena al safe path. Anche qui il ``nome'' può
+essere un percorso con \code{../}; per esempio, escludere del tutto il carattere \code{/} impedisce la traversal.
+\end{esempio}
+
+\subsection{chroot jail senza cambio della working directory}
+\code{chroot} serve a creare una \textbf{chroot jail}, il cui scopo è impedire l'accesso alle parti del file system
+fuori da un certo sottoalbero (slide~39). \code{chroot(dir)} rende \code{dir} la nuova directory radice del processo:
+i percorsi assoluti partono da lì e risalendo con \code{../} ci si ferma alla nuova radice.
+
+\begin{attenzione}[la jail non funziona da sola, slide~39]
+\code{chroot} \textbf{non cambia la working directory}. Se questa non è sotto la nuova radice, con percorsi relativi
+si raggiungono le parti non consentite. Bisogna quindi chiamare \code{chdir("/")} \textbf{subito dopo}
+\code{chroot(dir)}.
+\end{attenzione}
+
+La debolezza è facile da rilevare: c'è una \code{chroot} non seguita da \code{chdir}. Poiché la working directory
+dipende da dove viene lanciato il programma e non è nota in compilazione, la presenza della \code{chdir} è l'unico
+criterio. Il docente aggiunge un aspetto non presente nella slide: \code{chroot} funziona solo se il programma gira
+con i privilegi di \textbf{superuser}; altrimenti non ha effetto e il programmatore crede di avere una jail che non
+c'è. È più una vulnerabilità di configurazione (il programma avviato con i privilegi sbagliati) che di codice; nel
+codice si può al più controllare i privilegi e fermarsi o avvisare (\rif{2026-11-18}{18/11}).
+
+\begin{nota}[chiusura del tema]
+Con il file system si chiude la rassegna delle debolezze: secondo il docente sono state viste le più gravi, molte
+nella CWE Top~25, più alcune che non vi compaiono; altre voci della Top~25 non sono state trattate perché non sono
+vulnerabilità del codice ma, per esempio, di design (\rif{2026-11-18}{18/11}).
+\end{nota}
+
+% ---------------------------------------------------------------------
+\section{Sorgenti di dati tainted}
+\label{sec:vc-tainted}
+% ---------------------------------------------------------------------
+Quasi tutte le debolezze del capitolo diventano gravi quando i dati coinvolti sono \textbf{tainted}. In principio
+qualunque input può esserlo: dipende dal \textbf{threat model} del programma (slide~40). Le sorgenti tipiche:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Tipo & Sorgenti \\
+\midrule
+\textbf{Locali} & standard input; argomenti della riga di comando; variabili d'ambiente; file \\
+\textbf{Remote} & input dalla rete o da altre interfacce; argomenti delle funzioni esposte via \textbf{RPC} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Distinguere sorgenti locali e remote serve a valutare la \textbf{gravità} di una vulnerabilità. Per le funzioni
+esposte via RPC il codice da solo non basta: che una funzione sia esposta si sa dalla configurazione; in quel caso i
+suoi argomenti sono tainted e il suo output va in rete, con possibile disclosure (\rif{2026-11-18}{18/11}). Come si
+seguono i dati tainted dalle sorgenti alle operazioni pericolose è l'oggetto della taint analysis
+(sezione~\ref{sec:sa-taint}).
+
+\paragraph{Esempio: i socket (slide~41).} Le funzioni che leggono o scrivono su un socket sono \code{read} e
+\code{write} (su file descriptor di socket), \code{recv} e \code{send}, \code{recvfrom} e \code{sendto}. Nei sistemi
+Unix file, socket e pipe si usano tutti tramite file descriptor, quindi bisogna riconoscere le funzioni che
+restituiscono un socket: \code{socket}, ma anche \code{accept}, che restituisce il socket connesso. Ciò che si legge
+da un socket è tainted, ciò che si scrive va in rete. Esistono altre API per l'interazione remota, che non si possono
+elencare tutte (\rif{2026-11-18}{18/11}).
+
+\begin{esempio}[server TCP, esempio orale, \rif{2026-11-18}{18/11}]
+Il \code{main} crea un socket di ascolto (\code{socket}, \code{bind}, \code{listen}), ottiene con \code{accept} il
+socket connesso, fa \code{fork} e il figlio chiama \code{handleClient} passandogli il descrittore: un semplice intero
+che va però trattato come socket. \code{handleClient} chiama \code{readLine}, che legge carattere per carattere dal
+descrittore in un buffer allocato e lo restituisce: il valore restituito è tainted. Il docente segnala anche una
+gestione degli errori difettosa: se l'allocazione fallisce \code{readLine} restituisce \code{NULL}, ma il ramo che
+lo rileva non interrompe l'elaborazione, con un possibile \textbf{NULL pointer dereference}.
+\end{esempio}
+
+% ---------------------------------------------------------------------
+\section{Linee guida e standard per il C sicuro}
+\label{sec:vc-standard}
+% ---------------------------------------------------------------------
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Riferimento & Che cosa è (slide~42) \\
+\midrule
+\textbf{MITRE CWE} & classificazione delle security weakness, non solo del C; per ognuna modalità di rilevamento,
+  conseguenze e fix (capitolo~\ref{cap:vulnerabilita}) \\
+\textbf{SEI CERT C Coding Standard} & guideline per sviluppare codice C safe, reliable e secure \\
+\textbf{ISO/IEC TS 17961} (C Secure Coding Rules) & regole per \textbf{diagnosticare} il codice insicuro \\
+\textbf{MISRA C} & \textbf{restrizioni} sul linguaggio C per ottenere codice safe \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Commento del docente (\rif{2026-11-18}{18/11}): il CERT, nato alla Carnegie Mellon University, ha oggi organizzazioni
+analoghe nel mondo; nel suo standard la sicurezza è uno degli obiettivi, perché le stesse tecniche proteggono anche
+da problemi di safety e reliability, anche in assenza di attaccanti. ISO/IEC TS 17961 riflette in gran parte gli
+stessi problemi da un'altra prospettiva: non dice come scrivere il codice ma come riconoscere quello insicuro. MISRA
+C è tipico dei sistemi embedded critici: il codice conforme esclude per costruzione molte delle debolezze viste (per
+esempio vieta l'allocazione dinamica, che in molti dispositivi IoT non si usa, e restringe le operazioni sugli
+interi).
+
+\subsection{SEI CERT C Coding Standard}
+L'ultima versione è stata pubblicata nel 2016 ed è consultabile sul wiki del SEI
+(\url{https://wiki.sei.cmu.edu/confluence/display/c/SEI+CERT+C+Coding+Standard}, slide~43).
+
+\begin{definizione}[rules e recommendations, slide~43]
+Le \textbf{guideline} del CERT si dividono in:
+\begin{itemize}
+  \item \textbf{rules}: requisiti normativi per il codice; la loro violazione probabilmente produce un difetto (dal
+        punto di vista della sicurezza, una vulnerabilità);
+  \item \textbf{recommendations}: suggerimenti più generali per migliorare la qualità del codice; adottarle
+        probabilmente migliora safety, reliability e security, ma violarle non porta necessariamente a un difetto.
+\end{itemize}
+\end{definizione}
+
+\begin{definizione}[risk assessment e priorità, slide~44]
+A ogni rule o recommendation si assegna una priorità a partire da tre metriche, ciascuna con valori da 1 a 3:
+\begin{itemize}
+  \item \textbf{severity}: quanto sono gravi le conseguenze se la regola è ignorata;
+  \item \textbf{likelihood}: quanto è probabile che un difetto introdotto ignorando la regola porti a una
+        vulnerabilità sfruttabile;
+  \item \textbf{remediation cost}: quanto costa rispettare la regola.
+\end{itemize}
+La \textbf{priorità} è il \textbf{prodotto} delle tre metriche, raggruppato nei livelli \textbf{L1--L3}.
+\end{definizione}
+
+Secondo il docente la scala del remediation cost è invertita (costo alto, valore basso), perché conviene correggere
+prima i problemi poco costosi: il prodotto va da 1 a 27, L3 è il livello più alto (gravità e probabilità alte, costo
+basso) e L1 il più basso. La priorità serve a ordinare le violazioni trovate nel codice. Seguire tutte le rules non dà
+una garanzia formale, ma un'alta fiducia di non avere vulnerabilità (\rif{2026-11-18}{18/11}).
+
+Sul sito, mostrato in aula, le rules sono raggruppate per argomento, ognuna con priorità, livello, classificazione
+ed esempi di codice \emph{noncompliant} con la corrispondente \emph{compliant solution}. Esempi citati:
+\begin{itemize}
+  \item \textbf{DCL30-C} (dichiarare oggetti con una durata di memorizzazione appropriata): un indirizzo di un array
+        locale salvato in un puntatore globale, che dopo la fine della funzione punta a stack riusato. È la stessa
+        debolezza di CWE-562 (sezione~\ref{sec:vc-overflow}) introdotta in modo diverso;
+  \item nella sezione sugli interi, le rules su wraparound unsigned, conversioni che perdono o interpretano male i
+        dati e overflow signed, cioè i temi della sezione~\ref{sec:vc-interi}.
+\end{itemize}
+
+\subsection{ISO/IEC TS 17961}
+Lo standard si rivolge più agli \textbf{sviluppatori di tool} che ai programmatori (slide~45): contiene \textbf{46
+rules} sulle weakness del C che dovrebbero essere diagnosticate dai tool di static analysis. Ogni rule specifica:
+\begin{itemize}
+  \item \textbf{che cosa} va diagnosticato;
+  \item \textbf{perché} va diagnosticato;
+  \item \textbf{esempi};
+  \item \textbf{eccezioni}.
+\end{itemize}
+A differenza del CERT non assegna priorità. Esempio mostrato in aula: la regola sull'accesso a memoria liberata (use
+after free), che riguarda i puntatori a memoria liberata da \code{free} ma anche da \code{realloc}, che include una
+\code{free}; fra gli esempi un ciclo che libera una lista concatenata e accede a \code{head->next} dopo aver liberato
+\code{head} (\rif{2026-11-18}{18/11}).
+
+% ---------------------------------------------------------------------
+\section{Dal codice agli strumenti}
+\label{sec:vc-strumenti}
+% ---------------------------------------------------------------------
+Le debolezze del capitolo sono quelle che i tool di static analysis per il C cercano. Come funzionano e come si
+valutano (token scanner, data flow e taint analysis, benchmark e scoring) è spiegato nel
+capitolo~\ref{cap:analisi-statica}, sezione~\ref{sec:sa-tool}; l'uso pratico di \textbf{Flawfinder} e
+\textbf{PVS-Studio}, presentati in aula alla fine della \rif{2026-11-18}{18/11}, è nel laboratorio
+(capitolo~\ref{cap:lab-4}).
+
+\begin{esame}[il compito dell'analista, \rif{2026-11-18}{18/11}]
+Qualunque tool, anche un LLM, produce falsi positivi. Saper distinguere veri e falsi positivi applicando quanto visto
+nel capitolo (condizioni della debolezza, origine tainted dei dati, write-what-where e gravità) è il compito
+centrale del laboratorio.
+\end{esame}
+
+\subsection*{Riepilogo: debolezze e prevenzione}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+Debolezza & CWE & Prevenzione o correzione indicata nel corso \\
+\midrule
+Stack-based write overflow & 121 & funzioni con limite (\code{fgets}, \code{strncpy}, \code{snprintf},
+  \code{strncat}); controllo della lunghezza con errore \\
+BSS/heap write overflow & 122 & come sopra \\
+Out-of-bounds read & 125 & controllare entrambi i limiti dell'indice \\
+Return di indirizzo dello stack & 562 & non restituire indirizzi di variabili automatiche; non ignorare il warning \\
+Use after free & 416 & puntatore a \code{NULL} dopo la \code{free}; uscire nei rami di errore \\
+Double free & 415 & puntatore a \code{NULL} dopo la \code{free} \\
+Memoria non inizializzata & 908 & non leggere dati non inizializzati; \code{calloc} \\
+Heap non pulito prima della free & 244 & \code{memset}, meglio \code{memset\_s}, prima della \code{free} \\
+Memory leak & 401 & \code{free} su tutti i cammini, anche di errore \\
+Integer overflow/wraparound & 190 & tipi adeguati, input validation, controlli prima o dopo senza
+  overflow nel controllo \\
+Format string esterna & 134 & format string costanti, dati come argomenti \\
+Path traversal & 22 (23, 36) & input validation accurata (\code{../} ovunque, \code{/}) \\
+chroot jail senza \code{chdir} & 243 (vedi nota) & \code{chdir("/")} subito dopo \code{chroot(dir)} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{verifica}
+\begin{itemize}
+  \item Slide~8: il secondo punto (``Out-of-bounds buffer write read'') ripete il primo; probabile refuso per il
+        read overflow, che ha una slide dedicata (slide~15).
+  \item Slide~23: il massimo indicato per \code{unsigned long} (``4,284,967,295'') non coincide con $2^{32}-1$,
+        cioè con il massimo per la larghezza minima indicata nella stessa riga; nel capitolo è riportato come
+        $2^{32}-1$.
+  \item Slide~30: nel primo blocco il ramo \code{else} esegue \code{sum -= i} invece di \code{sum -= j}; il listato
+        è riportato com'è. Slide~33: nella seconda condizione manca una parentesi di chiusura; nel listato è stata
+        aggiunta.
+  \item Numero CWE della chroot jail: la slide~36 dice ``CWE-343'', il titolo della slide~39 ``CWE-243'' (e il
+        docente dice ``243''). Nel capitolo si usa 243.
+  \item Il comportamento di \code{chroot} senza privilegi (``fallisce silenziosamente'') e l'affermazione che una
+        seconda \code{free} su un puntatore \code{NULL} ``restituisce un errore'' sono solo del parlato: da
+        verificare sulla documentazione prima di considerarle regole.
+  \item La scala 1--27 della priorità CERT, l'inversione del remediation cost e le soglie dei livelli L1--L3 sono
+        spiegazioni orali (la slide~44 dice solo ``prodotto delle 3 metriche (L1--L3)'').
+  \item Tutti i valori degli esempi orali e delle demo (64, 128, 127, 20, 500 byte; 64 byte per \code{user};
+        massimo 32; 1000; offset 100; dimensioni di \code{int} e \code{size\_t}) vengono dalla trascrizione, non
+        dalle slide.
+\end{itemize}
+\end{verifica}
+
+\begin{sintesi}
+\begin{itemize}
+  \item Il C è \textbf{flessibile} e \textbf{leggero}: si fida del programmatore. Comportamenti locale-specific,
+        unspecified, implementation-defined e soprattutto \textbf{undefined} sono fonti di comportamento non voluto.
+  \item Memoria: text, data (statiche inizializzate), BSS (non inizializzate), heap, stack. Un overflow può
+        avvenire in \textbf{qualunque} segmento.
+  \item Gravità: si cerca la \textbf{write-what-where} (scrittura, dati tainted, posizione controllata), che porta
+        ad arbitrary code execution e privilege escalation.
+  \item Overflow: stack (CWE-121), BSS/heap (CWE-122, anche via puntatori a funzione, GOT, metadati di
+        \code{dlmalloc}), lettura (CWE-125); return di indirizzi dello stack (CWE-562).
+  \item Memoria dinamica: use after free (416), double free (415, silent failure), inizializzazione (908, 244:
+        \code{calloc}, \code{memset\_s}), memory leak (401, DoS). \code{NULL} dopo la \code{free}.
+  \item Interi (CWE-190): unsigned $\to$ wraparound definito; signed $\to$ overflow undefined (di solito
+        silent). Nascono da aritmetica, assegnamenti e \textbf{conversioni implicite}; causano overflow, condizioni
+        alterate, write-what-where.
+  \item Prevenzione: tipi grandi, \textbf{input validation} (in genere preferibile), controlli prima o dopo che
+        \textbf{non vanno a loro volta in overflow}. Attenzione a \code{calloc} e a \code{size\_t} nelle sottrazioni.
+  \item Format string (CWE-134): sempre formati costanti. Path traversal (CWE-22): \code{../} può stare ovunque.
+        chroot: \code{chdir("/")} subito dopo.
+  \item Sorgenti tainted locali e remote (socket, RPC) determinano la gravità.
+  \item Standard: CWE, SEI CERT C (rules/recommendations; priorità = severity $\times$ likelihood $\times$
+        remediation cost, L1--L3), ISO/IEC TS 17961 (46 rules per i tool), MISRA C (restrizioni).
+\end{itemize}
+\end{sintesi}

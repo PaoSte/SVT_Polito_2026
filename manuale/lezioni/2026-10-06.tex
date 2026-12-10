@@ -1,0 +1,210 @@
+% =====================================================================
+\lezione{06/10/2026}{Soundness, tecniche di verifica e introduzione ai protocolli di sicurezza}
+  {Prof.~Riccardo Sisto}
+  {theorem proving per sistemi dinamici; soundness e completeness; model checking contro theorem proving;
+   state exploration esplicita e simbolica; reachability analysis; state explosion; Spin e Uppaal;
+   proof assistant e automated theorem prover; logic programming e Horn clauses; protocolli di sicurezza;
+   attacco man-in-the-middle a Needham-Schroeder; modelli simbolici (Dolev-Yao) e computazionali}
+\label{lez:2026-10-06}
+% =====================================================================
+
+\begin{nota}[Fonte]
+Trascrizione automatica della registrazione, revisionata. Slide di riferimento: \emph{04-FormalVerification}
+(slide~12--21, con un rapido richiamo iniziale delle slide~9--11) e \emph{05-ProtocolVerification}
+(slide~1--10). I primi minuti della registrazione sono frammentari per un problema audio: se ne ricava
+solo il richiamo dei possibili esiti di model checker e theorem prover.
+\end{nota}
+
+\section{Sintesi}
+La lezione chiude la parte generale sulla verifica formale e passa al caso concreto dei protocolli di
+sicurezza. Prima si vede come un theorem prover possa verificare proprietà di logica temporale su un
+transition system, e perché la traduzione del modello in teoria debba essere almeno \textbf{sound}; poi si
+confrontano model checking e theorem proving e se ne presentano le tecniche (state exploration, proof
+assistant, prover automatici, logic programming con Horn clauses). La seconda parte introduce i protocolli
+di sicurezza, mostra con Needham-Schroeder quanto sia difficile trovarne gli attacchi a mano e distingue
+i due approcci alla verifica: \textbf{simbolico} (Dolev-Yao) e \textbf{computazionale}. Teoria nei
+capitoli~\ref{cap:formal-verif} e~\ref{cap:protocolli}.
+
+\section{Avvisi pratici}
+\begin{itemize}
+  \item Dalla prossima lezione si studia \textbf{ProVerif}, lo strumento di verifica simbolica dei protocolli,
+        che sarà anche l'argomento del \textbf{secondo laboratorio}.
+\end{itemize}
+
+\begin{esame}[sottolineato in aula]
+Delle due proprietà della traduzione da Kripke structure a teoria, la \textbf{soundness} è
+``estremamente importante'': è quella che garantisce che un teorema dimostrato valga davvero nel sistema.
+La completeness è desiderabile ma non essenziale; senza di essa si possono avere falsi positivi.
+\end{esame}
+
+\section{Contenuti}
+
+\subsection{Theorem proving per proprietà di sistemi dinamici}
+Richiamo iniziale: un model checker risponde ``vero'' oppure ``falso'' con un controesempio; un theorem
+prover, su teorie in genere non decidibili, può non trovare la dimostrazione, e se dimostra $\neg f$ si
+sa che $f$ è falsa (slide~9--11).
+
+Per usare il theorem proving sullo stesso problema del model checking (proprietà di logica temporale su
+un transition system) si costruisce una teoria in due parti: una generale, con assiomi e regole di
+inferenza della logica temporale (per LTL, quelli della logica di base più l'estensione per gli operatori
+temporali), e una specifica, con assiomi e regole che rappresentano la Kripke structure $K$, cioè il
+transition system con l'interpretazione delle proposizioni atomiche. Si chiede poi al prover se $f$ è un
+teorema. La generazione degli assiomi a partire da $K$ è automatica: l'utente fornisce solo il sistema e
+la formula. Dato che la teoria di solito non è decidibile, la dimostrazione può non essere trovata anche se
+esiste.
+
+Entrambi gli approcci servono anche ad altri obiettivi, per esempio verificare una relazione di
+\en{refinement} tra due Kripke structure a livelli di astrazione diversi.
+
+\subsection{Soundness e completeness}
+La traduzione da $K$ alla teoria non deve perdere nulla: se non è equivalente si rischia, per esempio, di
+dimostrare qualcosa che in $K$ non vale.
+
+\begin{definizione}[soundness e completeness rispetto a $K$]
+La teoria aumentata è \textbf{sound} rispetto a $K$ se ogni teorema $f$ è valido in $K$
+($\vdash f \Rightarrow K \models f$); è \textbf{complete} rispetto a $K$ se ogni $f$ valida in $K$ è un
+teorema ($K \models f \Rightarrow \vdash f$). Se valgono entrambe, $\vdash f \Leftrightarrow K \models f$
+e il risultato del prover si applica così com'è a $K$.
+\end{definizione}
+
+Con la sola soundness, trovare una dimostrazione basta per concludere che la proprietà vale nel transition
+system, ed è il caso che interessa. Con la sola completeness, invece, dimostrare un teorema non garantisce
+nulla sul sistema: la dimostrazione è in pratica inutile. Senza completeness si possono avere
+\textbf{falsi positivi}: la teoria dice che la formula non vale, ma nel sistema è vera.
+
+\subsection{Model checking e theorem proving a confronto}
+Il model checking cerca controesempi: dà una prova di non validità e prova la validità solo se la ricerca
+è esaustiva; si applica direttamente a $K$. Il theorem proving cerca una dimostrazione, quindi dà una prova
+di validità, ma richiede di generare la teoria, che potrebbe essere solo sound. Entrambi possono dire con
+certezza che la proprietà è vera; se il prover non trova la dimostrazione non si sa nulla, mentre il model
+checker dà sempre una risposta (controesempio o ricerca completata). Il suo limite è il tempo: la ricerca
+può durare troppo, e con infiniti stati non può essere esaustiva.
+
+\subsection{State exploration}
+La tecnica tipica del model checking è la \textbf{state exploration}: si esplorano tutti gli stati e le
+run del modello cercando violazioni. Se se ne trova una, la proprietà è falsa e la run è il controesempio.
+Se non se ne trovano e l'esplorazione è esaustiva (possibile solo con modelli a stati finiti), la proprietà
+è vera; altrimenti può essere vera, ma senza certezza. Anche una ricerca non esaustiva, osserva il docente,
+aumenta la fiducia nella correttezza.
+
+Due famiglie: \textbf{esplicita}, che enumera stati e transizioni uno per uno e riduce lo spazio con varie
+tecniche (per esempio sfruttando le simmetrie), come \textbf{Spin}; \textbf{simbolica}, che rappresenta
+stati e transizioni con funzioni booleane e BDD (\en{binary decision diagrams}), come \textbf{nuSMV}.
+Nessuna delle due è sempre migliore: avere strumenti diversi permette di provarne un altro se uno fallisce.
+
+\begin{definizione}[reachability analysis]
+Per proprietà della forma $\Box P$ ($P$ vale in tutti gli stati) basta generare tutti gli stati
+raggiungibili dallo stato iniziale e verificare $P$ in ciascuno.
+\end{definizione}
+
+Limiti: la state exploration richiede un numero finito di stati e transizioni, anche se esistono tecniche
+di \textbf{abstraction} che riducono il model checking di un sistema a infiniti stati a quello di un modello
+finito equivalente (il docente le riprenderà più avanti). Nei sistemi concorrenti la complessità cresce in
+modo esponenziale con il numero di componenti paralleli (\textbf{state explosion}): magari si esplorano
+esaustivamente due o tre processi ma non quattro. Spesso un errore presente con molti processi si manifesta
+anche con meno processi, il che dà fiducia ma non una prova.
+
+\begin{esempio}[strumenti di model checking]
+\textbf{Spin}: processi concorrenti descritti in un linguaggio simile al C, proprietà come asserzioni o
+formule LTL. \textbf{Uppaal}: processi come timed automata (LTS con tempo quantitativo), proprietà in
+TCTL, logica temporale con operatori real-time. Sono solo esempi tra molti.
+\end{esempio}
+
+\subsection{Tecniche di theorem proving}
+I \textbf{proof assistant} (theorem prover interattivi, es.\ Coq, HOL, PVS) non lavorano da soli: aiutano
+l'utente controllando la correttezza di ogni passo e, alla fine, la completezza della dimostrazione, che
+può essere costruita in avanti dagli assiomi, all'indietro dalla formula o mescolando le due direzioni.
+Gli \textbf{automated theorem prover} (es.\ SETHEO, Vampire) cercano la dimostrazione da soli con
+\en{tactics} e strategie come la \en{resolution}, ma possono non riuscirci o non terminare. Spesso permettono
+di passare alla modalità interattiva, in cui l'utente dà suggerimenti. Gli esempi citati sono prover
+generici; esistono specializzazioni per la logica temporale sui transition system, che includono il
+traduttore dal sistema ad assiomi e regole.
+
+\subsection{Logic programming e Horn clauses}
+Il theorem proving diventa più semplice se si ammettono solo regole di forma particolare, le
+\textbf{Horn clauses}: \en{facts} ($P$) e implicazioni $(P_1 \wedge P_2 \wedge \dots \wedge P_n) \Rightarrow Q$.
+Con sole Horn clauses e logica proposizionale, dimostrare che una congiunzione di fatti è un teorema si fa
+automaticamente in tempo lineare con un algoritmo di resolution. I linguaggi di \textbf{logic programming}
+(Prolog, Datalog) seguono questo approccio: il programma esprime la teoria, le query sono le formule da
+dimostrare. Rispondendo a una domanda, il docente precisa che in logica proposizionale tutto è decidibile e
+lo strumento risponde sempre correttamente; con Horn clauses su logica dei predicati il sistema diventa
+indecidibile e la resolution può non terminare o non trovare la dimostrazione.
+
+\subsection{Protocolli di sicurezza}
+Un protocollo di sicurezza serve a scambiare informazioni in modo sicuro su canali insicuri usando la
+crittografia; obiettivi tipici sono autenticazione, scambio di chiavi, integrità e confidenzialità. Si
+appoggia su primitive di comunicazione e su primitive crittografiche. Queste ultime non sono il nostro
+obiettivo: sono standardizzate e disponibili come librerie, e non capita quasi mai di doverne scrivere.
+Il focus è sui protocolli crittografici usati dalle applicazioni: anche per questi esistono soluzioni
+standard, ma definire un protocollo custom non è un'ipotesi remota: memorizzare una password come hash in un
+key store raggiungibile su canali non sicuri, o un aggiornamento automatico che verifica con una firma
+digitale ciò che scarica, sono già protocolli crittografici.
+
+\subsection{Needham-Schroeder e l'attacco man-in-the-middle}
+Il protocollo di autenticazione a chiave pubblica di Needham-Schroeder (1978), antenato di protocolli come
+TLS e Kerberos, permette ad A e B di autenticarsi a vicenda con tre messaggi:
+$A \to B: \{A, N_A\}_{K_B}$; $B \to A: \{N_A, N_B\}_{K_A}$; $A \to B: \{N_B\}_{K_B}$. La logica: solo B
+può decifrare il primo messaggio e conoscere $N_A$, quindi A, ricevendo $N_A$ indietro, crede di parlare
+con B; simmetricamente B si fida di A quando riceve $N_B$.
+
+\begin{esempio}[attacco del 1995]
+A avvia una sessione con E (l'attaccante), senza sospettare nulla, inviando $\{A,N_A\}_{K_E}$. E decifra e
+invia a B $\{A,N_A\}_{K_B}$ fingendosi A; B risponde con $\{N_A,N_B\}_{K_A}$, che E inoltra ad A; A risponde
+a E con $\{N_B\}_{K_E}$ ed E ricava $\{N_B\}_{K_B}$ per B. Entrambe le sessioni terminano con successo, ma
+B crede di parlare con A, che non ha mai aperto una sessione con B: l'autenticazione reciproca è violata.
+Il protocollo, ritenuto sicuro per anni, è stato attaccato grazie ai metodi formali (model checking).
+\end{esempio}
+
+Perché è così difficile: protocolli semplici ma con moltissimi scenari, per via delle \textbf{sessioni
+concorrenti} (qui ne bastano due, altrove ne servono tre o quattro) e degli attaccanti, che possono
+comportarsi in qualunque modo. Trovare errori a mano è quindi molto difficile. A questo si aggiungono i bug
+di implementazione, che qui non interessano (l'obiettivo è la logica del protocollo), e il fatto che il
+testing da solo può non rivelare alcune vulnerabilità. Per questo sui protocolli si usano i metodi formali.
+
+\subsection{Modelli simbolici e computazionali}
+L'obiettivo è dimostrare che \textbf{nessun attaccante ragionevole} può rompere il protocollo in pratica;
+servono quindi definizioni formali di attaccante ragionevole (se gli si concede tutto, per esempio un brute
+force rapido sulle chiavi, il protocollo è sempre attaccabile) e di ``rompere in pratica''. I due approcci
+differiscono proprio in questo.
+
+\begin{definizione}[modello simbolico, Dolev-Yao]
+I dati sono termini simbolici (una chiave o un messaggio sono solo simboli); le operazioni crittografiche
+sono operatori algebrici con proprietà ideali (\en{perfect cryptography}), per esempio
+$\mathit{decrypt}(\mathit{encrypt}(M,K),K)=M$: l'unico modo di ottenere $M$ dal ciphertext è decifrarlo con
+la stessa chiave. L'attaccante può leggere, cancellare, sostituire e inserire messaggi sul canale, costruire
+messaggi dalla propria conoscenza (che cresce con i messaggi letti) ed eseguire le operazioni
+crittografiche; non può indovinare segreti né avere conoscenza parziale (un dato è noto o ignoto). Si
+dimostra che sotto queste ipotesi gli attacchi sono \textbf{impossibili}.
+\end{definizione}
+
+Nei modelli simbolici le proprietà standard (secrecy, autenticazione, integrità) si verificano
+automaticamente sia con il model checking (ricerca di attacchi) sia con il theorem proving automatico
+(ricerca di dimostrazioni di correttezza). Sono modellati i difetti logici, come quello di Needham-Schroeder,
+che non dipende dal crittosistema; non lo sono i difetti legati al crittosistema né i side channel (timing,
+consumo di potenza), che danno conoscenza parziale.
+
+\begin{definizione}[modello computazionale]
+I dati sono bit string e le primitive sono gli algoritmi reali; l'attaccante è un qualunque algoritmo in
+tempo polinomiale; le run sono probabilistiche: nulla è impossibile, ma alcune operazioni riescono solo con
+probabilità trascurabile. Si dimostra che non esiste un attaccante polinomiale che raggiunga un dato
+obiettivo con probabilità non trascurabile.
+\end{definizione}
+
+Le dimostrazioni si basano su \en{complexity-theoretic reductions}: se esistesse un attaccante polinomiale
+con probabilità di successo non trascurabile, esisterebbe un algoritmo che risolve in tempo polinomiale,
+con probabilità non trascurabile, un problema computazionale difficile; poiché questo è escluso, l'attaccante
+non esiste (dimostrazione per assurdo). Automatizzarle è difficile, ma esistono prover automatici basati
+sulla teoria dei giochi, come \textbf{CryptoVerify}. Qui sono modellati anche i difetti del crittosistema;
+restano fuori i side channel e, in tutti e due gli approcci, i bug di implementazione. L'approccio
+computazionale è più accurato ma più difficile e gli strumenti hanno prestazioni ancora limitate, mentre
+quelli simbolici si applicano tipicamente a qualunque protocollo reale.
+
+\section{Domande aperte e punti da verificare}
+\begin{verifica}
+\begin{itemize}
+  \item I primi minuti (circa 00:03--00:09) sono quasi persi: il richiamo delle slide~9--11 è ricostruito da
+        frammenti e potrebbe aver incluso altro.
+  \item Gli ultimi secondi prima dei saluti sono incomprensibili nella trascrizione: potrebbe esserci stato un
+        commento conclusivo sul confronto tra i due approcci.
+\end{itemize}
+\end{verifica}

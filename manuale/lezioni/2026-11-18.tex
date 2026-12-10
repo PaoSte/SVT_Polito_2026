@@ -1,0 +1,373 @@
+% =====================================================================
+\lezione{18/11/2026}{Vulnerabilità del C: format string, file system, input tainted; tool per il laboratorio}
+  {Prof.~Riccardo Sisto}
+  {avvisi sulla prima challenge CTF (ProVerif) e sul laboratorio di static analysis con licenza PVS-Studio;
+   operazioni aritmetiche nascoste (\code{calloc}, conversioni); correzione delle demo sugli interi; format
+   string (CWE-134); path traversal (CWE-22); chroot jail senza cambio della working directory; sorgenti di
+   dati tainted e socket; guideline e standard per il C sicuro (CWE, SEI CERT C, ISO/IEC TS 17961, MISRA C);
+   Flawfinder e PVS-Studio in pratica; falsi positivi e ruolo della revisione manuale}
+\label{lez:2026-11-18}
+% =====================================================================
+
+\begin{nota}[Fonte]
+Trascrizione automatica della registrazione, revisionata. Slide di riferimento: \emph{09-CVulnerabilities},
+slide~34--45 (fine del deck). La parte finale sui tool (da circa 01:52) non ha slide proprie in
+\emph{09-CVulnerabilities}: il docente richiama la tabella dei tool e il diagramma TPR/FPR di
+\emph{08-StaticAnalysis} (slide~59 e~58, già trattate nella \rif{2026-11-11}{11/11}) e poi lavora con i tool
+in terminale e nel browser. Gli esempi di codice mostrati in aula (pagine CWE, programmi d'esempio, sito del
+CERT, benchmark NIST) non sono nelle slide e sono descritti a parole. La data è ricavata dal nome del file
+della registrazione. Il ``Thank you'' all'inizio della trascrizione (00:00:00) è un'allucinazione dell'ASR.
+\end{nota}
+
+\section{Sintesi}
+La lezione completa il deck sulle vulnerabilità del C (capitolo~\ref{cap:vuln-c}). Il docente chiude il tema
+degli interi con due casi di operazioni ``nascoste'' (la moltiplicazione dentro \code{calloc} e la
+conversione implicita in un controllo di offset) e corregge le demo della \rif{2026-11-17}{17/11}. Passa poi
+alle \textbf{format string} (CWE-134), alle vulnerabilità legate al \textbf{file system} (path traversal,
+CWE-22; chroot jail senza \code{chdir}), alle \textbf{sorgenti di dati tainted} (locali e remote, con
+l'esempio dei socket) e alle principali \textbf{guideline e standard} per il C sicuro, mostrando il sito del
+SEI CERT C Coding Standard e le regole ISO/IEC TS 17961. Nell'ultima mezz'ora introduce i due tool del
+laboratorio di static analysis del giorno dopo (capitolo~\ref{cap:lab-4}): \textbf{Flawfinder} (lexical
+scanner, molti falsi positivi ma alta copertura) e \textbf{PVS-Studio} (analisi profonda sul codice
+compilato, pochi falsi positivi ma anche falsi negativi), insistendo sul compito dello studente: distinguere i
+veri positivi dai falsi positivi. Tecniche e metriche dei tool sono nel capitolo~\ref{cap:analisi-statica}.
+
+\section{Avvisi pratici}
+\begin{itemize}
+  \item \textbf{Prima challenge CTF}: sta per iniziare la serie di challenge che danno punti extra (regole nel
+        capitolo~\ref{cap:formato}). La prima è una \textbf{challenge ProVerif}: bisogna trovare il modo di
+        attaccare un sistema rompendo il protocollo crittografico che usa. Viene pubblicata \textbf{domani
+        (19/11) dopo il laboratorio}, così che durante il lab non ci si pensi. Si ha \textbf{una settimana}
+        per risolverla: il tempo scade prima del laboratorio del giovedì successivo (``una settimana meno
+        qualche ora''). Seguiranno le altre challenge.
+  \item Le \textbf{regole} della challenge arriveranno per \textbf{email}, in un documento che secondo il docente
+        sarà autoesplicativo; per i dubbi si usa il workspace \textbf{Slack}. A una domanda finale il docente
+        precisa che le istruzioni potrebbero arrivare prima, ma la challenge vera e propria sarà disponibile
+        solo alla fine del lab.
+  \item \textbf{Laboratorio di static analysis del C} (capitolo~\ref{cap:lab-4}): il primo gruppo lo fa domani,
+        l'altro la settimana successiva. Si usano due tool: uno gratuito, installabile senza licenza
+        (Flawfinder), e \textbf{PVS-Studio}, che richiede una licenza. Dopo i problemi dovuti al cambio del
+        meccanismo di licenze di quest'anno, il docente ha ottenuto una \textbf{licenza educational} intestata a
+        lui, che condivide con gli studenti del corso.
+  \item \textbf{Regole d'uso della licenza PVS-Studio}: gli studenti del corso sono autorizzati a usarla
+        \textbf{solo per le attività didattiche del corso}; è vietato condividerla con altre persone. Il docente
+        avverte che ci sono controlli.
+  \item \textbf{Progetti}: chi è interessato ai progetti proposti dal docente deve candidarsi \textbf{entro la
+        fine di questa settimana}; la settimana prossima saranno comunicate le assegnazioni e il materiale per
+        iniziare.
+  \item Tutti gli \textbf{esempi visti in aula} sulle vulnerabilità del C sono disponibili in un file zip nella
+        sezione materiale del portale della didattica.
+\end{itemize}
+
+\begin{esame}[sottolineato in aula]
+\begin{itemize}
+  \item Regola di secure programming per le format string: usare sempre \textbf{format string costanti}; le
+        parti non note staticamente vanno passate come argomenti, mai inserite nel formato.
+  \item Un controllo di path traversal che verifica solo il prefisso del percorso, o che cerca \code{../} solo
+        all'inizio, non basta.
+  \item Dopo \code{chroot(dir)} serve \code{chdir("/")}: \code{chroot} non cambia la working directory.
+  \item Distinguere sorgenti tainted \textbf{locali} e \textbf{remote} serve a valutare la gravità di una
+        vulnerabilità.
+  \item Qualunque tool (anche un LLM) produce falsi positivi: saper riconoscere veri e falsi positivi, con le
+        tecniche viste (condizioni delle vulnerabilità, taint analysis), è il compito centrale del laboratorio.
+\end{itemize}
+\end{esame}
+
+\section{Contenuti}
+
+\subsection{Operazioni aritmetiche nascoste (slide~34)}
+Riassunte le tecniche di prevenzione (tipo abbastanza grande, input validation, controllo prima o dopo
+l'operazione), il docente mostra due casi in cui l'operazione a rischio non è ben visibile.
+\begin{lstlisting}[style=c]
+p = calloc(sizeof(element_t), count);
+
+signed int off, len;
+if (off > len - sizeof(element_t)) goto error;
+\end{lstlisting}
+\code{calloc} alloca memoria azzerandola (utile per non avere dati non inizializzati) e riceve la dimensione di
+un elemento e il numero di elementi: internamente esegue una moltiplicazione, come quella vista per la
+\code{malloc}, che può andare in wraparound e far allocare meno del necessario. Molte implementazioni
+controllano questo wraparound, ma il contratto della funzione (lo standard C) \textbf{non lo garantisce}: per
+essere sicuri con qualunque compilatore e libreria il controllo va fatto da sé.
+
+Il secondo caso è quello della demo~3 della lezione precedente: il problema non è la sottrazione in sé, ma che
+viene eseguita in \textbf{unsigned} per la conversione automatica, quando la dimensione di \code{len} è minore
+o uguale a quella di \code{size\_t} (di solito un \code{unsigned long}).
+
+\paragraph{Correzione delle demo.}
+Per la demo~3 non si può usare un tipo più ampio, perché \code{size\_t} è in genere il tipo intero più grande
+disponibile (in teoria su qualche implementazione potrebbe bastare). Si risolve con l'\textbf{input
+validation}: il problema nasceva da un \code{n} (spazio allocato) minore della dimensione di un singolo
+elemento, caso che non ha senso; basta sostituire il controllo \code{n <= 0} con \code{n <= sizeof(user)} e il
+wraparound non è più possibile. Per la demo~1 (wraparound nella dimensione della \code{malloc}), sostituire
+\code{malloc} con \code{calloc} probabilmente basta sul sistema usato: con un \code{n} abbastanza grande da far
+andare in wraparound il prodotto, \code{calloc} restituisce un errore di allocazione.
+
+\subsection{Format string (CWE-134, slide~35)}
+Vulnerabilità già vista con il Prof.~Basile dal lato dell'exploitation (capitolo~\ref{cap:binary}). Si ha
+quando una funzione della famiglia \code{printf}/\code{scanf} è chiamata con una format string che contiene
+almeno una parte \textbf{tainted}, controllabile dall'attaccante. Inserendo opportuni specificatori l'attaccante
+può ottenere effetti che vanno dal crash alla \textbf{lettura} e alla \textbf{scrittura di locazioni arbitrarie}
+di memoria, fino a una condizione write-what-where e quindi all'esecuzione di codice remoto.
+\begin{itemize}
+  \item Le funzioni di output (\code{printf} e famiglia) sono le più pericolose: con specificatori che leggono
+        argomenti in più rispetto a quelli passati si legge memoria (per esempio lo stack), il che dà
+        all'attaccante un quadro della memoria utile per altri attacchi; con \code{\%n} si scrivono interi, e con
+        una format string costruita ad arte li si scrive in posizioni arbitrarie.
+  \item Con \code{scanf}, che scrive in memoria, l'exploitation è possibile ma più complessa.
+  \item Sono a rischio tutte le funzioni con format string e numero variabile di argomenti, per esempio anche
+        \code{syslog}.
+\end{itemize}
+Per riconoscerla: individuare le funzioni interessate e verificare che la format string non contenga mai
+nulla di tainted. Una chiamata con la sola format string non costante, come \code{printf(s)}, è già sospetta:
+bisogna risalire all'origine della variabile.
+
+\begin{esempio}[esempi mostrati in aula]
+\begin{itemize}
+  \item Dalla pagina CWE: una funzione \code{printWrapper} chiama \code{printf} con il suo argomento come
+        formato, e riceve \code{argv[1]}: se la riga di comando non è fidata, il programma è vulnerabile.
+  \item Un programma che riceve argomenti da riga di comando (con l'opzione \code{-d} per avere più dettagli),
+        con due funzioni che li ricevono, quindi tainted. \code{usage} chiama \code{printf} con una stringa
+        costante: nessuna vulnerabilità. \code{suggestion} costruisce con \code{snprintf} un messaggio che contiene
+        il nome del programma e il target (entrambi tainted) e poi lo passa come \textbf{unico argomento} a
+        \code{printf}: la format string contiene dati tainted, quindi la funzione è vulnerabile, sfruttabile in
+        particolare attraverso il target (\code{argv[1]}, più facile da controllare di \code{argv[0]}).
+  \item Una seconda versione di \code{suggestion}, discussa con la classe, usa formati costanti sia in
+        \code{printf} sia in \code{snprintf} (che appartiene anch'essa alla famiglia \code{printf}): i dati tainted
+        sono solo argomenti sostituiti nella stringa, quindi non c'è vulnerabilità.
+\end{itemize}
+\end{esempio}
+
+\subsection{Vulnerabilità legate al file system (slide~36--39)}
+\paragraph{Path traversal (CWE-22).}
+Per il principio del \textbf{least privilege} un programma dovrebbe accedere solo ai file strettamente
+necessari. Leggere o scrivere file non previsti può avere conseguenze gravi: \textbf{leakage} di
+informazioni segrete o sensibili (se ciò che si legge viene poi mostrato) oppure scrittura di codice malevolo
+in file eseguibili (o, secondo il docente, anche in file di configurazione). Le protezioni del sistema
+operativo possono non bastare: se il programma gira con privilegi alti, i permessi dei file non lo fermano. Si
+ha path traversal quando un attaccante può far leggere o scrivere al programma file non previsti; la gravità
+cresce se ciò che si scrive è tainted o se ciò che si legge viene rivelato.
+
+Il caso classico è un pathname calcolato a partire da dati tainted. Le varianti sono la \textbf{relative path
+traversal} (CWE-23, con un percorso relativo) e la \textbf{absolute path traversal} (CWE-36, con un percorso
+assoluto); la differenza è sottile. Se il nome del file è noto staticamente si usa una costante; altrimenti la
+correzione tipica è l'\textbf{input validation} delle parti tainted, fatta con cura: un errore comune è pensare
+che la traversal sia possibile solo se un percorso relativo \emph{inizia} con \code{../}.
+
+\begin{esempio}[validazione con il prefisso]
+Il programma vuole limitare l'accesso ai file sotto una directory ``sicura'' (\code{safe path}, un percorso
+assoluto). Copia \code{argv[1]} in un array con \code{strncpy} usando la dimensione dell'array meno uno e
+aggiunge il terminatore (necessario perché \code{strncpy} non lo garantisce se l'input è lungo), poi con
+\code{strncmp}, limitato alla lunghezza del safe path, verifica che questo sia un \textbf{prefisso} del nome
+inserito; solo in quel caso apre il file. La validazione è sbagliata: dopo il prefisso il percorso può
+contenere \code{../} e risalire la gerarchia, uscendo dalla directory. Correzione mostrata: rifiutare anche
+gli input che contengono \code{../}; insieme al controllo del prefisso impedisce la traversal.
+\end{esempio}
+
+\begin{esempio}[nome del file concatenato]
+Variante: l'utente indica solo il nome del file, che il programma concatena al safe path (copia del safe path e
+poi concatenazione dell'argomento tainted). Anche qui il ``nome'' può essere in realtà un percorso con
+\code{../}: serve un controllo analogo; per esempio, escludere del tutto lo slash impedisce la traversal.
+\end{esempio}
+
+\paragraph{chroot jail senza cambio della working directory (slide~39).}
+\code{chroot(dir)}, chiamabile da programmi con i massimi privilegi, fa percepire al processo \code{dir} come
+nuova radice: i percorsi assoluti partono da lì e risalendo con \code{../} ci si ferma alla nuova radice. È la
+cosiddetta \textbf{chroot jail}, che impedisce l'accesso al file system fuori da un sottoalbero. Però
+\code{chroot} \textbf{non cambia la working directory} (lo dice chiaramente la man page): se questa è fuori dalla
+nuova radice, con percorsi relativi si raggiunge la parte non consentita. Bisogna quindi chiamare
+\code{chdir("/")} subito dopo \code{chroot(dir)}. La vulnerabilità è facile da rilevare: c'è una
+\code{chroot} senza \code{chdir}. Poiché la working directory dipende da dove viene lanciato il programma e non
+è nota in compilazione, l'unico criterio è la presenza della \code{chdir}.
+
+Il docente aggiunge un aspetto non presente nella slide: \code{chroot} funziona solo se il programma gira come
+\textbf{superuser}; altrimenti, secondo il docente, fallisce senza effetti visibili e il programmatore crede di
+avere una jail che non c'è. È più una vulnerabilità di \textbf{configurazione} (il programma è avviato con
+privilegi sbagliati) che di codice; nel codice si può al più controllare i privilegi e fermarsi o dare un
+avviso. Esempi mostrati: quello della pagina CWE (una \code{chroot} senza \code{chdir}) e un programma con un
+safe dir, da provare da sé sia come superuser sia senza, con e senza \code{chdir}: dentro la jail non si esce,
+fuori si accede a tutto il file system.
+
+\paragraph{Bilancio.}
+Con questo si chiude lo studio delle vulnerabilità del codice C: sono state viste le più gravi, molte nella
+CWE Top~25, e alcune che non vi compaiono; non tutte quelle della Top~25 sono state trattate perché alcune
+non sono vulnerabilità del codice ma, per esempio, di design.
+
+\subsection{Sorgenti di dati tainted (slide~40--41)}
+In principio qualunque input può essere tainted: dipende dal threat model del programma. Le sorgenti
+\textbf{locali} sono standard input, argomenti da riga di comando, variabili d'ambiente e file; quelle
+\textbf{remote} sono gli input dalla rete o da altre interfacce e gli argomenti delle funzioni esposte via
+\textbf{RPC}. Per queste ultime il codice da solo non basta: che una funzione sia esposta come RPC si sa dalla
+configurazione; in quel caso i suoi argomenti sono tainted e il suo output va in rete (possibile disclosure).
+Distinguere locale e remoto serve a valutare la gravità delle vulnerabilità trovate.
+
+Nei sistemi Unix file, socket e pipe si usano tutti tramite file descriptor. Bisogna conoscere le funzioni che
+restituiscono un socket (\code{socket}, ma anche \code{accept}, che restituisce il socket connesso); su un
+socket \code{read} e \code{write} sono operazioni di rete, e lo stesso vale per \code{recv}/\code{send} e, per
+i socket UDP, \code{recvfrom}/\code{sendto}. Ciò che si legge è tainted, ciò che si scrive va in rete. Esistono
+altre API per l'interazione remota, non elencabili tutte.
+
+\begin{esempio}[server TCP]
+Il \code{main} crea un socket di ascolto (\code{socket}, \code{bind}, \code{listen}) e con \code{accept} ottiene
+il socket connesso; poi fa \code{fork} e il figlio chiama \code{handleClient} passando il descrittore, che è un
+semplice intero ma va trattato come socket. \code{handleClient} chiama \code{readLine}, che legge carattere per
+carattere dal descrittore, copia in un buffer allocato dentro la funzione (e liberato fuori) e lo restituisce:
+il valore restituito è tainted. Nel codice che segue il docente fa notare una gestione degli errori
+difettosa: se l'allocazione fallisce \code{readLine} restituisce \code{NULL} e un ramo segnala l'errore senza
+interrompere l'elaborazione, così la funzione di processing viene chiamata comunque (possibile null pointer
+dereference); se la riga non inizia con una cifra viene stampato un errore. Secondo il docente, in questa
+parte del codice il fatto che la riga sia tainted conta poco: dipende da che cosa fa la funzione di
+processing. Lo scopo dell'esempio era mostrare come riconoscere gli input tainted.
+\end{esempio}
+
+\subsection{Guideline e standard per il C sicuro (slide~42--45)}
+\begin{itemize}
+  \item \textbf{MITRE CWE}: classificazione delle weakness (non solo C), con modalità di rilevamento,
+        conseguenze e fix a vari livelli (codice, design, configurazione; capitolo~\ref{cap:vulnerabilita}).
+  \item \textbf{SEI CERT C Coding Standard}: guideline per scrivere codice C safe, reliable e secure. Il CERT,
+        nato alla Carnegie Mellon University, oggi ha organizzazioni analoghe nel mondo. La sicurezza è solo
+        uno degli obiettivi: le stesse tecniche proteggono anche da problemi di safety e reliability, anche
+        senza attaccanti.
+  \item \textbf{ISO/IEC TS 17961} (C Secure Coding Rules): specifico per la sicurezza del C; non dice come
+        scrivere il codice ma come \textbf{diagnosticare} il codice insicuro. Riflette in larga parte gli stessi
+        problemi del CERT, da un'altra prospettiva.
+  \item \textbf{MISRA C}: \textbf{restrizioni} sul linguaggio per ottenere codice safe, tipiche dei sistemi
+        embedded critici (per esempio niente allocazione dinamica in molti dispositivi IoT). Codice conforme
+        esclude per costruzione molte vulnerabilità viste (niente allocazione dinamica, restrizioni sulle
+        operazioni sugli interi\ldots).
+\end{itemize}
+
+\begin{definizione}[CERT C: rules e recommendations]
+Le guideline (ultima versione pubblicata nel 2016) si dividono in \textbf{rules}, requisiti normativi la cui
+violazione probabilmente produce un difetto (nel caso della sicurezza, una vulnerabilità), e
+\textbf{recommendations}, suggerimenti più generali la cui adozione probabilmente migliora safety,
+reliability e security, ma la cui violazione non porta necessariamente a un difetto.
+\end{definizione}
+
+\begin{definizione}[CERT C: priorità]
+A ogni rule/recommendation si assegnano tre metriche da 1 a 3: \textbf{severity} (gravità delle conseguenze
+se la si ignora), \textbf{likelihood} (probabilità che la violazione porti a una vulnerabilità
+sfruttabile), \textbf{remediation cost} (costo per rispettarla). La \textbf{priorità} è il prodotto delle tre,
+con livelli L1--L3.
+\end{definizione}
+Secondo il docente la scala del remediation cost è invertita (costo alto, valore basso), perché conviene
+correggere prima i problemi poco costosi; il prodotto va quindi da 1 a 27 e L3 è il livello più alto (gravità e
+probabilità alte, costo basso), L1 il più basso. La priorità serve a ordinare le violazioni trovate nel
+codice.
+
+Sul sito del CERT il docente mostra le rules raggruppate per argomento, ciascuna con priorità, livello,
+classificazione ed esempi di codice \emph{non compliant} con la relativa \emph{compliant solution}. Esempi:
+\begin{itemize}
+  \item nella sezione sulle dichiarazioni, \textbf{DCL30-C} (dichiarare oggetti con durata di memorizzazione
+        appropriata), con severity alta ma priorità media; tra gli esempi una funzione che salva in un puntatore
+        globale l'indirizzo di un array locale: quando la funzione termina quello spazio di stack viene
+        riusato e una successiva stampa può mostrare altro, anche dati segreti. È la stessa vulnerabilità del
+        ritorno di un indirizzo dello stack vista in una lezione precedente, introdotta in modo diverso;
+  \item nella sezione sugli interi, le rules su wraparound unsigned, conversioni con perdita o errata
+        interpretazione dei dati e overflow signed, cioè i temi studiati; quella sull'overflow signed ha,
+        secondo il docente, priorità alta (18 su 27).
+\end{itemize}
+Seguire tutte le rules non dà una garanzia formale, ma un'alta fiducia di non avere vulnerabilità.
+
+Lo standard \textbf{ISO/IEC TS 17961} si rivolge più agli sviluppatori di tool che ai programmatori: contiene 46
+rules sulle weakness del C che i tool di static analysis dovrebbero diagnosticare; ognuna specifica che cosa
+diagnosticare, perché, esempi ed eccezioni. Non assegna priorità. Esempio mostrato: \emph{accessing freed
+memory} (use after free), che riguarda i puntatori a memoria liberata da \code{free} ma anche da
+\code{realloc} (che include una \code{free}); tra gli esempi un ciclo che libera una lista concatenata e accede
+a \code{head->next} dopo aver liberato \code{head}.
+
+\subsection{I tool del laboratorio: Flawfinder e PVS-Studio}
+I tool usati nel laboratorio di static analysis del sorgente C (capitolo~\ref{cap:lab-4}) sono quelli della
+tabella di 08-StaticAnalysis (slide~59).
+\begin{itemize}
+  \item \textbf{Flawfinder}: lexical scanner (token scanner) molto semplice. Tokenizza il sorgente e lo analizza
+        token per token, quindi \textbf{non richiede che il codice compili}: utile anche su frammenti o codice
+        in scrittura. Gratuito, installabile dai package manager di molte distribuzioni Linux.
+  \item \textbf{PVS-Studio}: tool commerciale più potente, per cui la \textbf{compilazione è obbligatoria}. Non
+        compila da sé ma si aggancia al processo di compilazione con un compilatore esterno, ne intercetta
+        l'output e lo analizza costruendo control flow graph e abstract syntax tree, con analisi data/control
+        flow, type inference e symbolic execution. Installabile anch'esso da package manager, ma serve la licenza.
+\end{itemize}
+
+\begin{esempio}[Flawfinder su un programma che non compila]
+Un file di test con una raccolta di istruzioni C, non compilabile. Lanciato da riga di comando, Flawfinder
+restituisce una serie di \textbf{hit}: per ciascuno riga, funzione, spiegazione, riferimento CWE e
+suggerimento di correzione (per esempio una chiamata a \code{gets}, che non controlla il buffer overflow, o a
+\code{strncat}, segnalata a ogni uso perché può essere usata male). Gli hit \textbf{non sono ordinati per
+numero di riga ma per severity}: i primi sono i più importanti da esaminare e correggere. Essendo un token
+scanner, Flawfinder produce \textbf{molti falsi positivi} (pur avendo qualche logica per evitarne alcuni), ma
+ha una buona copertura: se c'è una vulnerabilità, molto probabilmente la segnala.
+\end{esempio}
+
+\begin{esempio}[Flawfinder su un caso del benchmark NIST]
+Il programma viene dal benchmark NIST per tool di static analysis sul C (capitolo~\ref{cap:analisi-statica}):
+ogni file contiene una versione \emph{bad} (vulnerabile) e una \emph{good} (corretta); se un tool le segnala
+entrambe, una è un vero positivo e l'altra un falso positivo. Qui una struttura contiene un array di 16
+caratteri e due puntatori. Flawfinder riporta 3 hit (dopo la lista c'è anche un riepilogo):
+\begin{itemize}
+  \item \code{srand}: non adatta a scopi crittografici (chiavi, nonce). Nel codice serve solo a rendere casuale
+        l'esecuzione dei test case del benchmark: \textbf{falso positivo};
+  \item un array di dimensione statica (nella struttura), segnalato sempre come potenziale buffer overflow;
+  \item una \code{memcpy} nella versione bad: la destinazione è l'array nella struttura (sullo stack), la
+        sorgente una stringa costante, ma la dimensione è quella dell'\textbf{intera struttura} (array più i due
+        puntatori) invece che della sola destinazione: \textbf{vero positivo}. Nella versione good la dimensione
+        è quella della destinazione, e Flawfinder non la segnala: già dal singolo statement si capisce che il
+        \code{sizeof} riguarda proprio la destinazione.
+\end{itemize}
+\end{esempio}
+
+Il metodo d'uso: si esegue il tool su un file, si esaminano gli hit uno per uno decidendo se sono veri o falsi
+positivi, e si compila un report dell'analisi; lo stesso vale con altri tool.
+
+\begin{esempio}[PVS-Studio]
+Servono più passi: eseguire la compilazione insieme a un comando di trace che collega compilatore e
+analizzatore, producendo un file temporaneo che poi viene analizzato. Per questo è fornito uno
+\textbf{script} che fa tutto da riga di comando: gli si passa il nome del target, perché esegue \code{make};
+compila, genera il trace file, lo analizza e riporta il risultato. Nella prima prova non c'è alcun messaggio.
+Quando trova problemi PVS-Studio genera un \textbf{report HTML} (una directory con un \code{index}): sul
+programma del benchmark segnala \textbf{un solo problema}, proprio la \code{memcpy} della versione bad, che
+causa overflow del buffer indicato. Dal report si apre il sorgente nel punto del problema e c'è un link alla
+pagina di PVS-Studio che descrive il tipo di problema e le possibili correzioni.
+\end{esempio}
+
+\subsection{Falsi positivi e ruolo dell'analista}
+PVS-Studio sta all'estremo opposto di Flawfinder: \textbf{pochi falsi positivi}, ma anche \textbf{falsi
+negativi}, perché spesso non segnala problemi esistenti. Nel diagramma TPR/FPR dell'OWASP scoring system
+(08-StaticAnalysis, slide~58) Flawfinder sta in alto, con TPR vicino al 100\% ma molti falsi positivi;
+PVS-Studio ha pochi falsi positivi ma TPR basso, perché la copertura non è completa e, anche per le
+vulnerabilità coperte, a volte non capisce che sono reali. Per questo l'uso combinato dei due tool è utile.
+
+Nel laboratorio si segue il processo tipico della static analysis: eseguire i tool e analizzare i risultati per
+stabilire se sono veri o falsi positivi, applicando quanto visto sulle vulnerabilità del C. Qualunque tool,
+anche un LLM, non è mai del tutto preciso: saper verificare i risultati, con le condizioni delle vulnerabilità,
+la valutazione della gravità e tecniche come la taint analysis, è il compito dello studente.
+
+\section{Domande aperte e punti da verificare}
+\begin{verifica}
+\begin{itemize}
+  \item Il deck \emph{09-CVulnerabilities} termina alla slide~45 ed è stato completato. Le slide sui tool non
+        sono in questo deck: sono le slide~52--61 di \emph{08-StaticAnalysis}, già trattate l'11/11; qui sono
+        richiamate solo la~59 (tabella dei tool) e la~58 (diagramma TPR/FPR). Il resto della parte sui tool è
+        dimostrazione dal vivo.
+  \item Refuso nelle slide: la slide~36 indica ``CWE-343'' per la chroot jail, mentre il titolo della slide~39
+        dice ``CWE-243'' (e il docente dice ``CWE 243'').
+  \item Correzione della demo~3: la trascrizione accenna anche all'uso di un tipo unsigned per l'offset (``for
+        the offset to use a non-sign''), in un passaggio poco chiaro; la correzione esplicitata è solo il
+        controllo \code{n <= sizeof(user)}.
+  \item \code{chroot} senza privilegi: il docente dice che ``fallisce silenziosamente''; da verificare sulla man
+        page (valore di ritorno) prima di riportarlo come regola.
+  \item Esempio del server TCP (circa 01:20--01:23): la trascrizione è confusa su quale ramo gestisca l'errore e
+        su che cosa esattamente non vada; il senso è una gestione degli errori che non interrompe
+        l'elaborazione.
+  \item Valori della priorità CERT (scala 1--27, DCL30-C con priorità media e ``livello 6'' secondo l'ASR,
+        priorità 18 per l'overflow signed) e soglie dei livelli L1--L3: solo dal parlato e dal sito mostrato in
+        aula, non dalle slide. Il passaggio su DCL30-C (circa 01:40) è molto ripetitivo nella trascrizione.
+  \item Nome dello script per PVS-Studio: l'ASR dice ``pdsrun''; il target d'esempio è trascritto come
+        ``CWE1211''. Nomi esatti da verificare nel testo del laboratorio.
+  \item Numeri di riga dell'esempio Flawfinder (32 per \code{gets}, 87 per \code{srand}, 29 e 44 per array e
+        \code{memcpy}, 63 per la versione good) e i 3 hit: solo dalla trascrizione e dalla demo.
+  \item Il benchmark NIST usato non è nominato esplicitamente in aula (la slide~56 di 08-StaticAnalysis cita
+        NIST SARD).
+  \item Passaggi ASR privi di senso (circa 00:31, 00:54, 01:52, 02:12, 02:20) sono stati ignorati.
+\end{itemize}
+\end{verifica}

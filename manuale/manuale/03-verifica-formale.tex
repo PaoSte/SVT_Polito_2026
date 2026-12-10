@@ -1,0 +1,356 @@
+% =====================================================================
+\chapter{Verifica formale: model checking e theorem proving}
+\label{cap:formal-verif}
+\fonti{\rif{2026-09-30}{30/09}, \rif{2026-10-06}{06/10}}{04-FormalVerification, slide 1--21}
+% =====================================================================
+
+Riferimento di studio indicato nelle slide: D.~Basin, \emph{Formal Methods for Security}, CyBOK~1.1 (2021),
+cap.~2. Il capitolo usa le nozioni del capitolo~\ref{cap:formal-spec}: interpretazione e $\models$, sistema formale e
+$\vdash$, Kripke structure e LTL. L'applicazione concreta di queste tecniche ai protocolli di sicurezza è nel
+capitolo~\ref{cap:protocolli}.
+
+\section{Obiettivi della verifica formale}
+La verifica formale lavora su specifiche formali e può avere tre obiettivi (slide~2).
+
+\begin{itemize}
+  \item \textbf{Autoconsistenza di una specifica}:
+  \begin{itemize}
+    \item \textbf{well-formedness}: la specifica rispetta le regole del linguaggio formale;
+    \item \textbf{satisfiability}: la specifica non contiene contraddizioni interne. Se si mettono in AND tutte le
+          proprietà richieste e la congiunzione non è soddisfacibile, i requisiti si contraddicono e nessun sistema
+          può rispettarli tutti.
+  \end{itemize}
+  \item \textbf{Relazione fra due specifiche}:
+  \begin{itemize}
+    \item \textbf{equivalence}: i due modelli non sono distinguibili dall'esterno (per esempio quando si rifinisce
+          solo il comportamento interno);
+    \item \textbf{refinement}: il modello più concreto realizza un sottoinsieme dei comportamenti ammessi da quello
+          più astratto.
+  \end{itemize}
+  \item \textbf{Verifica di proprietà}: un modello del sistema soddisfa delle proprietà, tipicamente i suoi requisiti.
+\end{itemize}
+
+L'ultimo è il caso d'uso tipico (slide~5) ed è quello su cui si concentra il resto del capitolo; il docente nota che
+model checking e theorem proving si applicano anche agli altri obiettivi, per esempio per verificare una relazione
+di refinement fra due Kripke structure a livelli di astrazione diversi (\rif{2026-10-06}{06/10}).
+
+\section{Le sfide: undecidability e complessità}
+\begin{definizione}[undecidability, slide~3]
+Un problema è \textbf{undecidable} se non esiste un algoritmo che risponda sempre correttamente in tempo finito e
+con memoria finita. Esempio: ``questo programma C termina sempre?''.
+\end{definizione}
+
+\begin{attenzione}[cosa non significa]
+Undecidable non vuol dire che nessun algoritmo possa rispondere: un algoritmo può rispondere correttamente, con
+risorse finite, a \emph{istanze specifiche} del problema. Manca solo una procedura che funzioni per \emph{tutte} le
+istanze.
+\end{attenzione}
+
+Anche quando un problema è decidibile può essere troppo complesso da risolvere in tempo e spazio ragionevoli: gli
+algoritmi possono non scalare (si pensi alla state explosion). Le vie d'uscita (slide~4):
+\begin{itemize}
+  \item \textbf{semi-decision procedure}: quando rispondono la risposta è corretta, ma in alcuni casi non rispondono
+        (``non so'');
+  \item \textbf{abstraction}: si verifica un modello semplificato;
+  \item modellazione o analisi \textbf{approssimata o non esaustiva}: nessuna certezza, ma una buona confidenza nel
+        risultato.
+\end{itemize}
+Un approccio alternativo che evita il problema è la \textbf{correctness by construction}: costruire il sistema in
+modo che sia corretto, invece di analizzarne la correttezza a posteriori. Il corso si concentra sulla verifica.
+
+\section{Verifica di proprietà: i due approcci}
+Le proprietà si esprimono in un linguaggio logico, la cui semantica si può dare in due modi (slide~6, e
+capitolo~\ref{cap:formal-spec}): con un'\textbf{interpretazione} (detta anche \en{model}) oppure con un
+\textbf{sistema deduttivo}. Ai due modi corrispondono i due approcci alla verifica: \textbf{model checking} e
+\textbf{theorem proving}.
+
+\subsection{Model checking}
+\begin{definizione}[model checking, slide~7]
+Dati un modello $M$ (un'interpretazione) e una proprietà $f$ (una wff del sistema formale), il \textbf{model
+checker} risponde alla domanda $M\models f$?
+\begin{itemize}
+  \item \textbf{TRUE}: $f$ è vera con l'interpretazione data;
+  \item \textbf{FALSE} più un \textbf{controesempio}, cioè un'evidenza che $M$ non soddisfa $f$.
+\end{itemize}
+\end{definizione}
+
+\begin{esempio}[model checking in logica proposizionale, slide~8]
+Due AP, $P$ e $Q$; proprietà $f = P\lor\neg Q$.
+\begin{itemize}
+  \item $M$: $P=T$. Risposta TRUE: $f$ è vera qualunque sia $Q$, che in $M$ non è interpretata.
+  \item $M$: $P=F$. Risposta FALSE, controesempio $Q=T$: con quel valore la formula è falsa.
+\end{itemize}
+Il modello può quindi essere parziale; il controesempio completa l'interpretazione in un modo che viola $f$.
+\end{esempio}
+
+\subsection{Model checking di logica temporale}
+\begin{definizione}[TL model checking, slide~9]
+Il modello è una \textbf{Kripke structure} $K$, la proprietà una formula $f$ di temporal logic; il model checker
+risponde a $K\models f$? Il controesempio è una \textbf{run} $\pi$ di $K$ che non soddisfa $f$ ($\pi\not\models f$).
+\end{definizione}
+
+Il controesempio è proprio ciò che serve a chi progetta: mostra una sequenza concreta di passi che porta alla
+violazione.
+
+\begin{esempio}[l'ATM, slide~10]
+$K$ è la Kripke structure dell'ATM costruita dall'LTS prodotto di card reader e controller
+(capitolo~\ref{cap:formal-spec}).
+\begin{itemize}
+  \item $f=\Box(C_2\Rightarrow CR_3)$: TRUE.
+  \item $f=\Box(CR_3\Rightarrow C_2)$: FALSE, con controesempio
+        \[\pi=(0,0),\ (1,1),\ (2,1),\ (3,2),\ (3,3).\]
+        Nell'ultimo stato il card reader è in~3 ma il controller è in~3, non in~2.
+\end{itemize}
+\end{esempio}
+
+\subsection{Theorem proving}
+\begin{definizione}[theorem proving, slide~11]
+Dati una theory $T$ (un sistema formale) e una proprietà $f$ (una wff), il \textbf{theorem prover} cerca di stabilire
+se $\vdash f$:
+\begin{itemize}
+  \item \textbf{YES} più la \textbf{proof};
+  \item \textbf{proof not found} (``?''): non si sa nulla.
+\end{itemize}
+Il prover verifica così la \textbf{validità} di $f$, cioè che $f$ sia vera in \emph{tutte} le interpretazioni,
+trovandone una dimostrazione. Può essere necessaria l'\textbf{assistenza umana}.
+\end{definizione}
+
+Le teorie di interesse in genere non sono decidibili, quindi il prover può non trovare la proof anche se esiste.
+Un modo per avere informazione anche sul caso negativo è chiedere al prover di dimostrare $\neg f$: se ci riesce, si
+sa che $f$ è falsa (\rif{2026-09-30}{30/09}, \rif{2026-10-06}{06/10}).
+
+\begin{esame}[punto sottolineato, \rif{2026-09-30}{30/09}]
+Se il model checker risponde FALSE fornisce un \textbf{controesempio}. Un theorem prover che non trova la proof
+risponde ``\textbf{proof not found}'', \textbf{non} ``falso'': la formula potrebbe essere vera.
+\end{esame}
+
+\subsection{Theorem proving per proprietà temporali di sistemi dinamici}
+Il problema più interessante è lo stesso del TL model checking: verificare una proprietà di logica temporale su un
+transition system. Per usare un theorem prover si costruisce una teoria in due parti (slide~12):
+\begin{enumerate}
+  \item una parte \textbf{generale}: assiomi e regole d'inferenza della temporal logic (per LTL, quelli della logica
+        di base, per esempio la proposizionale, più l'estensione per gli operatori temporali);
+  \item una parte \textbf{specifica}: assiomi e regole che rappresentano la Kripke structure $K$, cioè il transition
+        system e l'interpretazione delle AP nei suoi stati.
+\end{enumerate}
+Si chiede poi al prover se $\vdash f$ nella teoria così aumentata. In pratica aggiungere assiomi e regole è un modo
+alternativo di esprimere l'interpretazione $K$. La traduzione da $K$ ad assiomi e regole è automatica: l'utente
+fornisce solo il sistema e la formula.
+
+\section{Soundness e completeness}
+La traduzione da $K$ alla teoria non deve perdere nulla: se la teoria non fosse equivalente a $K$, il prover potrebbe
+per esempio dimostrare una proprietà che in $K$ non vale.
+
+\begin{definizione}[soundness e completeness rispetto a $K$, slide~13]
+La teoria aumentata è:
+\begin{itemize}
+  \item \textbf{sound} rispetto all'interpretazione $K$ se, per ogni theorem $f$, $K\models f$;
+  \item \textbf{complete} rispetto all'interpretazione $K$ se, per ogni $f$ tale che $K\models f$, $f$ è un theorem.
+\end{itemize}
+Quindi:
+\[
+\text{sound e complete:}\quad \vdash f\iff K\models f,\qquad\qquad
+\text{solo sound:}\quad \vdash f\Rightarrow K\models f.
+\]
+\end{definizione}
+
+Le due proprietà sono le due metà della doppia implicazione. Se valgono entrambe, la teoria e $K$ sono perfettamente
+equivalenti e qualunque risultato del prover vale così com'è per $K$.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Proprietà della teoria & Che cosa garantisce una proof trovata \\
+\midrule
+sound e complete & $f$ vale in $K$, e ogni $f$ vera in $K$ è dimostrabile \\
+solo sound & $f$ vale in $K$: è il caso che interessa \\
+solo complete & nulla: si può dimostrare una $f$ falsa in $K$, la proof è inutile \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Senza completeness si possono avere \textbf{falsi positivi}: una formula vera in $K$ può non essere un theorem, e
+la verifica la segnala come non dimostrata (quindi potenzialmente violata) anche se nel sistema vale.
+
+\begin{esame}[sottolineato in aula, \rif{2026-10-06}{06/10}]
+La \textbf{soundness} è ``estremamente importante'': è ciò che garantisce che un theorem dimostrato valga davvero nel
+sistema. La completeness è desiderabile ma non essenziale; senza di essa si possono avere falsi positivi.
+\end{esame}
+
+\section{Model checking e theorem proving a confronto}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{X X}
+\toprule
+\textbf{Model checking} & \textbf{Theorem proving} \\
+\midrule
+Fornisce una prova di \textbf{non validità} (il controesempio) & Fornisce una prova di \textbf{validità} (la proof) \\
+Si applica \textbf{direttamente} all'interpretazione $K$ & Richiede di \textbf{generare la teoria} da $K$ (che può
+  essere solo sound) \\
+\multicolumn{2}{c}{Entrambi possono dire con certezza che la proprietà è vera} \\
+Dà sempre una risposta: controesempio oppure ricerca esaustiva completata & Se la proof non viene trovata,
+  \textbf{non si sa nulla} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Tabella della slide~14; l'ultima cella a sinistra, vuota nella slide, riprende il commento del docente,
+\rif{2026-10-06}{06/10}.)
+
+Il model checker prova la validità solo se la sua ricerca di controesempi è \textbf{esaustiva}; il theorem prover la
+prova con una dimostrazione nel sistema formale. Il limite pratico del model checking è il tempo: la ricerca può
+durare più di quanto si possa aspettare, e con infiniti stati non può essere esaustiva.
+
+\section{Tecniche di model checking: state exploration}
+La tecnica tipica per il model checking di sistemi dinamici è la \textbf{state exploration} (slide~15): si esplorano
+tutti gli stati e le run del modello, in sostanza simulandone il comportamento, cercando violazioni della proprietà.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Esito & Conclusione \\
+\midrule
+Violazione trovata & La proprietà è \textbf{falsa}; lo stato o la run della violazione è il controesempio \\
+Nessuna violazione, esplorazione esaustiva & La proprietà è \textbf{vera} (possibile solo per modelli a stati
+  finiti) \\
+Nessuna violazione, esplorazione non esaustiva & La proprietà \textbf{può} essere vera, senza certezza \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Anche una ricerca non esaustiva è utile: dopo aver esplorato molte run senza trovare controesempi la confidenza che
+la proprietà valga è più alta di prima, pur senza essere una prova (\rif{2026-10-06}{06/10}).
+
+\subsection{Esplicita e simbolica}
+\begin{definizione}[tecniche di state exploration, slide~16]
+\begin{itemize}
+  \item \textbf{Esplicita}: stati e transizioni sono enumerati uno per uno; il numero di stati e transizioni da
+        esplorare si può ridurre con varie tecniche (il docente cita, per esempio, le riduzioni che evitano di
+        esplorare situazioni simmetriche). Esempio di tool: \textbf{Spin}.
+  \item \textbf{Simbolica}: stati e transizioni sono rappresentati simbolicamente, con funzioni booleane e
+        \textbf{BDD} (\en{binary decision diagrams}). Esempio di tool: \textbf{nuSMV}.
+\end{itemize}
+\end{definizione}
+
+Nessuno dei due approcci è sempre migliore dell'altro; avere tool di entrambi i tipi permette, se uno fallisce, di
+provare con l'altro.
+
+\subsection{Reachability analysis}
+\begin{definizione}[reachability analysis, slide~17]
+Per una proprietà della forma $\Box P$ ($P$ deve valere in tutti gli stati, con $P$ senza operatori temporali) basta
+una forma semplificata di state exploration: generare tutti gli stati \textbf{raggiungibili} dallo stato iniziale e
+verificare che in ciascuno valga $P$.
+\end{definizione}
+
+\begin{esempio}[collegamento con l'ATM]
+$\Box(C_2\Rightarrow CR_3)$ ha esattamente questa forma: si generano gli stati raggiungibili dell'LTS prodotto e si
+controlla in ognuno l'implicazione. Lo stato $(3,3)$, raggiungibile, è invece quello che falsifica
+$\Box(CR_3\Rightarrow C_2)$, e il cammino che lo raggiunge è il controesempio.
+\end{esempio}
+
+\subsection{Limiti della state exploration}
+\label{sec:fv-limiti}
+\begin{itemize}
+  \item Si applica solo se il numero di stati e transizioni è \textbf{finito} (slide~18). Esistono però tecniche di
+        \textbf{abstraction} che riducono il model checking di un sistema a infiniti stati a quello di un modello
+        finito equivalente, e quindi danno garanzie anche in quel caso (il docente le riprenderà più avanti).
+  \item Nei sistemi concorrenti la complessità cresce in modo \textbf{esponenziale} con il numero di componenti
+        paralleli: è la \textbf{state explosion}. In pratica si riesce a esplorare in modo esaustivo un numero
+        limitato di processi (per esempio due o tre, ma non quattro).
+\end{itemize}
+
+\begin{attenzione}[confidenza, non prova]
+Spesso un errore presente con molti processi si manifesta già con pochi processi. Verificare esaustivamente il
+sistema con pochi processi aumenta quindi la fiducia nella correttezza, ma non è una dimostrazione per il caso
+generale.
+\end{attenzione}
+
+\subsection{Tool di model checking}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+Tool & Modello del sistema & Proprietà \\
+\midrule
+\textbf{Spin} & insieme di processi concorrenti in un linguaggio simile al C & asserzioni o formule \textbf{LTL} \\
+\textbf{Uppaal} & insieme di processi concorrenti come \textbf{timed automata} (LTS con tempo quantitativo) &
+  formule \textbf{TCTL}, temporal logic con operatori real-time \\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slide~19; siti: \url{https://spinroot.com/}, \url{https://www.uppaal.com/}.) Sono solo esempi fra i molti tool
+esistenti; a questi si aggiunge nuSMV, citato come esempio di approccio simbolico.
+
+\section{Tecniche di theorem proving}
+I theorem prover si dividono in due classi (slide~20).
+
+\begin{definizione}[proof assistant e automated theorem prover]
+\begin{itemize}
+  \item \textbf{Proof assistant} (theorem prover \emph{interattivi}): non cercano la proof da soli ma aiutano un
+        utente umano a costruirla, controllando la \textbf{correttezza} di ogni passo e, alla fine, la
+        \textbf{completezza} della proof (che non manchino passi). Esempi: \textbf{Coq}, \textbf{HOL}, \textbf{PVS}.
+  \item \textbf{Automated theorem prover}: cercano la proof autonomamente applicando \en{tactics} e altre strategie
+        (per esempio la \en{resolution}), ma possono non riuscirci o non terminare. Esempi: \textbf{SETHEO},
+        \textbf{Vampire}.
+\end{itemize}
+\end{definizione}
+
+Con un proof assistant la proof può essere costruita in avanti (dagli assiomi verso la formula), all'indietro (dalla
+formula verso gli assiomi) o mescolando le due direzioni; lo strumento controlla che ogni passo sia lecito. Molti
+prover automatici, quando non trovano la proof, permettono di passare alla modalità interattiva, in cui l'utente
+fornisce suggerimenti. Gli esempi della slide sono prover \emph{general purpose}; esistono specializzazioni per
+verificare proprietà temporali su transition system, che includono il traduttore dal sistema ad assiomi e regole.
+
+\section{Logic programming e Horn clauses}
+Il theorem proving diventa più semplice se si restringe il sistema logico ammettendo solo regole di una forma
+particolare (slide~21).
+
+\begin{definizione}[Horn clauses]
+\[
+(P_1\land P_2\land\cdots\land P_n)\Rightarrow Q \quad\text{(implication clause)}\qquad\qquad
+P\quad\text{(fact)}
+\]
+Un \en{fact} afferma che una proposizione è vera; una \en{implication clause} dice che se tutti i fatti a sinistra
+sono veri, allora è vero anche $Q$.
+\end{definizione}
+
+In una logica fatta solo di Horn clauses e logica proposizionale, dimostrare che una congiunzione di fatti è un
+theorem si risolve \textbf{automaticamente in tempo lineare} con un algoritmo di \textbf{resolution}. Su questo
+approccio si basano i linguaggi di \textbf{logic programming}, come \textbf{Prolog} e \textbf{Datalog}: il programma
+esprime la teoria (fatti e regole), le query sono le formule da dimostrare, e l'esecuzione cerca la proof.
+
+\begin{attenzione}[proposizionale o predicati, \rif{2026-10-06}{06/10}]
+Con Horn clauses su logica \textbf{proposizionale} tutto è decidibile: lo strumento risponde sempre, e correttamente,
+che la formula è vera o falsa (e se è un theorem fornisce anche la proof). Con Horn clauses su logica dei
+\textbf{predicati} il sistema diventa \textbf{indecidibile}: la resolution può non terminare o non trovare la proof,
+e allora non si sa se la formula sia vera o falsa.
+\end{attenzione}
+
+\begin{verifica}
+Le parti dei primi minuti della lezione del \rif{2026-10-06}{06/10} (richiamo delle slide~9--11) sono quasi perse
+nella registrazione: il suggerimento di provare $\neg f$ con il prover è ricostruito da frammenti e dalla lezione del
+\rif{2026-09-30}{30/09}. Anche l'espressione ``falsi positivi'' per il caso senza completeness è del docente: va
+intesa come segnalazione di un problema (formula non dimostrata) su una proprietà che nel sistema vale.
+\end{verifica}
+
+\begin{sintesi}
+\begin{itemize}
+  \item Obiettivi: autoconsistenza (well-formedness, satisfiability), relazioni fra specifiche (equivalence,
+        refinement), verifica di proprietà (il caso tipico).
+  \item Sfide: molti problemi sono \textbf{undecidable}, altri non scalano. Vie d'uscita: semi-decision procedure,
+        abstraction, analisi approssimate; alternativa: correctness by construction.
+  \item \textbf{Model checking}: $M\models f$? $\to$ TRUE oppure FALSE + controesempio (per TL: una run
+        $\pi\not\models f$). Prova la non validità; prova la validità solo con ricerca esaustiva.
+  \item \textbf{Theorem proving}: $\vdash f$? $\to$ YES + proof oppure ``proof not found'' (nulla si sa). Per le TL
+        si aggiungono alla teoria assiomi e regole che rappresentano $K$.
+  \item \textbf{Soundness} ($\vdash f\Rightarrow K\models f$) è essenziale; completeness ($K\models f\Rightarrow\vdash
+        f$) desiderabile, senza di essa falsi positivi.
+  \item \textbf{State exploration}: esplicita (Spin) o simbolica con BDD (nuSMV); per $\Box P$ basta la
+        \textbf{reachability analysis}. Limiti: stati finiti (salvo abstraction) e state explosion.
+  \item Tool: Spin (C-like, LTL), Uppaal (timed automata, TCTL); proof assistant (Coq, HOL, PVS) e automated prover
+        (SETHEO, Vampire).
+  \item \textbf{Horn clauses} + logica proposizionale: resolution automatica in tempo lineare (Prolog, Datalog); su
+        logica dei predicati diventa indecidibile.
+\end{itemize}
+\end{sintesi}

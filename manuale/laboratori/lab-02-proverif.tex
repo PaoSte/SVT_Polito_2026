@@ -1,0 +1,165 @@
+\chapter{Lab 2 -- Verifica di protocolli con ProVerif}
+\label{cap:lab-2}
+
+\begin{nota}[Fonti e limiti di questo capitolo]
+Il testo ufficiale del laboratorio \textbf{non} è tra le fonti di questo manuale: la consegna è
+ricostruita dagli avvisi del Prof.~Sisto nelle lezioni su ProVerif (\rif{2026-10-07}{07/10},
+\rif{2026-10-13}{13/10}, \rif{2026-10-14}{14/10}), dal deck \emph{05-ProtocolVerification} e dagli esempi
+distribuiti in aula (cartella \code{proverifExamples}, con il suo \code{readme.txt}). Il laboratorio non è
+registrato. Come per gli altri lab, qui \textbf{non} ci sono soluzioni: in particolare non si dice come
+correggere l'handshake perché soddisfi la injective correspondence, che è esplicitamente un compito del
+lab. Per i dettagli fa fede il testo pubblicato sul portale.
+\end{nota}
+
+\section{Contesto e obiettivi}
+È il secondo laboratorio del corso e il primo della parte del Prof.~Sisto: per il primo gruppo si è svolto
+giovedì 15/10, per il secondo la settimana successiva (\rif{2026-10-14}{14/10}). Si usa \textbf{ProVerif},
+il theorem prover automatico per protocolli crittografici in modello Dolev-Yao presentato a lezione, per
+modellare protocolli, esprimerne le proprietà di sicurezza e interpretare i risultati, compresi gli
+attacchi ricostruiti. In concreto si vuole:
+\begin{itemize}
+  \item scrivere e far girare modelli nella \textbf{versione tipata} del linguaggio, l'unica usata in
+        laboratorio perché il type checking aiuta molto nel debug (\rif{2026-10-07}{07/10});
+  \item verificare secrecy, authentication e integrity (correspondence), e le varianti viste a lezione
+        (injective correspondence, forward secrecy, strong secrecy, weak secret);
+  \item leggere una \textbf{attack trace}, testuale e grafica, fino a capire che cosa fa l'attaccante passo
+        per passo;
+  \item modificare un protocollo per eliminare un attacco e verificare di nuovo tutte le proprietà;
+  \item usare le query come strumento di \textbf{debug} del modello (raggiungibilità della fine dei ruoli).
+\end{itemize}
+
+\section{Consegna (parafrasi)}
+Quanto annunciato in aula; l'elenco completo dei compiti è nel testo ufficiale.
+\begin{description}[style=nextline,leftmargin=1.2em]
+\item[Preparazione]
+  Installare ProVerif seguendo il file ``getting started'' del materiale; il docente usa e consiglia
+  Visual Studio Code, che ha il syntax highlighting per ProVerif. Gli esempi visti in aula sono nella
+  cartella \code{proverifExamples}; ogni file si lancia con \code{proverif nomefile}.
+\item[Handshake e injective correspondence]
+  Compito annunciato esplicitamente il \rif{2026-10-13}{13/10}: sull'handshake con la query di
+  authentication in forma \textbf{injective}, (1) capire la attack trace prodotta da ProVerif, (2) capire
+  perché il protocollo non soddisfa la injective correspondence, (3) modificare il protocollo in modo che la
+  soddisfi.
+\item[Altre proprietà]
+  Esperimenti con le altre proprietà viste a lezione sugli stessi esempi o su varianti: secrecy semplice,
+  correspondence non-injective, terminazione dei ruoli, forward secrecy, strong secrecy, weak secret.
+\end{description}
+
+\begin{esempio}[gli esempi distribuiti, dal \code{readme.txt}]
+\begin{tabular}{@{}ll@{}}
+\toprule
+File & Contenuto \\
+\midrule
+\code{handshake1.pv}    & handshake con query di secrecy \\
+\code{handshake1c.pv}   & in più query di authentication/integrity \\
+\code{handshake1ci.pv}  & come il precedente, con injective correspondence \\
+\code{handshake1cie.pv} & in più query sulla terminazione dei processi \\
+\code{handshake1fs.pv}  & handshake con query di forward secrecy \\
+\code{handshake1ss.pv}  & handshake con query di strong secrecy \\
+\code{handshake1ssw.pv} & in più resistenza all'offline guessing \\
+\code{hash.pv}          & protocollo d'esempio soggetto a offline guessing \\
+\code{someip/}          & script del protocollo Secure SOME/IP \\
+\bottomrule
+\end{tabular}
+\end{esempio}
+
+\section{Teoria coinvolta}
+\begin{itemize}
+  \item Funzionamento di ProVerif (pi-calculus $\to$ Horn clauses $\to$ resolution), esiti possibili,
+        attack reconstruction, falsi attacchi per over-approximation: cap.~\ref{cap:protocolli},
+        \rif{2026-10-07}{07/10}; basi di logic programming nel cap.~\ref{cap:formal-verif}.
+  \item Sintassi tipata: tipi, free name pubblici e \code{[private]}, \code{fun} e \code{reduc} per
+        constructor e destructor, processi (\code{new}, \code{in}, \code{out}, \code{let} con pattern,
+        \code{if}, \code{!}, \code{|}, \code{event}), macro di processo: cap.~\ref{cap:protocolli},
+        slide~25--32.
+  \item Secrecy (\code{query attacker(s).}) e sua definizione rispetto agli S-Adversary: slide~33--34.
+  \item Correspondence non-injective e injective, posizione e argomenti degli eventi, dichiarazioni nelle
+        query, catene e alternative, query di non raggiungibilità: \rif{2026-10-13}{13/10}, slide~40--45.
+  \item Fasi e forward secrecy; observational equivalence, strong secrecy (\code{noninterf}), weak secret
+        (\code{weaksecret}): \rif{2026-10-14}{14/10}, slide~46--53.
+  \item Modello reale completo: Secure SOME/IP, slide~54--62.
+\end{itemize}
+
+\section{Metodo generale}
+\begin{enumerate}
+  \item \textbf{Partire da un modello che si capisce.} Leggere \code{handshake1.pv} nell'ordine in cui è
+        scritto (tipi, free name, constructor e destructor, query, macro dei ruoli, processo principale) e
+        farlo girare: la secrecy di \code{s} deve risultare vera. Ogni esperimento successivo è una
+        modifica controllata di un modello che funziona.
+  \item \textbf{Controllare che il protocollo arrivi in fondo.} Prima di fidarsi di un ``true'',
+        aggiungere un evento alla fine di ogni ruolo e chiedere che non accada mai: ci si aspetta che queste
+        query siano \textbf{false}. Se risultano vere, un ruolo si blocca (per esempio per un mismatch fra ciò
+        che uno invia e l'altro si aspetta) e le proprietà ``vere'' sono vere per il motivo sbagliato
+        (\rif{2026-10-13}{13/10}).
+  \item \textbf{Mettere gli eventi nel punto giusto.} L'evento del ricevente va \textbf{dopo} i controlli
+        che lo autorizzano a credere al messaggio; quello del mittente \textbf{prima} dell'\code{out}, per non
+        far trovare a ProVerif interleaving che producono falsi attacchi. Gli argomenti devono identificare
+        chi, verso chi e, per l'integrity, quale dato.
+  \item \textbf{Leggere l'output per intero.} ProVerif riscrive i processi con numeri di riga, che poi usa
+        nella descrizione dell'attacco; alla fine c'è il riepilogo per query. Con l'opzione \code{-graph}
+        seguita da una directory si ottiene anche il PDF dell'attacco, in cui ogni messaggio sul canale
+        pubblico passa per l'attaccante.
+  \item \textbf{Ricostruire l'attacco a parole.} Per la injective correspondence la domanda è: quante volte
+        A ha eseguito l'evento di inizio e quante volte B ha eseguito quello di fine, e come ha fatto
+        l'attaccante a ottenere la differenza? Una trace è capita quando la si sa raccontare messaggio per
+        messaggio, senza il grafo davanti.
+  \item \textbf{Correggere il protocollo, non la query.} La modifica deve cambiare ciò che i ruoli inviano e
+        controllano, in modo coerente con la narrazione del protocollo; poi si aggiornano eventi e query se
+        i dati in gioco sono cambiati.
+  \item \textbf{Riverificare tutto.} Dopo ogni modifica rilanciare tutte le query: secrecy, correspondence
+        (non-injective e injective) e raggiungibilità della fine. Una correzione che rompe un'altra
+        proprietà, o che blocca un ruolo, non è una correzione.
+  \item \textbf{Per le proprietà ``avanzate''} partire dagli esempi \code{fs}, \code{ss}, \code{ssw}:
+        capire che cosa viene rivelato in fase~1 (forward secrecy) e che cosa significa l'output (per
+        \code{weaksecret}, ``true'' vuol dire che il segreto \textbf{non} è weak).
+\end{enumerate}
+
+\section{Insidie tipiche}
+\begin{attenzione}[errori da evitare]
+\begin{itemize}
+  \item Fidarsi di un ``true'' senza aver controllato che i ruoli arrivino alla fine: un modello che si
+        blocca soddisfa banalmente secrecy e correspondence.
+  \item Prendere per buono ogni attacco: la traduzione in Horn clauses è sound ma non complete, quindi un
+        attacco riportato va sempre controllato (il caso del falso attacco della slide~39).
+  \item Interpretare ``cannot be proved'' come ``falso'': se l'attack reconstruction non trova un attacco
+        non si sa nulla; anche un'analisi che non termina non dà informazioni.
+  \item Mettere l'evento del mittente dopo l'\code{out} o quello del ricevente prima dei controlli: si
+        ottengono falsi attacchi o proprietà che non dicono ciò che si voleva.
+  \item Eventi senza argomenti o con argomenti insufficienti: la proprietà non dice più \emph{chi} ha
+        fatto \emph{che cosa} con \emph{chi}.
+  \item Dimenticare le dichiarazioni: gli eventi vanno dichiarati con i tipi degli argomenti e le variabili
+        delle correspondence nella query.
+  \item Confondere non-injective e injective: la seconda esclude il replay, ma \textbf{non} impone una
+        corrispondenza uno a uno fra le occorrenze.
+  \item ``Correggere'' cambiando la query (per esempio tornando alla versione non-injective) invece del
+        protocollo.
+  \item Aspettarsi che il modello tipato trovi attacchi di type confusion: li trova solo il linguaggio non
+        tipato.
+  \item Leggere ``weak secret s is true'' come ``s è debole''.
+\end{itemize}
+\end{attenzione}
+
+\section{Checklist}
+\begin{itemize}
+  \item[$\square$] Modello di partenza eseguito e capito; output e riepilogo letti per intero.
+  \item[$\square$] Query di raggiungibilità della fine dei ruoli presenti e risultate false.
+  \item[$\square$] Eventi motivati per posizione e argomenti; dichiarazioni di eventi e variabili corrette.
+  \item[$\square$] Attack trace della injective correspondence raccontata passo per passo, con il motivo per
+        cui la proprietà è violata.
+  \item[$\square$] Modifica del protocollo descritta come narrazione (chi invia che cosa) oltre che come
+        codice.
+  \item[$\square$] Dopo la modifica: injective correspondence vera, secrecy e le altre query ancora come
+        attese, ruoli che arrivano alla fine.
+  \item[$\square$] Ogni attacco riportato controllato (vero o falso attacco?).
+  \item[$\square$] Per forward, strong e weak secrecy: che cosa si rivela o si confronta, e che cosa
+        significa l'esito.
+\end{itemize}
+
+\begin{verifica}
+\begin{itemize}
+  \item Il testo ufficiale del lab non è disponibile fra le fonti: elenco e ordine dei compiti, eventuali
+        protocolli diversi dall'handshake e consegna di un report vanno controllati sul portale.
+  \item Il file ``getting started'' per l'installazione è citato a lezione ma non è tra le fonti.
+  \item La data del secondo gruppo (``la settimana successiva'' al 15/10) non è stata precisata a lezione.
+\end{itemize}
+\end{verifica}

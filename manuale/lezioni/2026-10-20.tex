@@ -1,0 +1,327 @@
+% =====================================================================
+\lezione{20/10/2026}{Dopo il vulnerability assessment: gestione delle vulnerabilità e delle patch}
+  {Prof.~Cataldo Basile}
+  {post-assessment del primo laboratorio (GVM); decisioni dopo un VA; CVE, NVD e CVE Record;
+   vulnerabilità non pubblicate; CWE; technical severity e CVSS; EPSS e prioritizzazione;
+   scelta della risposta; vulnerability management (NIST IR 8011); actual e desired state;
+   Software Flaw Manager e Patch Manager; enterprise patch management e rischi dei tool automatici}
+\label{lez:2026-10-20}
+% =====================================================================
+
+\begin{nota}[Fonte]
+Trascrizione automatica della registrazione, revisionata. Slide di riferimento: \emph{\_02\_VA\_PartII},
+slide~1--28 (numerazione delle pagine del PDF, che non coincide sempre con il numero stampato a piè di
+pagina). La data è ricavata dal nome del file della registrazione (\code{20261020\_lecture\_11}) ed è
+confermata dalla data riportata sulle slide. È la prosecuzione della parte del Prof.~Basile iniziata nella
+\rif{2026-09-30}{30/09} (deck \emph{\_01\_VA\_PartI}).
+\end{nota}
+
+\section{Sintesi}
+Il Prof.~Basile riparte dai risultati del primo laboratorio (nmap, GVM, Metasploit) per chiedersi che cosa
+debba farne un'organizzazione: un VA produce molte segnalazioni, ma poi bisogna decidere che cosa
+investigare, che cosa correggere subito, che cosa può aspettare e quale rischio accettare. Presenta
+l'ecosistema che supporta queste decisioni: gli identificativi \textbf{CVE} (con NVD), le weakness
+\textbf{CWE}, la severity tecnica misurata con \textbf{CVSS} e la probabilità di sfruttamento stimata da
+\textbf{EPSS}. Passa poi al \textbf{vulnerability management} secondo NIST IR 8011 (confronto fra stato
+reale e stato desiderato, categorie di vulnerabilità, ruoli di Software Flaw Manager e Patch Manager) e
+chiude con l'\textbf{enterprise patch management}: problemi delle patch, deployment a fasi e rischi dei
+tool automatici. Teoria nel capitolo~\ref{cap:va}; classificazioni e database delle vulnerabilità anche
+nel capitolo~\ref{cap:vulnerabilita}.
+
+\section{Avvisi pratici}
+\begin{itemize}
+  \item La virtual classroom è attiva solo per registrare: la lezione non è trasmessa in diretta. La
+        registrazione viene pubblicata di solito in giornata, comunque entro 24 ore; se tarda, il docente
+        chiede di ricordarglielo.
+  \item La lezione non ha coperto tutto il deck: la parte su risk assessment e fonti informative (CAPEC,
+        ATT\&CK, D3FEND, SCAP) è rinviata alla settimana successiva (\rif{2026-10-27}{27/10}).
+  \item Calendario annunciato per la settimana successiva: lezione martedì e mercoledì, laboratorio
+        giovedì.
+\end{itemize}
+
+\section{Contenuti}
+
+\subsection{Dal laboratorio alle decisioni}
+Lo screenshot di GVM della slide~3, preso dal docente qualche anno fa, è pieno di segnalazioni rosse
+(pericolose): era voluto, perché la macchina bersaglio era fatta apposta per essere vulnerabile. In
+un'azienda la scansione è un'attività continua (in orari diversi, anche di notte per le scansioni più
+aggressive) e il risultato è una grande quantità di informazioni: macchine, porte, servizi, vulnerabilità.
+Il problema è trasformare questo ``gioco'' in decisioni. La sicurezza perfetta non esiste: servono
+compromessi fra il costo delle mitigazioni e quello degli attacchi riusciti.
+
+Dopo un VA l'organizzazione deve decidere (slide~4): quali risultati richiedono ulteriori indagini, quali
+problemi un'azione immediata, quali possono aspettare e a quali condizioni; se correggere con una patch,
+mitigare, sostituire o dismettere il sistema; se il rischio residuo è accettabile. Sia agire sia rimandare
+hanno conseguenze: esposizione agli attacchi da un lato, costi di remediation e possibili interruzioni del
+servizio dall'altro (per esempio penali per la violazione di uno SLA se si spegne un server). Le decisioni
+vanno prese secondo le policy dell'organizzazione e i criteri di risk management che essa stessa si è data.
+
+Esempi del docente: le apparecchiature mediche che costano milioni e girano su sistemi operativi non più
+aggiornabili non si buttano; bisogna decidere se tenerle in rete, come isolarle, se aumentare la detection.
+Nelle grandi aziende, soprattutto se certificate (il docente cita ISO 27K), ci sono policy che guidano
+queste scelte; nelle piccole spesso mancano, ed è un problema.
+
+\begin{esempio}[che cosa ha mostrato ciascuno strumento, slide~5]
+\begin{itemize}
+  \item \textbf{nmap}: porte accessibili e servizi rilevati, cioè l'esposizione vista dalla posizione di
+        rete dello scanner; una descrizione precisa ma di basso livello.
+  \item \textbf{GVM}: vulnerabilità, evidenze e technical severity, con dati aggiuntivi raccolti
+        automaticamente; i risultati possono richiedere validazione e si sovrappongono in parte con lo
+        script \code{vulners} di nmap. I tool commerciali, più integrati, costano molto di più.
+  \item \textbf{Metasploit}: valida i risultati in automatico. Un exploit riuscito dimostra la
+        vulnerabilità lungo uno specifico attack path; un tentativo fallito \textbf{non} dimostra che il
+        sistema sia sicuro (l'exploit può andare corretto, o scritto da sé).
+\end{itemize}
+Per valutare il rischio serve altro contesto: importanza dell'asset e conseguenze, esposizione e controlli
+esistenti, vincoli operativi. Il docente osserva che al VA non si dedicano di solito i migliori hacker
+dell'azienda, impegnati in attività manuali come il penetration testing, e che il VA è solo una parte di un
+processo di risk management più ampio (frame, assess, respond, monitor, da ripetere continuamente).
+\end{esempio}
+
+\subsection{CVE e NVD}
+\begin{definizione}[CVE, slide~6]
+\textbf{Common Vulnerabilities and Exposures}: un modo standard di descrivere le vulnerabilità di
+cybersecurity divulgate pubblicamente, in prodotti software, firmware e hardware. Ogni vulnerabilità ha un
+identificativo univoco assegnato da una \textbf{CVE Numbering Authority} (CNA). Un CVE Record pubblicato
+contiene una descrizione, almeno un riferimento pubblico e i prodotti e le versioni colpiti.
+\end{definizione}
+I CVE Record sono pubblicati attraverso il \textbf{CVE Program}, gestito dalla MITRE Corporation
+(organizzazione vicina al governo statunitense, ma non governativa). La \textbf{National Vulnerability
+Database} (NVD, del NIST) usa i CVE Record e aggiunge analisi e arricchimenti: quanto si vedeva nei report
+di GVM corrisponde più o meno ai record NVD. L'identificativo ha la forma \code{CVE-anno-numero
+progressivo}. Secondo il docente, per un ricercatore ottenere un CVE è un titolo importante nel
+curriculum, nonostante una procedura lunga (documentazione, evidenze, contatti con il vendor).
+
+\begin{esempio}[Meltdown, slide~7]
+\code{CVE-2017-5754}: sistemi con microprocessori che usano speculative execution e indirect branch
+prediction possono permettere la divulgazione non autorizzata di informazioni a un attaccante con accesso
+da utente locale, tramite side-channel analysis della data cache. CWE collegata: CWE-200 (information
+exposure). È l'esempio di una vulnerabilità hardware. Il docente ricorda che la patch rilasciata da Intel
+come mitigazione riduceva sensibilmente le prestazioni dei processori.
+\end{esempio}
+
+\subsection{Vulnerabilità non riportate e risultati senza CVE}
+Non tutte le vulnerabilità hanno un CVE, e l'assenza di un CVE non significa che una vulnerabilità sia poco
+pericolosa: gli attaccanti non si chiedono se una vulnerabilità ha un identificativo. Una vulnerabilità nota
+può non essere pubblica (slide~8) perché:
+\begin{itemize}
+  \item è stata scoperta solo da criminali o servizi di intelligence, che la tengono segreta per
+        sfruttarla; il docente cita le aste nel dark web e uno zero-day zero-click contro i sistemi Apple
+        venduto per una cifra milionaria;
+  \item è in corso una \textbf{coordinated disclosure}: la pubblicazione è ritardata mentre si prepara una
+        correzione (che a volte non è pronta al momento della divulgazione); esistono anche i bug bounty;
+  \item riguarda software custom o sistemi di controllo industriale, con distribuzione limitata o contesto
+        operativo sensibile (dighe, centrali): divulgarla richiede coordinamento con le organizzazioni
+        colpite;
+  \item è stata segnalata da un fornitore di scansioni e non ha ancora un CVE ID.
+\end{itemize}
+L'assessment poi non si limita a un elenco di CVE: GVM segnalava anche configurazioni insicure (permessi
+eccessivi, funzionalità inutili, restrizioni di accesso mancanti), servizi esposti (interfacce di
+amministrazione o database raggiungibili da reti non fidate), credenziali deboli o di default.
+
+\subsection{CWE: le weakness}
+\begin{definizione}[CWE, slide~9]
+\textbf{Common Weakness Enumeration}: una classificazione dei \emph{tipi} di weakness software e hardware,
+cioè difetti di design o di implementazione che possono portare a vulnerabilità. Supporta sviluppo,
+security testing e root cause analysis. Esempi: CWE-89 SQL injection, CWE-787 out-of-bounds write, CWE-798
+use of hard-coded credentials.
+\end{definizione}
+Le CWE vanno tenute sotto controllo da chi mantiene il codice (sviluppatori, tester) e dalle organizzazioni
+che devono verificarne l'affidabilità. Non c'è garanzia che una CWE diventi un CVE: il codice potrebbe non
+essere analizzato, i metodi di analisi potrebbero non essere efficaci, oppure si trattava di un falso
+positivo. Di solito un CVE è associato a una o più CWE. L'analogia del docente: le crepe nelle fondamenta
+di un edificio possono non causare mai un crollo, ma conviene ripararle prima; allo stesso modo conviene
+correggere le weakness prima che gli attaccanti le notino, ed è uno degli scopi della parte del corso del
+Prof.~Sisto.
+
+\subsection{Technical severity e CVSS}
+Ogni risultato del VA va accompagnato da una valutazione di severity (slide~10): effetti potenziali su
+confidenzialità, integrità e disponibilità e condizioni necessarie per lo sfruttamento. Il caso peggiore,
+dice il docente, è la remote code execution con privilegi di root: l'attaccante può nascondere ogni
+traccia e di fatto il sistema va reinstallato da zero. Se il risultato ha un CVE, i punteggi possono essere
+già pubblicati (ma vanno verificate versione, fonte e ipotesi); altrimenti bisogna valutare direttamente la
+configurazione o l'esposizione, documentare conseguenze e prerequisiti dell'attacco e usare criteri di
+valutazione coerenti nell'organizzazione. La technical severity serve alla prioritizzazione, ma la
+valutazione del rischio richiede anche il contesto dell'asset e operativo.
+
+\begin{definizione}[CVSS, slide~11]
+\textbf{Common Vulnerability Scoring System}: framework aperto, mantenuto da FIRST (Forum of Incident
+Response and Security Teams), per comunicare caratteristiche e severity delle vulnerabilità software.
+Produce un punteggio in $[0,10]$; il \textbf{vector string} riporta i valori delle metriche da cui deriva il
+punteggio, per esempio \code{Base Score: 7.5 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N}.
+\end{definizione}
+Lo scopo è rendere la valutazione oggettiva e ripetibile, senza lasciare troppa libertà all'esperto: si
+risponde a domande predefinite e il punteggio si calcola con una formula standard. I quattro gruppi di
+metriche (slide~11--12; la versione più recente è la 4.0, la 3.1 è ancora accettata):
+\begin{itemize}
+  \item \textbf{Base}: caratteristiche intrinseche e impatto tecnico. Exploitability (Attack Vector,
+        Attack Complexity, Attack Requirements, Privileges Required, User Interaction) e impatto su
+        confidenzialità, integrità e disponibilità, distinguendo il sistema vulnerabile dai sistemi
+        successivi. Esempio del docente: una vulnerabilità sfruttabile solo da chi è già root è poco
+        interessante; minore è la complessità, più persone possono sfruttarla e più alto è il punteggio.
+  \item \textbf{Threat}: exploit maturity (unreported, proof of concept, attacked). Un exploit
+        preconfigurato come quelli di Metasploit è alla portata di tutti.
+  \item \textbf{Environmental}: metriche Base modificate e requisiti di confidenzialità, integrità e
+        disponibilità del proprio ambiente; il punteggio può scendere (``sono ben protetto da quel lato'') o
+        salire (``non ho nessuno in grado di applicare la patch'').
+  \item \textbf{Supplemental}: per esempio Safety, Automatable, Recovery, Provider Urgency; informazioni
+        aggiuntive per le decisioni, che non modificano il punteggio.
+\end{itemize}
+Nel discutere la complessità dell'attacco il docente insiste sul profilo degli attaccanti: una PMI teme i
+concorrenti e il crimine organizzato, che agisce solo se il ritorno dell'investimento lo giustifica, non gli
+attaccanti statali, che hanno budget praticamente illimitati ma non si interessano a lei.
+
+\subsection{EPSS e prioritizzazione}
+Un CVSS alto non significa che la vulnerabilità sia sfruttata davvero ``in the wild''. Per questo si usa
+una seconda metrica.
+\begin{definizione}[EPSS, slide~13]
+\textbf{Exploit Prediction Scoring System} (FIRST): stima la probabilità che un CVE pubblicato venga
+sfruttato in the wild \textbf{nei prossimi 30 giorni}. È un modello di machine learning guidato dai dati
+(informazioni sulla vulnerabilità e dati di sfruttamento osservati), aggiornato ogni giorno. Fornisce una
+probabilità fra 0 e 1 e un percentile (posizione relativa fra le vulnerabilità valutate). Aggiunge
+informazione sulla probabilità di sfruttamento, ma \textbf{non} stima la probabilità di compromissione di
+uno specifico asset.
+\end{definizione}
+Combinando le due metriche si ottiene un primo quadro: severity alta e alta probabilità di sfruttamento
+significa azione immediata (``non si va a dormire finché non è corretta''); bassa severity e bassa
+probabilità possono aspettare. Gli aggiornamenti mensili di Windows, osserva il docente, servono proprio a
+raggruppare le correzioni non urgenti. Ma non esiste una ricetta unica: servono policy di prioritizzazione
+basate sul risk management. Altre evidenze da considerare (slide~14): sfruttamento osservato (in the wild o
+in locale), exploit disponibili (proof of concept pubblici o tool affidabili; chi fa threat intelligence
+sorveglia anche il dark web), confidenza del risultato (indicazione basata sulla versione, test diretto o
+validazione riuscita); e il contesto organizzativo: esposizione reale e prerequisiti, importanza dell'asset
+e dipendenze, controlli esistenti e loro efficacia verificata, policy che fissano priorità, scadenze ed
+eccezioni. Per i risultati senza CVE l'assenza di punteggi significa che \textbf{bisogna calcolarli}, non
+che il rischio sia basso.
+
+\subsection{Scegliere la risposta}
+La slide~15 distingue quattro esiti:
+\begin{itemize}
+  \item \textbf{urgent action}: attack path credibile e conseguenze potenzialmente inaccettabili (lo
+        sfruttamento attivo aumenta l'urgenza); ridurre subito l'esposizione mentre si prepara la correzione
+        definitiva;
+  \item \textbf{planned remediation}: il rischio resta nei limiti delle policy durante il periodo di
+        correzione; servono un responsabile, una scadenza e controlli temporanei;
+  \item \textbf{further investigation}: applicabilità incerta o evidenze insufficienti; l'urgenza
+        dell'indagine dipende dalle conseguenze potenziali;
+  \item \textbf{temporary risk acceptance}: rischio residuo giustificato e approvazione autorizzata, con
+        data di scadenza e condizioni di revisione.
+\end{itemize}
+Il docente insiste sulla documentazione dell'accettazione del rischio: se il management decide di
+accettare un rischio per ragioni di costo, deve essere scritto, così che il responsabile della sicurezza
+non possa essere incolpato in seguito.
+
+\subsection{Vulnerability management (NIST IR 8011)}
+Il NIST produce documenti per aiutare anche i non esperti ad affrontare i compiti di sicurezza. NIST IR 8011
+Vol.~4 (slide~17) descrive il vulnerability management come processo che riconosce che il software può
+avere vulnerabilità note (già divulgate) e istanze non note di weakness (per esempio codice scritto male).
+L'obiettivo è l'\textbf{Information Security Continuous Monitoring} (ISCM): prioritizzare i problemi,
+correggerli o mitigarli, tenere traccia dei risultati irrisolti e dei rischi accettati. I controlli si
+basano sul confronto fra \textbf{actual state} (che cosa è installato e come è configurato) e
+\textbf{desired state} (versioni e configurazioni approvate, requisiti di sicurezza).
+
+\begin{definizione}[categorie di vulnerabilità, slide~18]
+Le vulnerabilità note su un target sono \textbf{patched} (la patch esiste ed è applicata),
+\textbf{unpatched with a fix available} (la patch esiste ma non è applicata) oppure \textbf{without an
+available fix} (zero-day, cioè prima sconosciute; servono mitigazioni temporanee o la sostituzione). Le
+vulnerabilità \textbf{unknown} non sono ancora state identificate: analisi del codice e security testing
+possono rivelarle, e se ne può intuire l'esistenza analizzando le weakness del codice.
+\end{definizione}
+Sugli unpatched il docente distingue: non applicare una patch per negligenza è grave, ma a volte la patch
+testata rompe i server e bisogna aspettare. Sul termine \emph{zero-day} osserva che l'uso non è uniforme:
+indica una vulnerabilità scoperta da poco e quindi senza patch, mentre una vulnerabilità rimasta senza
+correzione per anni (come quelle dei vecchi Windows) non si chiama zero-day. Con l'AI l'analisi delle
+vulnerabilità è più facile e lo sfruttamento di vulnerabilità è la categoria di attacco in maggior crescita;
+il docente racconta il caso di agenti AI che, messi alla prova su challenge in stile CTF, hanno preferito
+compromettere il server dell'organizzatore per leggere la flag.
+
+Il CONOPS (\en{CONcept of OPerationS}, slide~19) è un ciclo: identificare il software (anche su macchine
+virtuali e altri ambienti), confrontare actual e desired state, prioritizzare secondo rischio e policy,
+applicare patch o mitigazioni alternative e verificare lo stato risultante, ripetere quando cambiano sistemi
+o informazioni.
+\begin{itemize}
+  \item \textbf{Actual state} (slide~20): inventario del software (prodotti, versioni, livelli di patch,
+        dipendenze e componenti inclusi, VM, container image, firmware) da fonti complementari (inventari del
+        sistema operativo e package manager, vulnerability scanner, code analyzer e security testing),
+        registrando responsabile, esposizione e stato di supporto. Bisogna verificare la copertura: gli
+        inventari possono essere incompleti e i controlli falliti o gli asset esclusi restano lacune. Il
+        docente osserva che in un'azienda che cresce non si sa nemmeno quanti computer ci siano.
+  \item \textbf{Desired state} (slide~21): requisiti di sicurezza; software e configurazioni approvati
+        (prodotti e versioni supportati, livelli di patch, servizi e restrizioni di accesso permessi), da
+        advisory dei vendor e policy; aspettative di remediation (scadenze, verifiche, eccezioni documentate
+        con data di revisione). Esempio del docente: ``non più di un certo numero di vulnerabilità attive al
+        giorno'', tempi massimi per applicare una patch.
+  \item \textbf{Find/prioritize defects} (slide~22): confrontare i due stati e validare i risultati
+        rilevanti; prioritizzare (severity ed evidenze di sfruttamento, esposizione, importanza dell'asset e
+        controlli, policy e vincoli); pianificare e tracciare le risposte (responsabile, scadenza,
+        mitigazioni temporanee, verifica e rivalutazione); pianificare l'assessment automatico.
+\end{itemize}
+
+\subsection{I ruoli: Software Flaw Manager e Patch Manager}
+\begin{itemize}
+  \item Presso lo sviluppatore (vendor), il \textbf{Software Flaw Manager} (SWFM, slide~23) indaga e
+        ripara: individua prodotti, versioni e dipendenze colpiti, determina la root cause, implementa e
+        testa la correzione, prepara la patch o la release corretta; prepara la documentazione (versioni
+        colpite, fix, workaround), coordina la disclosure e l'assegnazione del CVE, distribuisce la
+        correzione e migliora le pratiche di sviluppo e test. Secondo il docente è una figura che conosce il
+        processo di sviluppo e sa stimare l'effetto a catena delle modifiche; la documentazione, un tempo un
+        incubo, oggi è un compito in cui gli LLM aiutano molto.
+  \item Presso chi usa il software (deployer), il \textbf{Patch Manager} (PatMan, slide~24) identifica
+        dispositivi e software colpiti (versione, configurazione, livello di patch), ottiene patch e
+        istruzioni, prepara ed esegue il deployment (compatibilità, manutenzione, riavvii e recovery,
+        mitigazioni temporanee nel periodo di esposizione) e verifica lo stato risultante.
+\end{itemize}
+
+\subsection{Enterprise patch management}
+Le patch non sono innocue (slide~26). Ritardarle lascia i sistemi esposti, anche perché gli attaccanti
+fanno reverse engineering delle patch per costruire exploit: appena una patch è pubblicata, anche chi non
+conosceva la vulnerabilità può colpire chi non l'ha ancora applicata. Applicarle ha costi: problemi di
+compatibilità, interruzioni, riavvii; alcune patch peggiorano la situazione. Bisogna gestire il periodo di
+esposizione (deployment secondo il rischio, mitigazioni temporanee, verifica che la correzione sia attiva);
+la mitigazione suggerita è usare tool (automatici) di enterprise patch management.
+
+Il docente ricorda il periodo in cui le patch venivano rilasciate appena pronte e in un'azienda con migliaia
+di macchine c'erano decine di patch al giorno da applicare; poi i vendor hanno iniziato a testarle di più e
+a raggrupparle negli aggiornamenti mensili. Le indicazioni della slide~27:
+\begin{itemize}
+  \item approccio \textbf{a fasi}: prima su piccoli sottoinsiemi rappresentativi (bisogna conoscere le
+        categorie di macchine), poi su tutte; se una patch rompe due macchine di test si aspetta, invece di
+        rompere migliaia di postazioni;
+  \item \textbf{prima i sistemi standard} (desktop standard, server farm su una sola piattaforma), che sono
+        la maggior parte e si aggiornano facilmente, \textbf{poi quelli difficili} (ambienti
+        multipiattaforma, desktop non standard, legacy, configurazioni insolite);
+  \item l'ordine dipende dal rischio, non solo dalla complessità; metodi manuali solo quando i tool
+        automatici non sono disponibili (configurazioni insolite, ICS, legacy);
+  \item il piano deve considerare anche applicazioni mobili, host offline o non gestiti, virtualizzazione e
+        firmware.
+\end{itemize}
+
+\begin{attenzione}[rischi dei tool automatici, slide~28]
+I tool di patch management possono introdurre rischi: patch alterate e poi distribuite automaticamente,
+credenziali abusate, vulnerabilità nei tool stessi, accesso alle informazioni sulle vulnerabilità da parte
+di chi compromette il tool. Il NIST ne suggerisce comunque l'uso, valutando i benefici dell'automazione
+insieme ai rischi dell'infrastruttura di gestione. La soluzione è applicare la stessa risk analysis,
+trattandoli come asset critici; i tool devono avere misure di sicurezza integrate: cifratura delle
+comunicazioni, verifica dell'integrità delle patch prima dell'installazione, test prima del deployment. Il
+vantaggio è una forte riduzione della finestra di esposizione rispetto all'applicazione manuale.
+\end{attenzione}
+
+\section{Domande aperte e punti da verificare}
+\begin{verifica}
+\begin{itemize}
+  \item Su Meltdown il docente parla di presenza fisica sulla scheda e di branch prediction; la descrizione
+        del CVE sulla slide~7 parla invece di un attaccante con accesso da utente locale e di side-channel
+        sulla data cache. Seguire la slide.
+  \item Cifre dette solo a voce, non sulle slide: circa 35\,000 CVE all'anno, attesa di 6--9 mesi per
+        l'assegnazione di un CVE, uno zero-click venduto per ``4 milioni'', un bug bounty di Google
+        trascritto come ``350 euro'' (cifra probabilmente mal trascritta), calo di prestazioni di almeno il
+        30\% per la patch di Meltdown, la soglia ``sotto 3 o 4'' del CVSS per le vulnerabilità meno urgenti,
+        l'esempio EPSS al 99,8\%, la quota ``dall'80 al 99\%'' di macchine standard in un'azienda.
+  \item Le osservazioni del docente sulle difficoltà di MITRE e sul caso degli agenti AI (``agging
+        phase'' nella trascrizione) sono aneddoti dal parlato, non verificati.
+  \item Il docente parla di ``first lab on Thursday'' per la settimana successiva: presumibilmente il
+        laboratorio di reverse engineering e binary exploitation del 29/10.
+  \item La lezione si ferma alla slide~28 (rischi dei tool di patch management); la slide~29 (completing
+        the risk assessment) è il punto di partenza della \rif{2026-10-27}{27/10}.
+\end{itemize}
+\end{verifica}

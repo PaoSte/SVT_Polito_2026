@@ -1,0 +1,266 @@
+% =====================================================================
+\lezione{17/11/2026}{Vulnerabilità del C: wraparound, overflow e come prevenirli}
+  {Prof.~Riccardo Sisto}
+  {scadenza per le candidature ai progetti; ripasso di wraparound e overflow degli interi; conversioni di
+   tipo; demo: wraparound nella dimensione di una \code{malloc}, wraparound in un controllo di somma,
+   conversione implicita signed/unsigned in un controllo di offset; tecniche di prevenzione (tipi più grandi,
+   input validation, controllo prima o dopo l'operazione); controlli per sottrazione e addizione unsigned e
+   per addizione signed; librerie di aritmetica sicura; correzione delle demo}
+\label{lez:2026-11-17}
+% =====================================================================
+
+\begin{nota}[Fonte]
+Trascrizione automatica della registrazione, revisionata. Slide di riferimento: \emph{09-CVulnerabilities},
+slide~29--33 (la~29 è solo richiamata). Circa metà della lezione è dedicata a tre programmi dimostrativi
+eseguiti in aula e discussi con gli studenti: il loro codice non è nelle slide e qui è descritto a parole.
+La lezione dura poco più di un'ora. La data è ricavata dal nome del file della registrazione. Il breve
+``Thank you'' all'inizio della trascrizione (00:00:00) è un'allucinazione dell'ASR ed è stato ignorato.
+\end{nota}
+
+\section{Sintesi}
+Prosegue il deck sulle vulnerabilità del C (capitolo~\ref{cap:vuln-c}) dal punto in cui si era fermata la
+\rif{2026-11-12}{12/11}, cioè gli errori sugli interi. Prima di passare alla prevenzione il docente mostra
+tre programmi: un \textbf{wraparound nel calcolo della dimensione} di una \code{malloc} che diventa un heap
+buffer overflow; un wraparound che fa accettare una lista di valori la cui somma supera il limite
+(\textbf{alterazione del comportamento} del programma); una \textbf{conversione implicita} da signed a unsigned
+che rende inefficace un controllo su un offset e porta a una write-what-where. Poi presenta le tre tecniche di
+prevenzione: \textbf{tipi abbastanza grandi}, \textbf{input validation}, \textbf{controllo dell'operazione} prima
+o dopo averla eseguita, con gli esempi delle slide~30--33, e le applica alle demo, mostrando che non tutte
+funzionano in ogni caso. La lezione termina prima della slide~34; il docente annuncia che la successiva
+completerà il deck e introdurrà i tool di static analysis per i laboratori (capitolo~\ref{cap:analisi-statica}).
+
+\section{Avvisi pratici}
+\begin{itemize}
+  \item \textbf{Progetti}: non era stata fissata una scadenza per manifestare interesse ai progetti proposti dal
+        docente. Le candidature vanno completate \textbf{entro la fine di questa settimana}; la settimana
+        successiva il docente deciderà l'assegnazione, così che i progetti possano partire subito. Lo
+        comunicherà anche con un messaggio a tutti, dato che in aula sono presenti pochi studenti.
+  \item La lezione successiva (il giorno dopo) completerà le vulnerabilità del C e introdurrà alcuni tool di
+        static analysis che saranno usati nei laboratori.
+\end{itemize}
+
+\begin{esame}[sottolineato in aula]
+\begin{itemize}
+  \item Un controllo contro overflow o wraparound non deve contenere a sua volta operazioni che possono andare
+        in overflow o wraparound; il wraparound unsigned avviene anche ``verso il basso'', sotto lo zero.
+  \item Le \textbf{conversioni di tipo implicite} (per esempio tra \code{int} e \code{size\_t} in una sottrazione)
+        possono rendere sbagliato un controllo che a prima vista sembra corretto.
+  \item Non esiste una tecnica di prevenzione valida sempre: va scelta in base al programma. In generale
+        l'input validation è da preferire al controllo subito prima dell'operazione.
+\end{itemize}
+\end{esame}
+
+\section{Contenuti}
+
+\subsection{Ripasso: wraparound, overflow e conversioni di tipo}
+Per gli interi unsigned il \textbf{wraparound} non genera errori e ha un comportamento prevedibile; per i signed
+l'\textbf{overflow} dipende dalla piattaforma e la scelta prevalente è il silent overflow, una sorta di wraparound
+anche per i signed. Lo stesso effetto si ha nelle \textbf{conversioni di tipo}, quando il tipo di destinazione non
+è abbastanza ampio da contenere il valore esatto. Questi errori sono pericolosi soprattutto quando gli interi
+controllano dimensioni di allocazione, indici di array e simili, perché possono causare un buffer overflow, e
+sono critici quando l'attaccante, tramite dati tainted, può provocarli.
+
+\subsection{Tre esempi dimostrativi}
+
+\begin{esempio}[demo 1: wraparound nella dimensione di una \code{malloc}]
+Il programma definisce una struttura \code{user} con nome e cognome (due array di caratteri; secondo il docente
+la struttura occupa 64 byte). Nel \code{main} il numero di utenti \code{n} (un \code{unsigned long}) è letto con
+\code{scanf} e l'array è allocato con \code{malloc(sizeof(user) * n)}: è il modo abituale di allocare un array di
+strutture, perché \code{malloc} riceve un numero di byte. Il prodotto è un'operazione aritmetica su unsigned con
+un operando tainted (\code{n} arriva direttamente dall'input; \code{sizeof} è una costante), quindi può andare in
+wraparound. Il programma riempie poi l'array con un ciclo \code{for} da 0 a $n-1$ leggendo i dati dall'utente e
+infine lo stampa. Guardato da solo, il ciclo sembra privo di overflow, ma se il prodotto è andato in wraparound
+lo spazio allocato è minore del previsto (e di fatto lo sceglie l'attaccante) e il ciclo scrive oltre i limiti.
+
+In aula: con 2 utenti si allocano $64\cdot 2$ byte e tutto funziona. Per trovare il valore che provoca il
+wraparound il docente usa un piccolo programma che stampa il massimo \code{unsigned long} della macchina (e
+mostra che incrementandolo si ottiene 0), poi lo divide per 64: un valore di \code{n} appena superiore fa
+allocare soltanto 64 byte, cioè lo spazio per un solo utente, mentre il ciclo continua a chiedere dati per molte
+altre iterazioni. È un \textbf{heap buffer overflow} causato indirettamente da un wraparound.
+\end{esempio}
+
+\begin{esempio}[demo 2: wraparound in un controllo di somma]
+L'utente inserisce una serie di interi, interpretati come dimensioni, la cui somma non deve superare un massimo
+di 32; poiché i valori sono piccoli si usano \code{unsigned short} (2 byte sulla macchina usata). Una funzione
+\code{getNext} legge il numero successivo con \code{scanf} come \code{unsigned short} ma restituisce un
+\code{int}, così da poter segnalare con $-1$ la fine dell'input (un carattere non numerico, per esempio un
+punto): questa conversione non perde informazione, perché \code{int} è più ampio. Nel ciclo il valore restituito
+è assegnato a \code{next} (\code{unsigned short}), si calcola il nuovo totale \code{total + next} (anche
+\code{total} è \code{unsigned short}, inizialmente 0) e, se supera il massimo, si segnala l'errore; altrimenti lo si
+assegna a \code{total}.
+
+Con 30 e poi 3 il programma segnala correttamente il superamento. Ma la somma può andare in wraparound: dopo 30
+si inserisce il massimo rappresentabile in 16 bit, $2^{16}-1$; la somma diventa $30-1=29$, il controllo passa e
+alla fine il totale dichiarato è 29. Qui il wraparound non causa un buffer overflow ma \textbf{sovverte il
+comportamento} atteso del programma. Lo stesso accadrebbe se l'intero fosse usato come indice, con un buffer
+overflow.
+\end{esempio}
+
+\begin{esempio}[demo 3: conversione implicita in un controllo di offset]
+Stessa struttura \code{user}, ma ora l'utente specifica direttamente il numero di byte \code{n} da allocare;
+il programma controlla che sia maggiore di zero e non superiore a un massimo (1000) e alloca con \code{malloc(n)},
+senza moltiplicazioni. Poi chiede nome, cognome e un \textbf{offset} (intero), controlla l'offset e copia la
+struttura compilata dall'utente nell'array a partire da quell'offset (con una \code{memcpy}, commentata nella
+demo). Il controllo rifiuta l'offset se è minore di zero o maggiore di \code{n - sizeof(user)}.
+
+Sia \code{n} sia l'offset sono \code{int}, quindi signed. Il controllo sembra scritto correttamente, secondo quanto
+visto nella lezione precedente: non usa \code{offset + sizeof(user) > n}, che potrebbe andare in overflow, ma una
+sottrazione. Il problema è che \code{n} e \code{sizeof(user)} hanno tipi diversi: \code{int} e \code{size\_t},
+unsigned. La sottrazione nasconde una \textbf{conversione di tipo}, e il verso dipende dalle dimensioni dei due
+tipi; il programma le stampa: \code{int} 4 byte, \code{size\_t} 8, quindi \code{n} è convertito in unsigned.
+La conversione di \code{n} in sé non è un problema, perché \code{n} è già stato controllato e non può essere
+negativo; ma se \code{n} è minore di \code{sizeof(user)} (64), la differenza dovrebbe essere negativa e invece,
+essendo calcolata in unsigned, va in wraparound e diventa un numero positivo enorme. Così qualunque offset,
+anche grande, supera il controllo.
+
+In aula: \code{n} pari a 32 (meno della dimensione di un utente) e offset 100: il controllo passa e la copia
+scriverebbe fuori dai limiti. L'attaccante sceglie sia \emph{dove} scrivere (l'offset) sia \emph{che cosa}
+(i dati della struttura): è una \textbf{write-what-where}, il livello di gravità più alto.
+\end{esempio}
+
+\subsection{Tecniche di prevenzione}
+Il docente riassume tre modi per prevenire overflow e wraparound (già elencati nella slide~28):
+\begin{enumerate}
+  \item scegliere \textbf{tipi abbastanza grandi}, se il problema nasce da tipi troppo piccoli;
+  \item fare \textbf{input validation}: controllare che i valori inseriti siano in un intervallo che esclude
+        l'overflow;
+  \item \textbf{controllare l'operazione}: \emph{prima} di eseguirla (e non eseguirla se andrebbe in overflow o
+        wraparound) oppure \emph{dopo} (verificando dal risultato se c'è stato wraparound). In entrambi i casi il
+        problema viene scoperto e gestito.
+\end{enumerate}
+Alla domanda di uno studente sul perché controllare dopo, il docente risponde che a volte il controllo a
+posteriori è più semplice, come si vede negli esempi seguenti.
+
+\subsection{Controlli corretti e sbagliati (slide~29--33)}
+Il controllo preventivo è delicato perché non deve introdurre a sua volta overflow o wraparound. Il docente
+richiama la slide~29 (addizione \code{sum += i} su unsigned: \code{sum + i > UINT\_MAX} è inutile,
+\code{i > UINT\_MAX - sum} è corretto) e prosegue con gli altri casi.
+
+\begin{esempio}[sottrazione unsigned, controllo prima, slide~30]
+\begin{lstlisting}[style=c]
+unsigned int j,sum;
+
+if (sum - j < 0)
+     printf("error: negative\n");
+else
+     sum -= i;
+
+if (j > sum)
+     printf("error: negative\n");
+else
+     sum -= j;
+\end{lstlisting}
+Il wraparound non avviene solo superando il massimo, ma anche scendendo sotto il minimo, cioè lo zero. Il primo
+controllo passa sempre: tra unsigned \code{sum - j} non può essere minore di zero. Quello corretto è il secondo:
+se \code{j} è maggiore di \code{sum} non si può sottrarre senza wraparound.
+\end{esempio}
+
+\begin{esempio}[addizione unsigned assegnata a una terza variabile, slide~31]
+\begin{lstlisting}[style=c]
+unsigned int i,j,sum;
+
+if (i+j > UINT_MAX)
+     printf("error: out of range\n");
+else
+     sum = i+j;
+
+if (i > UINT_MAX-j)
+     printf("error: out of range\n");
+else
+     sum = i+j;
+\end{lstlisting}
+Come nella slide~29, il primo controllo non può mai scattare; il secondo riscrive la condizione come sottrazione
+dal massimo, che non va in wraparound.
+\end{esempio}
+
+\begin{esempio}[addizione unsigned, controllo dopo, slide~32]
+\begin{lstlisting}[style=c]
+unsigned int i,j,sum;
+
+if (i+j > UINT_MAX)
+     printf("error: out of range\n");
+else
+     sum = i+j;
+
+sum = i+j;
+if (sum < i)
+     {...};
+\end{lstlisting}
+Si esegue l'operazione e si confronta il risultato con un operando: se \code{sum} è minore di \code{i} c'è stato
+wraparound. Il controllo non contiene operazioni aritmetiche, solo un confronto, meno costoso. Se il caso di
+errore è raro, l'addizione andava eseguita comunque e si risparmia la sottrazione del controllo preventivo:
+secondo il docente è questo un motivo per preferire il controllo a posteriori.
+\end{esempio}
+
+\begin{esempio}[addizione signed, controllo prima, slide~33]
+\begin{lstlisting}[style=c]
+signed int i,j,sum;
+
+if (i+j < INT_MIN || i+j > INT_MAX)
+     printf("error: out of range\n");
+else
+     sum = i+j;
+
+if ((j>0 && i>INT_MAX-j) || (j<0 && i<INT_MIN-j))
+     printf("error: out of range\n");
+else
+     sum = i+j;
+\end{lstlisting}
+Con i signed l'overflow si ha sia sotto il minimo sia sopra il massimo. Il primo controllo è sbagliato perché
+\code{i+j} va esso stesso in overflow. Non basta neppure riscrivere la condizione sul minimo come
+\code{i < INT\_MIN - j} in ogni caso: bisogna distinguere \code{j} positivo (rischio di superare il massimo) e
+\code{j} negativo (rischio di scendere sotto il minimo), con condizioni diverse nei due casi. Il controllo corretto
+non è immediato da trovare: programmare in modo sicuro richiede impegno.
+\end{esempio}
+
+\begin{nota}[librerie di aritmetica sicura]
+Esistono librerie che offrono operazioni aritmetiche sicure, con i controlli al loro interno, che garantiscono
+l'assenza di overflow e wraparound. Il prezzo è un overhead, in contrasto con la ricerca di prestazioni tipica
+del C. Secondo il docente si può limitare questa protezione alle operazioni su dati provenienti da sorgenti
+tainted, eseguendo le altre senza controlli.
+\end{nota}
+
+\subsection{Correzione delle demo: quale tecnica funziona}
+Le tecniche funzionano non sempre, ma a seconda del caso. Il docente le prova sui programmi precedenti.
+
+\paragraph{Demo 1 (dimensione della \code{malloc}).}
+Un \textbf{tipo più grande} (\code{unsigned long long} al posto di \code{unsigned long}) \textbf{non basta}: il
+numero da inserire per provocare il wraparound diventa più grande, ma l'attacco riesce comunque. Funziona invece,
+come proposto da uno studente, controllare che \code{n} non superi il massimo \code{unsigned long} diviso per
+\code{sizeof(user)}. In questo caso semplice il controllo è insieme input validation e controllo prima
+dell'operazione. In generale non coincidono: tra l'input e l'operazione che va in wraparound possono esserci altri
+calcoli, e con la validazione all'ingresso si blocca subito l'esecuzione. Per questo l'\textbf{input validation}
+è in generale da preferire al controllo subito prima dell'operazione.
+
+\paragraph{Demo 2 (controllo di somma).}
+Qui \textbf{scegliere un tipo più grande funziona}: sostituendo \code{unsigned short} (2 byte) con un tipo più ampio
+(nella prova un \code{unsigned long}, 8 byte, mentre \code{int} resta di 4), un numero molto grande in input viene
+comunque rilevato. Il valore passa attraverso l'\code{int} restituito da \code{getNext}, quindi non può superare
+il range dell'\code{int} e non può far andare in wraparound la somma nel tipo più ampio. Conclusione del docente:
+la tecnica va scelta in base al programma e ai dati.
+
+\section{Domande aperte e punti da verificare}
+\begin{verifica}
+\begin{itemize}
+  \item La lezione si ferma alla slide~33 (controllo dell'addizione signed). La slide~34 (altri esempi:
+        \code{calloc(sizeof(element\_t), count)} e il controllo \code{off > len - sizeof(element\_t)} con
+        \code{off} e \code{len} signed) non è stata commentata, anche se la demo~3 ne riprende il secondo caso;
+        il deck riprenderà nella lezione successiva (annunciata per il giorno dopo) dalla slide~34 o dalla~35
+        (format string, CWE-134).
+  \item La correzione della demo~3 non è stata discussa in aula.
+  \item Slide~30: nel primo blocco il ramo \code{else} esegue \code{sum -= i} invece di \code{sum -= j}; nella
+        slide~33 la seconda condizione ha una parentesi di chiusura in meno. Nei listati il primo refuso è
+        riportato com'è, il secondo è stato corretto.
+  \item Il codice delle tre demo non è nelle slide: tipi, nomi (\code{getNext}, \code{user}), dimensioni (64 byte
+        per la struttura, massimo 32, massimo 1000 byte, offset 100, \code{n} pari a 32, \code{int} 4 byte e
+        \code{size\_t} 8) vengono dalla sola trascrizione. La trascrizione dice che $64\cdot 2$ ``fa 108'' (errore
+        dell'ASR o lapsus) e nella demo~1 cita valori di prova (``46'', ``45'') poco chiari.
+  \item Demo~1: il controllo di validazione proposto è ricostruito da un passaggio molto rumoroso della
+        trascrizione (circa 00:57--00:59); il senso (``n minore del massimo unsigned long diviso
+        \code{sizeof(user)}'') è confermato dal docente.
+  \item Demo~2 con tipo più grande: la trascrizione (circa 01:01--01:06) è frammentaria; non è chiaro quale tipo
+        sia stato usato esattamente (``long'', ``unsigned long'') né l'esito di tutte le prove; il docente conclude
+        comunque che la tecnica funziona.
+  \item Passaggi ASR privi di senso (circa 00:14, 00:25, 00:34, 00:57) sono stati ignorati.
+\end{itemize}
+\end{verifica}

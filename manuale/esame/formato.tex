@@ -1,0 +1,196 @@
+% =====================================================================
+% Formato dell'esame e regole del corso
+% =====================================================================
+\chapter{Formato dell'esame e regole del corso}
+\label{cap:formato}
+
+\begin{nota}[Fonti]
+Slide \emph{01-CourseIntroduction} (slide~7--15) e quanto detto in aula, soprattutto alla \rif{2026-09-22}{22/09}
+(presentazione del corso), \rif{2026-09-30}{30/09} (regole delle challenge del Prof.~Basile), \rif{2026-11-11}{11/11}
+(progetti), \rif{2026-11-18}{18/11} (prima challenge) e \rif{2026-11-25}{25/11}. Le regole dettagliate di challenge e
+progetti sono in documenti distribuiti a parte (email, portale): in caso di dubbio valgono quelli.
+\end{nota}
+
+\section{Dati generali}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l X}
+\toprule
+Insegnamento & Security Verification and Testing (02TYAUV, 02TYAUW) \\
+Docenti & Prof.~\textbf{Riccardo Sisto} (titolare): assessment, metodi formali, ProVerif, certificazione, static
+          analysis, vulnerabilità del codice C e Java \\
+        & Prof.~\textbf{Cataldo Basile}: vulnerability assessment, binary exploitation, analisi statica e dinamica
+          dei binari, fuzzing e concolic execution, software protection \\
+        & Rosario Rizza: alcuni laboratori \\
+Lingua & Inglese (lezioni e slide) \\
+Materiale & Portale della didattica: slide, riferimenti per lo studio, registrazioni, testi dei lab, esempi \\
+Contatti & Slack del corso (preferito, domande pubbliche); email; ricevimento su appuntamento \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Orari}
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\textbf{Giorno} & \textbf{Orario} & \textbf{Aula / note}\\
+\midrule
+Martedì & 13:00--14:30 & 2D --- lezione \\
+Mercoledì & 16:00--19:00 & R3B --- lezione \\
+Giovedì & 11:30--14:30 & LABINF --- laboratorio, gruppi alternati \\
+\bottomrule
+\end{tabular}
+\end{center}
+Gruppo A (cognomi A--L) dal 01/10, gruppo B (M--Z) dall'08/10, a settimane alterne (slide~9). Lezioni e laboratori sono
+in presenza; la registrazione delle lezioni è un servizio ``best effort'' e i laboratori non sono registrati. Eccezioni
+annunciate in aula: lezione in virtual classroom il 24/09; lezione straordinaria giovedì 12/11, 13:00--16:00 in aula 9T,
+al posto del laboratorio.
+
+\subsection{Programma}
+\begin{multicols}{2}
+\textbf{Argomenti (slide~6)}
+\begin{itemize}
+  \item Security assessment: concetti e pratica (cap.~\ref{cap:assessment})
+  \item Standard di assessment e certificazione (cap.~\ref{cap:certificazione})
+  \item Verifica formale e strumenti (cap.~\ref{cap:formal-spec}, \ref{cap:formal-verif}); protocolli di sicurezza
+        (cap.~\ref{cap:protocolli}); static analysis (cap.~\ref{cap:analisi-statica})
+  \item Vulnerabilità software e sicurezza del codice C e Java (cap.~\ref{cap:vulnerabilita}, \ref{cap:vuln-c},
+        \ref{cap:vuln-java})
+  \item VAPT: information gathering, scanning, penetration testing (cap.~\ref{cap:va}); binary exploitation e
+        strumenti (cap.~\ref{cap:binary}, \ref{cap:analisi-dinamica}); fuzzing (cap.~\ref{cap:fuzzing});
+        software protection (cap.~\ref{cap:protezione})
+\end{itemize}
+\columnbreak
+\textbf{Laboratori (slide~7)}: 6 lab da 3 ore, due gruppi a settimane alterne.
+\begin{enumerate}
+  \item Vulnerability scanning ed exploitation
+  \item Verifica formale di protocolli di sicurezza
+  \item Fuzzing e debugging
+  \item Static analysis del sorgente C/C++
+  \item Static analysis del sorgente Java
+  \item Analisi del codice binario
+\end{enumerate}
+\end{multicols}
+
+\begin{nota}[laboratori effettivamente svolti]
+L'ordine reale è diverso dall'elenco della slide. Dalle lezioni risultano: vulnerability assessment con nmap, GVM e
+Metasploit (01/10 e 08/10, cap.~\ref{cap:lab-1}); ProVerif (dal 15/10, cap.~\ref{cap:lab-2}); reverse engineering e
+binary exploitation (dal 29/10, cap.~\ref{cap:lab-3}); static analysis del C con Flawfinder e PVS-Studio (dal 19/11,
+cap.~\ref{cap:lab-4}); un laboratorio con angr, l'ultimo del Prof.~Basile (cap.~\ref{cap:lab-5}); la static analysis
+di Java è annunciata per dopo il 01/12.
+\end{nota}
+
+\section{L'esame scritto}
+
+\begin{esame}[regole d'esame (slide~11, \rif{2026-09-22}{22/09})]
+\begin{itemize}
+  \item Scritto sulla piattaforma d'esame, in aula. Domande \textbf{aperte e/o chiuse}, che includono \textbf{semplici
+        esercizi o casi d'uso legati ai laboratori}.
+  \item \textbf{Libro chiuso}, \textbf{80 minuti}. Niente LLM e niente accesso a Internet (\rif{2026-10-27}{27/10}).
+  \item \textbf{Orale solo in caso di dubbi}, su richiesta dei docenti.
+\end{itemize}
+\end{esame}
+
+\subsection{Che cosa i docenti hanno indicato come rilevante}
+Riepilogo dei riquadri ``esame'' del diario; i dettagli sono nei capitoli.
+\begin{itemize}
+  \item \textbf{CVSS}: le base metrics, con nomi, significato e valori (\rif{2026-09-23}{23/09}).
+  \item \textbf{Metodi formali}: saper costruire il modello di un sistema concorrente; satisfiability e validity; proof e
+        theorem; model checker (controesempio) contro theorem prover (``proof not found''); errori nei specification
+        pattern; soundness della traduzione (\rif{2026-09-29}{29/09}, \rif{2026-09-30}{30/09}, \rif{2026-10-06}{06/10}).
+  \item \textbf{ProVerif}: esiti dell'analisi e falsi attacchi; correspondence injective e non-injective; posizione e
+        argomenti degli eventi (\rif{2026-10-07}{07/10}, \rif{2026-10-13}{13/10}).
+  \item \textbf{Classificazioni}: CWE Top 25 e OWASP Top 10, con le domande della slide~7 di \emph{06}; bug e
+        vulnerabilità (\rif{2026-10-14}{14/10}).
+  \item \textbf{Static analysis}: concolic execution senza falsi positivi; scoring dell'OWASP Benchmark
+        (\rif{2026-11-11}{11/11}).
+  \item \textbf{Codice C}: write-what-where per valutare la gravità; controlli di overflow e wraparound che non vadano
+        essi stessi in overflow; conversioni implicite; format string costanti; path traversal; \code{chroot} e
+        \code{chdir}; sorgenti locali e remote; veri e falsi positivi (\rif{2026-11-11}{11/11}--\rif{2026-11-18}{18/11}).
+  \item \textbf{Binary exploitation}: mitigazioni e principio delle tecniche; ROP e return-to-libc ``fuori
+        dall'ambito dell'esame'' (vedi il riquadro in fondo al capitolo); per le format string conta la disposizione
+        dello stack (\rif{2026-10-28}{28/10}).
+  \item \textbf{Fuzzing}: nessuna garanzia di trovare bug, e un'alta coverage non garantisce l'assenza di bug; dei
+        tracer del kernel basta sapere che si usano strumenti diversi da gdb (\rif{2026-11-24}{24/11}).
+  \item \textbf{Software protection}: la remote attestation con hardware sicuro è fuori programma
+        (\rif{2026-12-02}{02/12}).
+\end{itemize}
+
+\section{Progetti}
+\begin{itemize}
+  \item Durante il corso possono essere proposti progetti che \textbf{sostituiscono parte dell'esame}: progetti di tesi
+        con una parte che vale per SVT, o progetti pensati apposta. Nessuna garanzia: sono assegnati \textbf{per merito}
+        (CV, esami e voti, esperienze come le cyber challenge) (slide~12, \rif{2026-09-22}{22/09}).
+  \item Proposte del Prof.~Sisto (\rif{2026-11-11}{11/11}): \textbf{nuove challenge ProVerif} (individuale; sostituisce la
+        parte su ProVerif) e \textbf{sicurezza del codice eBPF e static analysis} (anche in gruppo; sostituisce la parte
+        sulla sicurezza del codice; può proseguire come tesi). Candidatura per email con CV, esperienze ed esami con i
+        voti, entro la fine della settimana del 17/11 (\rif{2026-11-17}{17/11}).
+\end{itemize}
+
+\section{Punti extra: Escape e challenge}
+\begin{itemize}
+  \item \textbf{Escape}: i punti dei seminari Escape valgono fino a \textbf{2 punti} aggiunti al voto finale, solo se
+        l'esame è superato, spendibili in un solo corso (dettagli in \code{Escape\_Rules.pdf}, slide~13).
+  \item \textbf{Challenge (CTF)}: alcune challenge danno punti extra sul voto di \textbf{specifiche domande} dello scritto,
+        solo se l'esame è superato. Per convalidarli serve una \textbf{discussione orale} della soluzione; se la
+        convalida fallisce c'è una \textbf{penalità}. Punti e penalità sono specificati con ogni challenge (slide~14).
+        Vanno svolte \textbf{individualmente}.
+  \item Per la parte del Prof.~Basile la verifica si fa in virtual classroom, mostrando e spiegando la soluzione; il
+        punteggio va da $-5$ a $+3{,}5$, e la penalità per chi consegna una soluzione che non capisce (anche ottenuta
+        con un LLM) vale per un anno (\rif{2026-09-30}{30/09}). Le date delle valutazioni saranno concordate
+        (\rif{2026-11-25}{25/11}).
+  \item Calendario annunciato: la prima challenge, su ProVerif, esce il 19/11 dopo il laboratorio, con una settimana di
+        tempo (\rif{2026-11-18}{18/11}); quelle del Prof.~Basile dal 26/11 dopo il laboratorio, con la parte finale
+        pensata per imparare angr (\rif{2026-11-25}{25/11}).
+\end{itemize}
+
+\begin{verifica}
+\begin{itemize}
+  \item \textbf{ROP e return-to-libc}: il Prof.~Basile ha detto che ``questi attacchi'' sono fuori dall'esame subito
+        dopo il return-to-libc; non è chiaro se l'esclusione valga anche per la ROP (\rif{2026-10-28}{28/10}).
+  \item \textbf{Slide 51--59 di \emph{\_06}} (watermarking, app mobili, caso di studio): non trattate in aula; non è
+        detto se siano in programma (\rif{2026-12-02}{02/12}).
+  \item \textbf{Fine del corso}: le registrazioni disponibili arrivano al 02/12; la parte su Java del Prof.~Sisto
+        continua dopo il 01/12 e il manuale non la copre ancora.
+  \item I punteggi delle challenge del Prof.~Sisto non sono stati detti in aula: arrivano con le regole via email.
+\end{itemize}
+\end{verifica}
+
+\section{Mappa lezioni \texorpdfstring{$\leftrightarrow$}{-} slide}
+\label{sec:mappa-lezioni-slide}
+S = Prof.~Sisto, B = Prof.~Basile. I numeri di slide sono le pagine del PDF.
+
+{\small
+\begin{longtable}{@{}l l c p{0.62\textwidth}@{}}
+\toprule
+\textbf{N} & \textbf{Data} & \textbf{Doc.} & \textbf{Slide coperte}\\
+\midrule
+\endhead
+01 & \rif{2026-09-22}{22/09} & S & \emph{01-CourseIntroduction} 1--15; \emph{02-SecurityAssessmentIntro} 1--4\\
+02 & \rif{2026-09-23}{23/09} & S & \emph{02} 5--34\\
+03 & \rif{2026-09-24}{24/09} & S & \emph{02} 35--54; \emph{03-FormalSpecification} 1--16 (virtual classroom)\\
+04 & \rif{2026-09-29}{29/09} & S & \emph{03} 17--41\\
+05 & \rif{2026-09-30}{30/09} & S & \emph{03} 42--53; \emph{04-FormalVerification} 1--11\\
+06 & \rif{2026-09-30}{30/09} & B & \emph{\_01\_VA\_PartI} 1--37\\
+07 & \rif{2026-10-06}{06/10} & S & \emph{04} 12--21; \emph{05-ProtocolVerification} 1--10\\
+08 & \rif{2026-10-07}{07/10} & S & \emph{05} 11--39\\
+09 & \rif{2026-10-13}{13/10} & S & \emph{05} 40--46\\
+10 & \rif{2026-10-14}{14/10} & S & \emph{05} 47--62; \emph{06-SoftwareVulnerabilities} 1--23\\
+11 & \rif{2026-10-20}{20/10} & B & \emph{\_02\_VA\_PartII} 1--28\\
+12 & \rif{2026-10-21}{21/10} & S & \emph{06} 24--41; \emph{07-SecurityCertification} 1--30\\
+13 & \rif{2026-10-27}{27/10} & B & \emph{\_02} 29--39; \emph{\_03\_BunaryExploitation} 1--21\\
+14 & \rif{2026-10-28}{28/10} & B & \emph{\_03} 22--38; \emph{\_04\_StaticAndDynamicAnalysis} 1--43\\
+15 & \rif{2026-11-03}{03/11} & S & \emph{07} 31--48; \emph{08-StaticAnalysis} 1--10\\
+16 & \rif{2026-11-04}{04/11} & S & \emph{08} 11--37\\
+17 & \rif{2026-11-10}{10/11} & S & \emph{08} 38--46\\
+18 & \rif{2026-11-11}{11/11} & S & \emph{08} 47--61; \emph{09-CVulnerabilities} 1--11\\
+19 & \rif{2026-11-12}{12/11} & S & \emph{09} 12--29 (lezione straordinaria)\\
+20 & \rif{2026-11-17}{17/11} & S & \emph{09} 30--33\\
+21 & \rif{2026-11-18}{18/11} & S & \emph{09} 34--45; demo di Flawfinder e PVS-Studio\\
+22 & \rif{2026-11-24}{24/11} & B & \emph{\_04} 44--51; \emph{\_05\_Fuzzying\_Concolic} 1--23\\
+23 & \rif{2026-11-25}{25/11} & B & \emph{\_05} 24--41; \emph{\_06\_SoftwareProtection} 1--6\\
+24 & \rif{2026-12-01}{01/12} & S & vulnerabilità Java (nessun deck disponibile); SpotBugs e FindSecBugs\\
+25 & \rif{2026-12-02}{02/12} & B & \emph{\_06} 7--50\\
+\bottomrule
+\end{longtable}
+}

@@ -1,0 +1,272 @@
+% =====================================================================
+\lezione{10/11/2026}{Program slicing e symbolic execution}
+  {Prof.~Riccardo Sisto}
+  {richiamo su over- e under-approximation; program slicing e cone of influence; scelte non deterministiche;
+   symbolic execution: stato $(cs, \sigma, \pi)$, path predicate, SMT solver; esempio passo-passo con demo di
+   Z3; forward e backward execution; angr; path explosion e cicli; limiti dell'SMT solving; strutture dati,
+   chiamate di funzione e librerie esterne; cenno alla concolic execution}
+\label{lez:2026-11-10}
+% =====================================================================
+
+\begin{nota}[Fonte]
+Trascrizione automatica della registrazione, revisionata. Slide di riferimento: \emph{08-StaticAnalysis},
+slide~38--46, con un cenno alla slide~47. La data è ricavata dal nome del file della registrazione
+(\code{20261110\_lecture\_17}). Due brevi tratti (circa 00:26 e 00:49) sono rumore dell'ASR. Durante la demo il
+docente usava il demonstrator online di Z3: gli script digitati non sono nelle slide e sono descritti solo a
+parole.
+\end{nota}
+
+\section{Sintesi}
+Ultima parte delle tecniche di static analysis (capitolo~\ref{cap:analisi-statica}). Dopo il richiamo delle
+approssimazioni viste nella \rif{2026-11-04}{04/11}, il docente presenta il \textbf{program slicing}, che ricava
+dal programma una versione semplificata e non deterministica che lo sovra-approssima rispetto a una formula di
+interesse, calcolando il \textbf{cone of influence} delle variabili. Poi introduce la \textbf{symbolic
+execution}: si esegue il programma con valori simbolici, tenendo uno stato fatto di control state, mappa delle
+variabili su espressioni simboliche e \textbf{path predicate}, e si usa un \textbf{SMT solver} per decidere quali
+rami sono percorribili e se un'asserzione può fallire. L'esempio delle slide è svolto passo-passo con il solver
+Z3. Chiudono i limiti della tecnica (cicli e path explosion, decidibilità e costo dell'SMT solving, puntatori,
+chiamate di funzione, librerie esterne). La \textbf{concolic execution} è rinviata alla lezione successiva.
+
+\section{Contenuti}
+
+\subsection{Richiamo: abstraction e approssimazioni}
+Un'abstraction mappa un modello concreto in uno più semplice, trascurando informazione; un'approssimazione
+rappresenta un insieme di run diverso da quello originale. Le \textbf{over-approximation} sono
+correctness-preserving (se la formula vale nel modello approssimato vale nel modello concreto), le
+\textbf{under-approximation} error-preserving. Di solito si sceglie la prima, perché la soundness interessa di
+più: si accettano possibili falsi positivi ma non falsi negativi, cioè non si perdono violazioni reali. Nel
+contatore della lezione precedente un modello a infiniti stati diventava finito e poi, sovra-approssimato, a due
+stati, sotto ipotesi sulla formula da verificare.
+
+\subsection{Program slicing}
+Si vuole estendere l'idea ai programmi. Se il modello a stati è infinito non si può generarlo e poi astrarlo:
+bisogna ottenere direttamente il modello astratto, partendo dal codice. Il \textbf{program slicing} produce un
+altro programma che sovra-approssima il comportamento del primo rispetto alle proprietà di interesse, espresse da
+una formula $f$ (anche un semplice predicato), di cui si vuole sapere se è sempre vera o se può essere violata,
+cioè, nel caso della sicurezza, se ci sono vulnerabilità.
+
+\begin{definizione}[program slicing (over-approximated code abstraction)]
+\begin{enumerate}
+  \item Si calcola l'insieme $C$ delle variabili che influenzano $f$ (\textbf{influence cone} o cone of
+        influence): inizialmente $C$ contiene le variabili che influenzano il valore di verità delle
+        proposizioni atomiche di $f$; poi, iterativamente, si aggiungono tutte le variabili usate direttamente o
+        indirettamente per calcolare i valori assegnati alle variabili in $C$, finché non c'è più nulla da
+        aggiungere.
+  \item Si eliminano dal programma tutte le variabili non in $C$ e tutte le istruzioni che non modificano
+        variabili di $C$.
+  \item Ogni decisione che dipende da variabili eliminate diventa una \textbf{scelta non deterministica}.
+\end{enumerate}
+\end{definizione}
+
+Il punto~3 si spiega così: non tracciando più la variabile, il valore di verità della condizione è ignoto, quindi
+il programma astratto, quando arriva a quella decisione, può prendere entrambe le strade. Il risultato è un
+programma \textbf{non deterministico}, che include tutti i comportamenti dell'originale (ed eventualmente altri):
+per questo è una over-approximation.
+
+\begin{esempio}[slicing di un merge di vettori (slide~39)]
+Programma originale e slice rispetto a $f = \Box(k \ge i \land k \ge j)$:
+\begin{lstlisting}[style=c]
+/* originale */                       /* slice */
+i = 0; j = 0; k = 0;                  i = 0; j = 0; k = 0;
+while (i < MAX && j < MAX) {          while (i < MAX && j < MAX) {
+  if (vect1[i] < vect2[j])              if (nd(true,false))
+    vect3[k++] = vect1[i++];              i++; k++;
+  else                                  else
+    vect3[k++] = vect2[j++];              j++; k++;
+}                                     }
+while (i < MAX)                       while (i < MAX)
+  vect3[k++] = vect1[i++];              { i++; k++; }
+while (j < MAX)                       while (j < MAX)
+  vect3[k++] = vect2[j++];              { j++; k++; }
+putchar('\n');
+for (i=0; i < MAX*2; i++)             for (i=0; i < MAX*2; i++)
+  printf("%d\n", vect3[i]);             ;
+\end{lstlisting}
+La formula è violata se una delle due condizioni $k \ge i$, $k \ge j$ può diventare falsa. Il cone of influence
+parte da $\{i, j, k\}$; queste variabili sono solo inizializzate a 0 e incrementate, senza usare altre variabili,
+quindi $C = \{i, j, k\}$. I contenuti di \code{vect1}, \code{vect2}, \code{vect3} non servono: gli array si
+eliminano, e con loro \code{putchar} e \code{printf}, che non modificano variabili di $C$. La condizione
+\code{vect1[i] < vect2[j]} dipende da variabili eliminate e diventa la scelta non deterministica
+\code{nd(true,false)}; delle assegnazioni restano solo gli incrementi di indici e contatore. Sullo slice si può
+usare per esempio un model checker per vedere se e quando $f$ può essere falsa.
+\end{esempio}
+
+Su una domanda, il docente precisa che \code{MAX} è una \textbf{costante}, non una variabile: resta nel programma
+perché serve alle condizioni dei cicli, e toglierla farebbe perdere informazione. Esistono strumenti che
+calcolano gli slice automaticamente e strumenti (model checker, theorem prover) che estraggono modelli dai
+programmi e vi verificano formule di temporal logic.
+
+\subsection{Symbolic execution: l'idea}
+\begin{definizione}[symbolic execution]
+Tecnica nata nel software testing: si ``esegue'' il programma statement per statement come farebbe l'esecuzione
+reale, ma con \textbf{dati simbolici} invece che concreti. Equivale a testare molti input contemporaneamente. È
+comunque una tecnica di static analysis: non è un'esecuzione reale.
+\end{definizione}
+
+Come la data/control flow analysis usa modelli astratti dei dati invece dei valori concreti e permette di trarre
+conclusioni indipendenti dagli input; ma la tecnica è diversa: non c'è l'algoritmo iterativo a punto fisso, bensì
+una sorta di simulazione dell'esecuzione. Il modello di una variabile è un'\textbf{espressione simbolica}, in cui
+i simboli rappresentano interi domini di tipo (per esempio un simbolo per ``qualunque intero''). Ciò che si impara
+lungo l'esecuzione (per esempio che dopo un'assegnazione due variabili sono uguali) viene conservato e usato. Un
+uso tipico è l'\textbf{assertion checking}: quando l'esecuzione simbolica raggiunge un'asserzione, si controlla se
+può essere falsa e in tal caso si segnala un errore.
+
+\subsection{Come funziona}
+\begin{definizione}[stato dell'esecuzione simbolica]
+Lo stato è una tripla $(cs, \sigma, \pi)$:
+\begin{itemize}
+  \item $cs$, il \textbf{control state}: la posizione del prossimo statement (un arco del CFG);
+  \item $\sigma$, lo \textbf{stato delle variabili}: una mappa da variabili a espressioni simboliche;
+  \item $\pi$, il \textbf{path predicate}: i vincoli sulle variabili che devono valere per effetto dei rami presi
+        finora.
+\end{itemize}
+Eseguendo uno statement lo stato si aggiorna: le \textbf{definizioni} (assegnazioni) aggiornano $\sigma$, gli
+\textbf{statement condizionali} aggiornano $\pi$; la percorribilità di ciascun ramo si verifica con un
+\textbf{satisfiability checker (SMT solver)}.
+\end{definizione}
+
+I simboli si introducono quando il programma riceve valori ignoti, per esempio un input: se l'input è il simbolo
+$a$ e la variabile che lo contiene viene incrementata, il suo valore diventa $a+1$. Se $\pi$ diventa falso, il
+punto raggiunto è impossibile e quel percorso non va proseguito.
+
+All'inizio $cs$ è il primo statement, $\sigma$ è vuota o con valori iniziali (noti o ignoti), $\pi$ è
+\code{true}. A un test l'esecuzione considera entrambi i rami: aggiunge a $\pi$ la condizione o la sua negazione e
+controlla con l'SMT solver se il nuovo $\pi$ è \textbf{soddisfacibile}. Se un ramo dà unsat non si segue; se
+entrambi sono soddisfacibili si seguono tutti e due, uno dopo l'altro. A differenza dell'esecuzione reale, quindi,
+una singola esecuzione simbolica esplora più percorsi: l'obiettivo è esplorarli tutti. Su domanda di uno
+studente, il docente conferma che per un if-else si fanno due controlli di soddisfacibilità, uno sulla condizione
+e uno sulla sua negazione.
+
+\begin{nota}[perché un SMT solver]
+Un satisfiability checker stabilisce se una formula logica può essere vera, cioè se esiste un'interpretazione
+delle variabili che la rende vera. Quando la risposta è \emph{sat}, il solver fornisce anche un \textbf{modello}:
+valori concreti per le variabili libere. Questo permette di sapere \emph{per quali input} si arriva a un certo
+punto, per esempio alla violazione di un'asserzione.
+\end{nota}
+
+\subsection{Esempio passo-passo con Z3}
+\begin{lstlisting}[style=c]
+int f (int a, int b) {
+  int x = 0, y = 0;
+  if (a != x) {
+    y = 3+x;
+    if (b == 0)
+      x = 2*(a+b);
+  }
+  assert (x-y != 0);
+  return x-y;
+}
+\end{lstlisting}
+Domanda: l'asserzione può fallire per qualche input \code{a}, \code{b}? Si costruisce il CFG (nodi 0 entry,
+1 \code{x=0, y=0}, 2 \code{a!=x}, 3 \code{y=3+x}, 4 \code{b==0}, 5 \code{x=2*(a+b)}, 6 assert, 7 return, 8 exit)
+e si esegue in avanti (slide~43), con $a_0, b_0$ simboli per i valori ignoti:
+\begin{itemize}
+  \item $0,\ \sigma=\{\},\ \pi=\mathit{true}$;
+  \item dopo l'entry i parametri ricevono i valori simbolici: $1,\ \sigma=\{a=a_0, b=b_0\},\ \pi=\mathit{true}$;
+  \item dopo l'inizializzazione: $2,\ \sigma=\{a=a_0, b=b_0, x=0, y=0\},\ \pi=\mathit{true}$;
+  \item al test \code{a!=x} entrambi i rami risultano soddisfacibili, quindi si seguono entrambi:
+        $6,\ \sigma$ invariata, $\pi = (a=x)$ e $3,\ \sigma$ invariata, $\pi = (a \ne x)$;
+  \item ramo $a \ne x$: l'assegnazione \code{y=3+x} si calcola concretamente perché $x=0$, quindi $y=3$; al test
+        \code{b==0} si ottengono $5$ con $\pi = (a\ne x \land b=0)$ e $6$ con $\pi = (a\ne x \land b\ne 0)$;
+        dal nodo~5 si arriva a $6$ con $x = 2(a_0+b_0)$.
+\end{itemize}
+
+\textbf{La demo}. Il docente usa il demonstrator online di \textbf{Z3}, l'SMT solver di Microsoft. Nello script si
+dichiarano le costanti ($a_0$, $b_0$, $a$, $b$, $x$, $y$), si aggiungono le asserzioni da soddisfare
+contemporaneamente e si chiede di controllare la soddisfacibilità e di mostrare il modello. Per il ramo
+\code{a==x} si asseriscono i vincoli di $\sigma$ ($a=a_0$, $b=b_0$, $x=0$, $y=0$) più $a=x$: il risultato è sat con
+tutte le variabili a 0. Con la negazione ($a \ne x$) è ancora sat, con per esempio $a_0 = a = 1$. Entrambi i rami
+vanno quindi esplorati. Il formato di input del solver è prefisso (prima l'operatore, poi gli operandi), poco
+leggibile.
+
+Sul ramo \code{a==x} si arriva all'\code{assert} (nodo~6): eseguirla significa chiedere al solver se la condizione
+\code{x-y != 0} può essere vera insieme ai vincoli correnti. Risulta \emph{unsat}: con $x=y=0$ la condizione è
+sempre falsa, quindi su questo ramo \textbf{l'asserzione fallisce}. È stata trovata una violazione della proprietà,
+e il modello ottenuto in precedenza per il ramo dà i valori di $a_0$ e $b_0$ (per esempio entrambi 0) che la
+provocano. Sull'altro ramo si continua allo stesso modo; se si cerca solo una violazione, ci si può fermare alla
+prima trovata, che è già il controesempio.
+
+\subsection{Forward e backward execution; angr}
+Quella vista è una \textbf{forward execution}, dallo stato iniziale in avanti. Esiste anche la \textbf{backward
+execution}: si parte da un punto con certe condizioni (per esempio dall'asserzione supposta falsa) e si
+``disfano'' gli statement uno per uno fino all'inizio, tenendo conto delle condizioni dei rami.
+
+La tecnica serve a cercare vulnerabilità esprimibili come violazioni di asserzioni. In un laboratorio successivo
+si userà \textbf{angr}, strumento di analisi simbolica dei binari: costruisce il CFG, usa la symbolic execution per
+cercare violazioni di asserzioni e indica quali input dare al programma per provocare il comportamento errato da
+sfruttare.
+
+\subsection{Limiti: cicli e path explosion}
+Con i \textbf{cicli} il numero di percorsi può essere illimitato (per esempio il CFG della funzione \code{f} con il
+\code{while}, slide~44) e l'esecuzione potrebbe non terminare. Possibili soluzioni:
+\begin{itemize}
+  \item esistono tecniche \textbf{lossless}: per esempio, se dopo un giro del ciclo si ritrova lo stesso stato
+        ($\sigma$ e $\pi$) che si aveva all'ingresso, si può smettere di iterare; o il percorso termina perché
+        $\pi$ diventa falso. Non sempre però queste condizioni si verificano, di solito con programmi che
+        possono ciclare all'infinito;
+  \item limitare l'esecuzione a un \textbf{sottoinsieme dei percorsi} (per esempio fermarsi dopo un certo numero
+        di iterazioni): introduce \textbf{falsi negativi}, come quando nel model checking si esplora solo una
+        parte dello spazio degli stati.
+\end{itemize}
+
+\subsection{Limiti dell'SMT solver}
+I vincoli da risolvere sono in logica dei predicati, non decidibile in generale: il solver può non riuscire a
+rispondere (``non so''), anche se è raro. La complessità dipende dalla teoria e dalla presenza di quantificatori
+(slide~45):
+
+\begin{center}
+\small
+\begin{tabular}{lp{5cm}ll}
+\toprule
+Teoria & Operazioni & Con quantificatori & Senza quantificatori \\
+\midrule
+Equality & $=$ su costanti, funzioni, predicati non interpretati & undecidable & P \\
+Peano & $+, *, =$ sui naturali & undecidable & undecidable \\
+Presburger & $+, =$ sui naturali & EXP & NP-complete \\
+Linear integer & $+, *, =, <$ sugli interi, solo formule lineari & EXP & NP-complete \\
+Real & $+, -, *, =, <$ sui reali & EXP & EXP \\
+Arrays & read, write, $=$ su singoli elementi & undecidable & NP-complete \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+I vincoli \textbf{non lineari} sono fuori portata e l'analisi può essere lunghissima o non terminare. Il docente
+commenta gli esempi: con la sola uguaglianza senza quantificatori il problema è polinomiale, con i quantificatori
+diventa indecidibile; con addizione, moltiplicazione e uguaglianza (Peano) è comunque indecidibile; con sola
+addizione e uguaglianza è decidibile ma molto complesso.
+
+Se il solver non decide la soddisfacibilità di un ramo ci sono due scelte: proseguire comunque
+(\textbf{over-approximation}, possibili falsi positivi) oppure non seguire il ramo (\textbf{under-approximation},
+possibili falsi negativi).
+
+\subsection{Altri elementi del linguaggio}
+\begin{itemize}
+  \item \textbf{Strutture dati e puntatori}: gli SMT solver attuali gestiscono array e funzioni non interpretate,
+        e si possono usare modelli dei dati più precisi, che includono i puntatori.
+  \item \textbf{Chiamate di funzione}: come nella data flow analysis si può fare inlining o proseguire
+        l'esecuzione attraverso le funzioni, ma aumentano complessità e path explosion.
+  \item \textbf{Librerie esterne} di cui non si ha il codice: occorre di nuovo introdurre over- o
+        under-approximation.
+\end{itemize}
+
+\subsection{Cenno alla concolic execution}
+La \textbf{concolic execution} combina esecuzione simbolica e concreta per superare alcuni di questi limiti, per
+esempio quando l'SMT solving non riesce o quando ci sono funzioni che si possono eseguire ma di cui non si conosce
+il codice: il docente cita servizi e applicazioni web, dove il codice sul server non è visibile ma si può inviare
+una richiesta e ricevere la risposta. Il tema è rinviato alla lezione successiva.
+
+\section{Domande aperte e punti da verificare}
+\begin{verifica}
+\begin{itemize}
+  \item Gli script Z3 della demo non sono nelle slide: i vincoli riportati sono ricostruiti dal parlato. Durante la
+        verifica dell'asserzione il docente prova prima per errore \code{x-y < 0} e \code{x-y > 0} e poi corregge;
+        la conclusione (asserzione violata sul ramo \code{a==x}) è coerente con le slide~42--43.
+  \item I valori del modello mostrati da Z3 (tutti 0 per il ramo \code{a==x}; $a_0 = a = 1$ per l'altro) sono solo
+        nel parlato.
+  \item Il commento del docente sulla tabella delle teorie (``solo addizione e uguaglianza: decidibile ma molto
+        complesso'') va confrontato con la slide~45 (Presburger: EXP con quantificatori, NP-complete senza).
+  \item La backward symbolic execution è citata solo a voce.
+  \item La lezione si ferma prima della concolic execution: la slide~47 è solo annunciata; la successiva dovrebbe
+        partire da lì (slide~47--51), seguita dagli strumenti (slide~52 in poi).
+\end{itemize}
+\end{verifica}

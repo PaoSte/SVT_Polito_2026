@@ -1,0 +1,303 @@
+% =====================================================================
+\lezione{25/11/2026}{Coverage, analisi concolic e angr; introduzione alla software protection}
+  {Prof.~Cataldo Basile}
+  {campagne di fuzzing e coverage; gcov e lcov; evil fuzzing e anti-fuzzing; LLM e fuzzing; analisi
+   concolic e concretizzazione; esempio ``PK''; fuzzing e concolic (driller); angr: CLE, archinfo,
+   PyVEX, SimEngine, SimOS, Claripy; SMT e Z3; Cyber Grand Challenge; software protection: attaccante
+   Man-at-the-End; difficoltà di modellarlo; least resistance path; ambienti di attacco; perché le
+   protezioni del sistema operativo non bastano; obiettivo: ritardare l'attaccante}
+\label{lez:2026-11-25}
+% =====================================================================
+
+\begin{nota}[Fonte]
+Trascrizione automatica della registrazione, revisionata (circa 81 minuti: lezione accorciata, come
+annunciato in aula). Slide di riferimento: \emph{\_05\_Fuzzying\_Concolic}, slide~24--41 (fine del deck), e
+\emph{\_06\_SoftwareProtection}, slide~1--6, con un'anticipazione a voce dei principi delle slide~8--11
+(numerazione delle pagine del PDF). Il passaggio fra i due deck avviene a circa 57--59 minuti, dopo gli
+avvisi sul calendario. La data è ricavata dal nome del file della registrazione
+(\code{20261125\_lecture\_23}). Nella trascrizione ``Enger'', ``Hangar'', ``anger'' stanno per angr,
+``Clarify'' per Claripy, ``5x''/``PIVX'' per PyVEX, ``G-Cove'' per gcov; un passaggio iniziale ripetuto e
+senza senso (00:00:00) è stato ignorato.
+\end{nota}
+
+\section{Sintesi}
+Il Prof.~Basile chiude il fuzzing della \rif{2026-11-24}{24/11}: la coverage come metrica esterna
+(\textbf{gcov}, \textbf{lcov}/genhtml), il fuzzing usato dagli attaccanti e i limiti delle contromisure,
+l'uso degli LLM per preparare e analizzare le campagne. Introduce poi l'\textbf{analisi concolic}
+(concreta + simbolica) con l'esempio delle slide, il suo uso insieme al fuzzing (driller) e
+l'architettura di \textbf{angr} (CLE, archinfo, PyVEX, SimEngine, SimOS, Claripy, Z3), strumento del
+prossimo laboratorio e della parte finale delle challenge. Nell'ultima mezz'ora apre la
+\textbf{software protection}: l'attaccante \textbf{Man-at-the-End} (MATE), perché non si può modellare
+formalmente come il man-in-the-middle, il percorso di minor resistenza (le app mobili), gli ambienti di
+attacco e l'obiettivo delle protezioni, che non è impedire l'attacco ma ritardarlo. Teoria nei
+capitoli~\ref{cap:fuzzing} e~\ref{cap:protezione}; la symbolic execution è trattata in
+teoria nel capitolo~\ref{cap:analisi-statica}.
+
+\section{Avvisi pratici}
+\begin{itemize}
+  \item \textbf{Durata delle lezioni}: questa lezione e quella di mercoledì prossimo (\rif{2026-12-02}{02/12})
+        finiscono dopo circa un'ora e mezza. Il docente ha tolto dalla pianificazione le parti dedicate alla
+        valutazione delle challenge (CTF), che saranno programmate più avanti. La nuova versione del
+        calendario era pronta ma non ancora caricata fra il materiale.
+  \item Per la \textbf{valutazione delle challenge} della sua parte il docente chiederà agli studenti la
+        disponibilità in altri giorni.
+  \item Le \textbf{challenge} della parte del Prof.~Basile partono il giorno dopo (26/11), dopo il
+        laboratorio: saranno rese disponibili allora.
+  \item \textbf{angr} è lo strumento dell'ultimo laboratorio sotto la supervisione del docente. La parte
+        finale delle challenge è pensata per costringere a imparare bene angr: i programmi sono costruiti per
+        essere difficili da analizzare con i comandi standard, ma si risolvono velocemente se si danno ad angr
+        le indicazioni giuste dopo aver studiato il codice. Il docente consiglia di lavorare in modo
+        interattivo con IPython e poi scrivere uno script per rendere l'exploit riproducibile.
+  \item La software protection è l'ultimo argomento della sua parte e \textbf{non ha laboratorio}; continua
+        la settimana successiva.
+\end{itemize}
+
+\section{Contenuti}
+
+\subsection{Campagne e coverage esterna: gcov e lcov}
+Il docente riprende il problema: senza un modello formale del programma (difficile da costruire e da
+mantenere, perché ogni commit lo invalida) non si sa quanta parte del programma il fuzzing stia esplorando;
+la coverage è l'approssimazione disponibile, usata anche da AFL per decidere quando fermarsi. Con più
+istanze in parallelo che lavorano su parti diverse si perde anche la visione d'insieme; per questo si parla
+di \textbf{campagna}, uno sforzo coordinato che può coinvolgere più strumenti, thread e generatori di input.
+AFL usa una metrica di coverage interna stimata; può servire una misura esterna più precisa.
+
+\textbf{gcov} (slide~24) è lo strumento di coverage di gcc: serve a valutare la bontà dei test e per il
+profiling; nel fuzzing misura che cosa una campagna ha raggiunto e che cosa no. Calcola line, branch e
+basic block coverage. Workflow:
+\begin{enumerate}
+  \item compilare con \code{--coverage}: si generano i file \code{*.gcno};
+  \item eseguire l'applicazione: si generano i file \code{*.gcda};
+  \item lanciare \code{gcov <file.c>}: si ottiene \code{<file.c>.gcov}; con \code{-b} anche la branch
+        coverage.
+\end{enumerate}
+L'equivalente per LLVM/Clang è \code{llvm-cov}; esistono strumenti commerciali (BullseyeCoverage, Parasoft
+C/C++test). Secondo il docente gcov è più preciso della metrica interna dei fuzzer ma molto più lento, perché
+aggiunge molto codice all'eseguibile: per questo non è integrato nei fuzzer e si usa come feedback esterno,
+soprattutto su programmi grandi e più dal punto di vista dello sviluppatore che dell'attaccante.
+
+\textbf{lcov} (slide~25) raccoglie i dati di gcov; \code{genhtml} li trasforma in report HTML navigabili,
+utili nei progetti grandi:
+\begin{lstlisting}[style=sh]
+lcov --capture --directory dir --output-file coverage.info
+genhtml --output-directory report coverage.info
+\end{lstlisting}
+dove \code{dir} contiene i file \code{.gcno}/\code{.gcda} e \code{coverage.info} è il tracefile. lcov
+valuta la campagna ma non guida AFL++: per esempio si rieseguono gli input della coda di AFL++ su una build
+compilata con \code{--coverage}.
+
+\subsection{Evil fuzzing e LLM}
+Il fuzzing serve anche a preparare attacchi (slide~26, \en{dual use}): bug trovato $\rightarrow$ crash
+riprodotto $\rightarrow$ vulnerabilità valutata $\rightarrow$ possibile exploit. Un DoS è possibile se
+l'attaccante può innescare il crash; lo sfruttamento vero dipende dalla vulnerabilità e dal contesto (per
+esempio memory corruption che diventa remote code execution). Così sono stati trovati diversi zero-day: il
+fuzzer indirizza l'attenzione su funzioni specifiche in milioni di righe che nessuno potrebbe revisionare a
+mano.
+
+Contromisure: le tecniche \textbf{anti-fuzzing} esistono (controlli sui tempi, su processi e thread; il
+docente cita l'esempio di una funzione di login chiamata molte volte al secondo, comportamento anomalo
+rilevabile), ma non sono una vera soluzione e, per esperienza del docente, sono poco usate perché costose
+in prestazioni. I controlli di contesto (rate limiting, regole firewall per limitare la banda, IPS che
+bloccano gli IP che mandano input malformati, least privilege con sandbox e chroot jail) riducono
+l'esposizione, ma nulla impedisce all'attaccante di fuzzare la propria copia del programma sul proprio
+computer. E non correggono il bug: la vera difesa è controllare meglio il codice.
+
+\paragraph{LLM-assisted fuzzing (slide~27).} Gli LLM aiutano a preparare e migliorare una campagna:
+individuare API o codice poco esercitati, scrivere o rivedere harness, suggerire seed strutturati o modelli
+dell'input, aiutare ad analizzare un crash. Esempio: \textbf{OSS-Fuzz-gen} genera fuzz target, li compila e
+li esegue con un motore di fuzzing, misurando la nuova coverage e i risultati riproducibili. Il motore resta
+quello che esegue i test: target e risultati generati vanno validati, e gli LLM non sostituiscono motori,
+sanitizer o solver. Il docente osserva che gli LLM abbassano il costo che impediva ai difensori di costruire
+modelli precisi dell'applicazione, e sono utili soprattutto nel fuzzing integrato nella CI (pre-elaborazione
+dei crash, generazione di input simili, localizzazione dei bug).
+
+\subsection{Analisi concolic}
+Per il docente il fuzzing è ``noioso''; l'innovazione più interessante nell'analisi è l'\textbf{analisi
+concolic}, nata per superare i limiti della symbolic analysis (molto precisa ma costosa: modellare
+formalmente anche una \code{printf} è ``un incubo'', si pensi alle format string). Riassume le categorie:
+l'analisi statica legge il programma prima dell'esecuzione, quella dinamica lo esegue, quella simbolica ne
+costruisce un modello astratto, quella concolic mescola esecuzione concreta e simbolica.
+
+\begin{definizione}[analisi concolic, slide~29]
+Tecnica ibrida che combina la \textbf{symbolic execution} (input come variabili simboliche, condizioni di
+cammino come formule) e l'\textbf{esecuzione concreta} (il programma gira su un input specifico). Workflow:
+eseguire il programma su un input concreto registrando, lungo il cammino effettivamente seguito, i vincoli
+simbolici; negare una condizione di branch e chiedere a un \textbf{SMT solver} un nuovo input che prenda
+il ramo alternativo; rieseguire e ripetere. Quando i vincoli diventano troppo difficili si usano i valori
+concreti (\textbf{concretizzazione}). Obiettivo: formale quando possibile, concreto quando la
+formalizzazione diventa troppo difficile. La symbolic execution invece esplora molti cammini insieme, senza
+un'esecuzione concreta.
+\end{definizione}
+
+\begin{esempio}[un programma, due strategie, slide~30--31]
+\begin{lstlisting}[language={},numbers=none]
+if input[0] != 'P': return;
+if input[1] != 'K': return;
+success();
+\end{lstlisting}
+Con la symbolic execution i byte dell'input sono variabili simboliche e per raggiungere \code{success()} si
+risolve \code{input[0] == 'P'} $\wedge$ \code{input[1] == 'K'}. Con l'analisi concolic si parte da un input
+concreto:
+\begin{enumerate}
+  \item run~1, input \code{"AA"}: condizione osservata \code{input[0] != 'P'}; la si nega mantenendo
+        \code{input[1] = 'A'} e si ottiene \code{"PA"};
+  \item run~2, input \code{"PA"}: \code{input[0] == 'P'} $\wedge$ \code{input[1] != 'K'}; negando la
+        seconda condizione il solver propone \code{"PK"};
+  \item run~3, input \code{"PK"}: si raggiunge \code{success()}.
+\end{enumerate}
+\code{"PA"} è una delle soluzioni possibili: nella slide si sceglie di lasciare invariato il secondo byte,
+altrimenti il solver potrebbe restituire già un secondo byte qualsiasi, anche \code{'K'}.
+\end{esempio}
+A una domanda (se una condizione composta da più clausole in AND vada spezzata) il docente risponde che si
+nega l'intera condizione del branch, perché interessa solo entrare nell'altro ramo; se nella condizione ci
+sono chiamate a funzione, l'esecuzione le attraversa prima, e la cosa si complica.
+
+\subsection{Fuzzing e concolic}
+Il fuzzer esplora molti input in modo efficiente e conserva quelli che raggiungono comportamenti nuovi, ma
+alcuni branch restano difficili da prendere, per esempio i confronti con un valore magico o un checksum
+(slide~32). L'esecuzione \textbf{concolic selettiva} prende un input che arriva al branch, segue la sua
+esecuzione concreta raccogliendo i vincoli e risolve per un nuovo input che prende l'altro ramo; il nuovo
+input entra nel corpus e il fuzzer continua. \textbf{driller} (NDSS 2016) è l'esempio storico; i fuzzer
+moderni hanno tecniche proprie, come CmpLog in AFL++. Il docente avverte che restano casi molto difficili
+anche per il concolic: se il branch confronta l'\textbf{hash} di un valore con una stringa fissa, negare la
+condizione richiederebbe di invertire una funzione hash, progettata proprio per non esserlo; in quel caso si
+ricorre ai valori concreti.
+
+\subsection{angr}
+\begin{definizione}[angr, slide~33]
+Framework di analisi dei binari in Python sviluppato a UC Santa Barbara. Fa caricamento dei binari, analisi
+statica (CFG, BinDiff, disassembly, backward slice, data-flow analysis, value-set analysis), binary
+rewriting, type inference, symbolic execution, fuzzing assistito simbolicamente (driller) e generazione
+automatica di exploit. Il \textbf{Project} è il punto d'ingresso per caricamento e analisi e dà accesso a
+loader, architettura, factory (stati, simulation manager) e analisi.
+\end{definizione}
+\begin{lstlisting}[style=py]
+p = angr.Project('./crackme2', load_options={"auto_load_libs": False})
+\end{lstlisting}
+Secondo il docente angr è di fatto l'unico strumento concolic con cui fare pratica: si può chiedergli di
+trovare un input che raggiunga un certo branch, a volte in pochi secondi, ma su programmi grandi, senza
+indicazioni, può impiegare giorni o settimane. Il team Shellphish lo ha usato alla \textbf{DARPA Cyber Grand
+Challenge} arrivando terzo (slide~33): secondo il docente una sorta di CTF attack-defense fra macchine
+autonome che dovevano trovare vulnerabilità, applicare patch e attaccare gli avversari, senza LLM; le prime
+due squadre erano aziende legate alla difesa, con budget molto più alti. Il docente ammette di ``fare
+marketing'' per angr perché gli piace molto, ma riconosce che non è mainstream: un solver può impiegare
+giorni a rispondere, mentre un'analisi statica risponde in secondi.
+
+\paragraph{Architettura (slide~34--41).}
+\begin{itemize}
+  \item \textbf{CLE} (``CLE Loads Everything''): loader generico che trasforma un eseguibile e le sue
+        librerie in uno spazio di indirizzamento utilizzabile, estrae codice e dati da qualunque formato
+        (ELF, PE, Mach-O, binari CGC, blob grezzi), indovina l'architettura e modella il layout di memoria
+        come il loader del sistema operativo, senza esserne una replica esatta. Il docente sottolinea che
+        non esegue né alloca nulla: costruisce una rappresentazione astratta equivalente. Produce l'oggetto
+        \code{p.loader} (\code{p.loader.main\_object} e le librerie).
+  \item \textbf{archinfo}: classi con le informazioni specifiche di ogni architettura (register file,
+        larghezza in bit, endianness); angr ne legge un oggetto \code{Arch} (\code{p.arch}) e costruisce di
+        conseguenza il motore di esecuzione. Il docente richiama l'endianness che ha obbligato a invertire i
+        byte negli attacchi dell'ultimo laboratorio (capitolo~\ref{cap:lab-3}).
+  \item \textbf{PyVEX}: angr simula l'esecuzione su un'astrazione dei set di istruzioni, un solo motore invece
+        di un simulatore per architettura. VEX è la rappresentazione intermedia di \textbf{Valgrind},
+        indipendente dall'architettura; PyVEX ne è il binding Python e fa da \en{lifter}, per cui le stesse
+        analisi funzionano su x86, ARM, MIPS. Il docente spiega: tutte le CPU in fondo spostano dati fra
+        registri e memoria e fanno operazioni aritmetiche, cambia solo la sintassi.
+  \item \textbf{SimEngine}: interpreta il codice e ne simula l'esecuzione, calcolando gli stati successori a
+        partire dalle istruzioni di un basic block. Lo stato del programma comprende registri, memoria, I/O e
+        vincoli di cammino accumulati, ed è creato dalla factory (\code{p.factory.entry\_state()},
+        \code{blank\_state()}). Ai branch raccoglie i vincoli per prendere ciascun ramo; il
+        \textbf{SimulationManager} organizza ed esplora gli stati in \en{stash} (\code{active},
+        \code{found}, \code{avoid}, \code{deadended}) con \code{sm.explore(find=..., avoid=...)}.
+  \item \textbf{SimOS}: modella il sistema operativo (file, compresi stdin, stdout, stderr, oggetti di rete,
+        system call, librerie). angr fornisce \textbf{SimLinux}, con i risultati simbolici delle syscall e le
+        \textbf{SimProcedures} che rappresentano simbolicamente le funzioni di libreria, così non serve
+        simulare ogni volta il codice delle librerie. Sono modelli: un modello impreciso può nascondere
+        cammini o crearne di spuri. Nel lab: \code{found.posix.dumps(0)} e \code{dumps(1)} leggono stdin e
+        stdout.
+  \item \textbf{Claripy}: rappresenta espressioni e vincoli simbolici (valori concreti e bit-vector simbolici
+        \code{claripy.BVS}, alberi di espressioni), compone e semplifica le espressioni e le passa al solver
+        (di default \textbf{Z3}) per ottenere gli input che portano a uno stato, per esempio
+        \code{found.solver.eval(argv1, cast\_to=bytes)}. È distinto dal motore che esegue i blocchi.
+\end{itemize}
+Punti sottolineati a voce: in simulazione non si è obbligati a partire dall'entry point; si può partire da
+un'istruzione qualsiasi e, prima, impostare a mano registri e memoria nello stato, oppure fermare
+l'esecuzione, modificare qualcosa e ripartire, il che è molto potente per raggiungere branch specifici. Più
+branch possono essere esplorati ``in parallelo'' perché non serve una CPU reale ma solo una rappresentazione
+dello stato. angr non esegue un'istruzione alla volta ma un \textbf{basic block} alla volta (codice senza
+salti), che è molto più veloce.
+
+\paragraph{Z3 e SMT (slide~41).} Z3 è uno dei solver SMT (Satisfiability Modulo Theories) più noti, open
+source, di Microsoft Research, ben ingegnerizzato e con ottime prestazioni. SAT verifica se un sistema di
+formule booleane ha soluzione; SMT verifica la soddisfacibilità di vincoli logici su teorie (bit-vector,
+array, aritmetica, funzioni non interpretate, tipi di dati algebrici). Ad angr servono soprattutto
+bit-vector e array (interi macchina e memoria). Estensione: MaxSMT/ottimizzazione, per trovare soluzioni che
+massimizzano funzioni obiettivo. Il docente sottolinea che SMT ragiona direttamente su registri, interi e
+operazioni come somme e shift, invece di scomporre tutto in bit come in SAT.
+
+\subsection{Software protection: l'attaccante Man-at-the-End}
+Ultimo argomento della parte del docente. Nell'analisi dei protocolli l'attaccante è il
+\textbf{man-in-the-middle}, che agisce sui dati in transito ma non controlla gli endpoint; con buoni
+algoritmi crittografici le sue possibilità si riducono molto. La software protection considera un altro
+scenario: l'attaccante è uno degli endpoint.
+
+\begin{definizione}[Man-at-the-End, slide~2]
+Attaccante (MATE) con pieno accesso e privilegi su un endpoint: accesso fisico ai dispositivi su cui gira il
+software e controllo completo dei componenti; accesso illimitato agli strumenti di analisi (statica:
+disassembler, decompiler; dinamica: debugger, fuzzer; simbolica e concolic; simulatori, virtualizzatori,
+emulatori; controllo completo della memoria centrale; side channel e fault injection; hardware dedicato).
+Gli strumenti sono indispensabili perché rappresentano i dati in modo utile (CFG, grafo delle dipendenze dei
+dati, call graph, stati simbolici); il collo di bottiglia è la mente umana, in parte superato con la genAI.
+\end{definizione}
+Esempi del docente di obiettivi MATE: crack per usare il software senza licenza, cheat nei videogiochi
+(vedere i nemici attraverso i muri, mira automatica, spostarsi istantaneamente sulla mappa), rilevanti anche
+negli eSport dove girano premi alti; estrarre i segreti (chiavi, dati per generare gli OTP) che a un certo
+punto, dopo la decifratura, sono in memoria in chiaro: la crittografia contro il man-in-the-middle qui non
+aiuta.
+
+\paragraph{Comportamento degli attaccanti (slide~3).} Le operazioni del MitM sono modellate formalmente e
+verificabili (il docente richiama ProVerif, capitolo~\ref{cap:protocolli}); gli attacchi MATE no: non esiste
+un modello formale consolidato né una verifica automatica, solo modelli parziali (attack graph, reti di
+Petri, supporto alle decisioni). Il motivo è che l'attaccante usa la propria mente per capire il codice e
+inventare strategie per aggirare le protezioni. Una tassonomia dei concetti legati agli attaccanti si sta
+costruendo empiricamente, da penetration tester professionisti e da partecipanti a una challenge aperta; gli
+LLM sembravano un buon modo per modellarli, ma finora falliscono. Di conseguenza non si può dire con
+precisione quanto un software resista, come invece si fa con la lunghezza di una chiave.
+
+\paragraph{Least resistance path (slide~4--6).} Il software è spesso disponibile per più piattaforme e gli
+attaccanti partono dalla più vulnerabile, di solito le app mobili: lì le protezioni devono girare anche su
+dispositivi poco potenti, e un'unica versione è di solito tarata sui dispositivi più deboli. Il docente cita
+i servizi di streaming, che sui dispositivi meno protetti forniscono solo la qualità bassa. Sui dispositivi
+mobili gli strumenti sono meno numerosi, ma non è un vero ostacolo: con schede di sviluppo che emulano il
+telefono collegate a un computer si usano tutti gli strumenti desktop. La slide~5 mostra un vecchio ambiente
+di attacco (di un progetto con l'Università di Gand, secondo il docente concluso circa otto anni fa): schede
+di sviluppo, debugger hardware JTAG (breakpoint che non toccano il software), FPGA sampler, oscilloscopio per
+leggere i dati sui bus, strumenti software di analisi. L'ambiente moderno (slide~6), commenta il docente, è
+spesso un'interfaccia web verso un LLM, ma per gli attacchi side channel alla crittografia servono ancora gli
+strumenti fisici, comunque alla portata del cybercrime.
+
+\paragraph{Perché servono protezioni diverse.} Le mitigazioni viste per il buffer overflow (DEP, ASLR, stack
+canary, \rif{2026-10-28}{28/10}) servono contro un attaccante remoto che non controlla la configurazione;
+contro il MATE, che possiede il sistema operativo e può disattivarle o ricompilarlo, sono inutili. Le
+protezioni software hanno un obiettivo diverso: \textbf{non impedire} l'attacco, che prima o poi riesce, ma
+\textbf{ritardarlo} e scoraggiarlo, così che l'attaccante passi ad altro software. Esempi a voce: un nuovo
+videogioco deve resistere un paio di settimane, il periodo in cui vende la maggior parte delle copie; un
+generatore di OTP bancario deve resistere fino al prossimo aggiornamento, dopo il quale l'attaccante deve
+ricominciare. Se con l'AI il crack arriva prima, il difensore perde.
+
+\section{Domande aperte e punti da verificare}
+\begin{verifica}
+\begin{itemize}
+  \item Avviso sul calendario: la trascrizione dice che le parti di ``CF assessment'' sono state tolte e
+        ``saranno programmate dopo le parti individuali''; il senso preciso (valutazione orale delle
+        challenge? dopo quali parti?) è da verificare sul calendario aggiornato.
+  \item ``my part will just start tomorrow after the lab'': si interpreta come l'apertura delle challenge della
+        parte del Prof.~Basile il 26/11, dopo il laboratorio.
+  \item Il docente cita un ``Cyber Monday'' in cui si sarebbe parlato di software protection: evento non
+        identificato.
+  \item Dati solo a voce: Cyber Grand Challenge nel 2015 (la slide dice solo ``3rd place''), progetto di Gand
+        concluso circa otto anni fa, costo dell'attrezzatura di attacco ``qualche migliaio'' o circa 10.000
+        euro.
+  \item Il docente dice che SMT ``è noto per essere veloce'' e subito dopo ``non è esattamente veloce'': il
+        punto è che risolvere può richiedere molto tempo, ma Z3 è disponibile gratuitamente.
+  \item Le slide~8--11 (economia degli attacchi MATE) sono solo anticipate a voce: vengono spiegate nella
+        \rif{2026-12-02}{lezione del 02/12}. La lezione si ferma dopo la slide~6 di \emph{\_06}.
+\end{itemize}
+\end{verifica}

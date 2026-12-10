@@ -1,0 +1,188 @@
+% =====================================================================
+\lezione{29/09/2026}{LTS prodotto dell'ATM, logica proposizionale e dei predicati, sistemi formali}
+  {Prof.~Riccardo Sisto}
+  {modello operazionale di un ATM come LTS; costruzione dell'LTS prodotto; state explosion;
+   specifiche descrittive; logica proposizionale (sintassi, interpretazione, tautologie, satisfiability
+   e validity); logica dei predicati; sistemi formali, assiomi e regole d'inferenza; proof e theorem;
+   proprietà temporali}
+\label{lez:2026-09-29}
+% =====================================================================
+
+\begin{nota}[Fonte]
+Trascrizione automatica della registrazione, revisionata. Slide di riferimento:
+\emph{03-FormalSpecification}, slide~17--41; in chiusura il docente anticipa a voce il contenuto della
+slide~42 (tipi di temporal logic), che viene trattata nella lezione successiva.
+\end{nota}
+
+\section{Sintesi}
+Si riprende il discorso sui modelli formali iniziato in virtual classroom (\rif{2026-09-24}{24/09}). Un
+esempio guidato (un ATM semplificato) mostra come modellare processi concorrenti con LTS e come
+costruire l'\textbf{LTS prodotto}, da cui nasce il problema della \textbf{state explosion}. Si passa poi
+all'approccio \textbf{descrittivo}: logica proposizionale e dei predicati, con la semantica data per
+\emph{interpretazione}, i concetti di \textbf{satisfiability} e \textbf{validity}, e la semantica
+alternativa data da un \textbf{sistema formale} (assiomi, regole d'inferenza, proof, theorem). Questi
+concetti preparano le due tecniche di verifica (SMT/model checking e theorem proving). La lezione si
+chiude motivando le proprietà temporali. Teoria nei capitoli~\ref{cap:formal-spec}
+e~\ref{cap:formal-verif}.
+
+\section{Avvisi pratici}
+\begin{itemize}
+  \item Mercoledì 30/09 \textbf{doppia lezione}: la prima parte con il Prof.~Sisto, la seconda con il
+        Prof.~Basile, introduttiva al laboratorio di giovedì e della settimana successiva
+        (\rif{2026-09-30}{30/09}).
+\end{itemize}
+
+\begin{esame}[indicazioni del docente]
+\begin{itemize}
+  \item Dell'LTS prodotto conta \textbf{saper costruire il modello} di un sistema concorrente; la
+        gestione della state explosion verrà vista con le tecniche di verifica.
+  \item Le definizioni di \textbf{satisfiability} e \textbf{validity} vanno capite bene: una delle
+        tecniche di verifica formale (\en{Satisfiability Modulo Theories}) si basa proprio sulla
+        satisfiability.
+  \item I concetti di \textbf{proof} e \textbf{theorem} servono per capire i \en{theorem prover}.
+\end{itemize}
+\end{esame}
+
+\section{Contenuti}
+
+\subsection{L'ATM come LTS}
+Il sistema (non solo software) è fatto di componenti concorrenti e asincroni: utente, card reader,
+display, dispenser e il controller che gestisce il tutto. Le interazioni sono eventi o comandi
+scambiati fra processi (slide~18): \code{er} (enable reader, dal controller al reader), \code{ic}/\code{tc}
+(insert/take card, dall'utente), \code{cl} (card locked), \code{ec} (eject card), \code{rc(x)} (il
+controller legge il dato $x$ dalla carta: evento parametrico), \code{d(x)} (comando al display), \code{sc}
+(stored card). L'utente, che dal punto di vista della sicurezza è l'attaccante, non è vincolato: il suo
+modello ha un solo stato in cui \code{ic} e \code{tc} sono sempre possibili (purché il reader li consenta).
+Anche il display è banale (il suo ``stato'' è solo l'ultimo $x$ mostrato).
+
+\begin{esempio}[LTS di card reader e controller, slide~19]
+\textbf{Card reader}: 0~D (disabled) $\xrightarrow{er}$ 1~E (enabled) $\xrightarrow{ic}$ 2~I (card
+inserted), da cui \code{tc} riporta a~1 oppure \code{cl} porta a 3~L (card locked). Solo in~3 sono
+possibili le letture \code{rc(x)}; con \code{ec} si va a 4~J (card ejected): se l'utente prende la carta si
+torna a~0, altrimenti un \code{timeout} (evento interno) porta a 5~S (storing card) e \code{sc} riporta a~0.
+\textbf{Controller}: 0 $\xrightarrow{er}$ 1 $\xrightarrow{cl}$ 2 $\xrightarrow{rc(x)}$ 3; se $x$ è valido
+va in~4 (il seguito non è mostrato, ma prima o poi torna a~0), altrimenti in~5, poi \code{d(err)},
+\code{ec} e infine \code{d(home)} riporta a~0. Il modello è astratto: solo gli eventi che interessano.
+\end{esempio}
+
+\subsection{L'LTS prodotto e la state explosion}
+Ogni stato globale è una tupla (qui una coppia: stato del reader, stato del controller). Un processo
+può muoversi da solo, oppure due processi cambiano stato insieme quando si \textbf{sincronizzano} su un
+evento comune (per esempio \code{er}). Il docente costruisce il prodotto passo per passo (slide~20):
+da $(0,0)$ l'unico evento è \code{er}, che porta a $(1,1)$; poi \code{ic} muove solo il reader a $(2,1)$;
+da qui \code{tc} torna a $(1,1)$ mentre \code{cl} porta a $(3,2)$; \code{rc(x)} a $(3,3)$, quindi $(3,4)$ o
+$(3,5)$; \code{d(err)} a $(3,6)$, \code{ec} a $(4,7)$. Da $(4,7)$ sono possibili \code{timeout}, \code{tc} o
+\code{d(home)}, con gli stati $(5,7)$, $(0,7)$, $(4,0)$, $(5,0)$ fino al ritorno a $(0,0)$.
+
+Nel caso peggiore il numero di stati è il prodotto dei numeri di stati dei processi; le
+sincronizzazioni possono ridurlo. Con molti processi concorrenti il numero di stati tende a
+esplodere (\textbf{state explosion}, slide~21): servono strategie per gestirla, discusse con la verifica.
+
+\subsection{Specifiche descrittive}
+L'altro approccio alla specifica formale è quello \textbf{descrittivo} (dichiarativo), usato
+soprattutto per i requisiti: una proprietà si esprime con una formula logica (slide~22). La logica
+proposizionale è la base; la logica dei predicati e le temporal logic la estendono.
+
+\subsection{Logica proposizionale}
+Senza dati, solo \textbf{atomic proposition} (come variabili booleane) combinate con gli operatori.
+Una logica ha una \textbf{sintassi} e una \textbf{semantica}. Sintassi minima (slide~23): una formula è
+un'atomic proposition $P, Q, R, \dots$, oppure $\neg f$, $f_1 \lor f_2$, $(f)$. Gli altri operatori
+sono derivati: $f_1 \land f_2 \equiv \neg((\neg f_1) \lor (\neg f_2))$, $f_1 \Rightarrow f_2 \equiv
+(\neg f_1) \lor f_2$, $f_1 \Leftrightarrow f_2 \equiv (f_1 \Rightarrow f_2) \land (f_2 \Rightarrow
+f_1)$. Esempio: $(P \land \neg Q) \Rightarrow \neg R$.
+
+La semantica (\textbf{interpretazione}) ha due parti (slide~25): l'interpretazione delle atomic
+proposition, una funzione $I: AP \to \{F,T\}$ che dipende dal sistema modellato, e quella degli
+operatori, standard, data dalle tabelle di verità di $\neg$ e $\lor$. Si scrive $I \models f$ per dire
+che $f$ è vera con l'interpretazione $I$. Queste formule parlano solo dello stato \emph{corrente}, non di
+passato o futuro.
+
+\begin{esempio}[proprietà dell'ATM, slide~24--27]
+Con $CR_i$ = ``il card reader è nello stato $i$'' e $C_j$ = ``il controller è nello stato $j$'':
+$CR_0 \Rightarrow \neg CR_1 \land \dots \land \neg CR_5$; \ $(C_3 \lor C_5 \lor C_6) \Rightarrow CR_3$;
+\ $C_2 \Rightarrow CR_3$; \ $CR_0 \Rightarrow C_0$. Con $I_1$ (vere solo $CR_0$ e $C_0$, lo stato
+iniziale) sono tutte vere; le due centrali lo sono banalmente perché la premessa è falsa (``il falso
+implica qualunque cosa''). Con $I_2$ ($CR_0$ e $C_7$ vere) le prime tre restano vere ma $I_2
+\not\models CR_0 \Rightarrow C_0$.
+\end{esempio}
+
+\begin{definizione}[tautologia, contraddizione, satisfiability, validity]
+Una \textbf{tautologia} è vera per ogni interpretazione delle AP (es.\ $Q \Rightarrow (P \Rightarrow
+Q)$, $P \lor \neg P$); una \textbf{contraddizione} è sempre falsa (es.\ $P \land \neg P$). Una formula
+è \textbf{satisfiable} se è vera per almeno un'interpretazione (cioè non è una contraddizione),
+\textbf{valid} se è vera per tutte (cioè è una tautologia). Dualità: $f$ è valida $\Leftrightarrow$
+$\neg f$ non è soddisfacibile.
+\end{definizione}
+
+\subsection{Logica dei predicati}
+Estensione della proposizionale (è la logica della matematica): le AP diventano \textbf{predicati}
+(funzioni dai dati ai booleani) e compaiono costanti, variabili, funzioni, relazioni e i quantificatori
+$\forall$, $\exists$ (slide~30). Esempio: $\forall k.\ ((1 \le k \le n) \Rightarrow (v(k) < v(k+1)))$,
+con $1$ costante, $k$ e $n$ variabili, $v$ e $+$ funzioni, $\le$ e $<$ relazioni. Serve, per esempio,
+a specificare in modo dichiarativo un programma trasformazionale come relazione fra input e output
+($y = x \cdot x$).
+
+Sintassi minima (slide~31): i \textbf{term} (dati) sono costanti, variabili, $f(\text{term},\dots)$ o
+term fra parentesi; una \textbf{atomic formula} è $A(\text{term},\dots)$ con $A$ predicato; le formule
+si combinano con $\neg$, $\lor$, $\forall x.$ e parentesi. $\exists$ è derivato:
+$(\exists x) f \equiv \neg(\forall x.\ (\neg f))$. Una variabile è \textbf{free} se non è introdotta da
+un quantificatore ($n$ nell'esempio), \textbf{bound} altrimenti ($k$).
+
+L'interpretazione (slide~33--34) si basa su un \textbf{dominio} $D$ dei valori dei term e su funzioni
+che mappano costanti in $D$, funzioni in $\mathrm{fun}(D)$, predicati in $\mathrm{rel}(D)$; i
+connettivi sono interpretati come nella proposizionale; $\forall x.\ f$ è vera se $f$ è vera per ogni
+sostituzione di $x$. Una formula chiusa ha valore $T$ o $F$; una formula aperta con $n$ variabili libere
+viene mappata su una relazione su $D^n$. Con il dominio degli interi, l'interpretazione usuale di $1$,
+$\le$, $<$, $+$ e $v(i)=i$, la formula d'esempio è vera; con una $v$ non monotona crescente può essere falsa.
+
+\subsection{Sistemi formali, proof e theorem}
+Nella logica dei predicati non si può dare un'interpretazione enumerando i valori su domini infiniti
+(interi, reali): serve una rappresentazione finita e compatta. Un \textbf{sistema formale} (o
+\en{theory}, slide~35) è fatto di un \textbf{linguaggio formale} (alfabeto e formule ben formate:
+``che formule posso scrivere?'') e di un \textbf{apparato deduttivo} (``come do un valore di verità?''):
+\textbf{assiomi}, veri per definizione, e \textbf{regole d'inferenza}, che dicono che una formula è
+conseguenza diretta di altre (premesse sopra, conseguenza sotto).
+
+\begin{esempio}[sistema di \L{}ukasiewicz e prova di $P \Rightarrow P$, slide~36--38]
+Operatori primitivi $\Rightarrow$ e $\neg$; assiomi
+A1) $f_1 \Rightarrow (f_2 \Rightarrow f_1)$;
+A2) $(f_1 \Rightarrow (f_2 \Rightarrow f_3)) \Rightarrow ((f_1 \Rightarrow f_2) \Rightarrow (f_1 \Rightarrow f_3))$;
+A3) $(\neg f_2 \Rightarrow \neg f_1) \Rightarrow (f_1 \Rightarrow f_2)$;
+unica regola il \en{modus ponens}: da $f_1$ e $f_1 \Rightarrow f_2$ si deduce $f_2$. È dimostrato che
+assegna gli stessi valori di verità delle tabelle; esistono molti sistemi equivalenti. Prova: (1) A1
+con $f_1 = P$, $f_2 = Q \Rightarrow P$; (2) A2 con $f_1 = P$, $f_2 = Q \Rightarrow P$, $f_3 = P$; (3)
+$(P \Rightarrow (Q \Rightarrow P)) \Rightarrow (P \Rightarrow P)$ da 1 e 2 per modus ponens; (4) A1 con
+$f_1 = P$, $f_2 = Q$; (5) $P \Rightarrow P$ da 4 e 3 per modus ponens. Quindi $\vdash (P \Rightarrow P)$.
+\end{esempio}
+
+\begin{definizione}[proof e theorem, slide~37]
+Una \textbf{proof} è una sequenza di formule ben formate $f_1, \dots, f_n$ in cui ogni $f_i$ è un
+assioma o conseguenza diretta di formule precedenti secondo una regola d'inferenza. Un
+\textbf{theorem} è una formula per cui esiste una proof che termina con essa; si scrive $\vdash f$
+(mentre $I \models f$ indica la verità secondo un'interpretazione). Un \en{theorem prover} è uno
+strumento che cerca proof in un sistema formale.
+\end{definizione}
+
+\subsection{Proprietà temporali}
+Proposizionale e predicati descrivono fatti statici; l'esecuzione di un programma o un sistema dinamico
+richiede proprietà che dipendono dal tempo, a meno di riferirsi a un solo stato (iniziale o finale,
+slide~39). Esempi (slide~40): $x$ resta positiva per tutta l'esecuzione; in nessuna sessione dell'ATM
+(dall'inserimento della carta al ritorno alla home page) un utente ottiene denaro senza aver inserito il
+PIN corretto; un acquisto deve durare meno di 30 secondi (tempo quantitativo). Una soluzione è usare la
+logica dei predicati con una variabile tempo, es.\ $\forall t\ (x(0) > 0 \Rightarrow x(t) > 0)$
+(slide~41), ma così dimostrare teoremi diventa quasi impossibile; per questo si usano logiche
+specializzate, le \textbf{temporal logic}. Il docente anticipa che ne vedrà una basata sulla logica
+proposizionale, con tempo discreto e lineare, basata sugli stati e con modalità future (LTL,
+\rif{2026-09-30}{30/09}).
+
+\section{Domande aperte e punti da verificare}
+\begin{verifica}
+\begin{itemize}
+  \item Nella costruzione a voce dell'LTS prodotto alcune transizioni finali (fra $(4,7)$, $(5,7)$,
+        $(0,7)$, $(4,0)$, $(5,0)$ e $(0,0)$) sono descritte in modo confuso: controllare sul diagramma della
+        slide~20.
+  \item Il docente cita fra le specializzazioni della logica dei predicati le ``first-order logics''
+        (slide~22: ``I order logics''); la slide chiama però ``I order logic'' anche la logica dei predicati
+        stessa: chiarire la distinzione.
+\end{itemize}
+\end{verifica}

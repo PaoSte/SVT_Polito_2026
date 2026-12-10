@@ -1,0 +1,382 @@
+% =====================================================================
+\lezione{24/11/2026}{Tracing e fuzzing: ptrace, strace, ltrace, AFL++ e continuous fuzzing}
+  {Prof.~Cataldo Basile}
+  {limiti del debugger; tracing; ptrace, tracer e tracee; uso malevolo di ptrace; strace e ltrace;
+   tracing del kernel (Ftrace, trace-cmd); fuzz testing e storia; workflow del fuzzing; seed corpus,
+   harness e oracle; usi del fuzzing; coverage come approssimazione; cosa si può fuzzare;
+   black/grey/white box; generation-based, mutational, model-based; dumb e smart; pro e contro;
+   strumenti; libFuzzer e fuzzing in-process; OSS-Fuzz; AFL++ e comandi; criteri di arresto;
+   corpus minimization; fuzzing parallelo; dizionari; continuous fuzzing}
+\label{lez:2026-11-24}
+% =====================================================================
+
+\begin{nota}[Fonte]
+Trascrizione automatica della registrazione, revisionata (circa 72 minuti). Slide di riferimento:
+\emph{\_04\_StaticAndDynamicAnalysis}, slide~44--51 (fine del deck), e \emph{\_05\_Fuzzying\_Concolic},
+slide~1--23 (numerazione delle pagine del PDF). La slide~44 (gdb cheatsheet) non è commentata: il docente
+riparte con un richiamo a voce sui debugger. Il passaggio fra i due deck avviene intorno a 14 minuti
+(00:13:36--00:14:52), dopo una breve pausa per cambiare presentazione. La data è ricavata dal nome del file
+della registrazione (\code{20261124\_lecture\_22}). Fra la \rif{2026-10-28}{28/10} e questa lezione il
+Prof.~Basile ha tenuto solo laboratori, non registrati. Alcune frasi intorno al cambio di deck sono
+frammenti ripetuti senza senso dell'ASR e sono state ignorate; ``fudzing'', ``FADS'', ``fasted'' nella
+trascrizione stanno per \en{fuzzing}.
+\end{nota}
+
+\section{Sintesi}
+Il Prof.~Basile chiude il deck sull'analisi statica e dinamica con il \textbf{tracing}, un'analisi dinamica
+meno invasiva e meno costosa del debugger: la system call \textbf{ptrace} (su cui si basano gdb e gli altri
+tracer), i suoi possibili abusi, gli strumenti \textbf{strace} (system call) e \textbf{ltrace} (chiamate a
+libreria) e, solo come cenno, i tracer del kernel (\textbf{Ftrace}, \textbf{trace-cmd}). Apre poi il deck
+\emph{\_05} sul \textbf{fuzzing}: idea, storia, workflow (seed corpus, harness, oracle, triage), usi,
+coverage come misura approssimata dell'efficacia, classificazioni (black/grey/white box;
+generation-based, mutational, model-based; dumb e smart), pro e contro. La seconda metà è dedicata
+agli strumenti, soprattutto ad \textbf{AFL++} (coverage-guided, mutational, grey box): comandi,
+log, criteri di arresto, corpus minimization, fuzzing parallelo e dizionari; chiude con il
+\textbf{continuous fuzzing} (OSS-Fuzz). Teoria nei capitoli~\ref{cap:analisi-dinamica}
+e~\ref{cap:fuzzing}; i debugger sono stati usati nel laboratorio di binary exploitation
+(capitolo~\ref{cap:lab-3}).
+
+\section{Avvisi pratici}
+\begin{itemize}
+  \item La lezione successiva (\rif{2026-11-25}{25/11}) riprende con \textbf{gcov} (coverage), poi la parte
+        su angr e l'inizio della software protection.
+  \item Lo sfruttamento delle system call (tecniche per riprendere il controllo dopo una system call e
+        aggirare altre mitigazioni) è troppo avanzato e \textbf{non sarà trattato} nel corso.
+\end{itemize}
+
+\begin{esame}[indicazioni del Prof.~Basile]
+\begin{itemize}
+  \item Non serve saper usare i tracer del kernel (Ftrace, trace-cmd): basta sapere che per analizzare il
+        kernel non si usano gdb o strumenti simili, ma una famiglia di strumenti diversa, perché il kernel
+        viene eseguito in modo diverso da un normale eseguibile.
+  \item Il docente insiste sul fatto che nel fuzzing non c'è \textbf{alcuna garanzia} di trovare bug, e che
+        un'alta coverage non garantisce l'assenza di bug.
+\end{itemize}
+\end{esame}
+
+\section{Contenuti}
+
+\subsection{Dai debugger al tracing}
+Il docente richiama i debugger, già usati negli esercizi del laboratorio: si agganciano all'eseguibile, ne
+controllano l'esecuzione, accedono a memoria e registri, si fermano in punti scelti e procedono
+un'istruzione o una funzione alla volta. Restano però \textbf{invasivi}: possono cambiare il layout della
+memoria, per cui un exploit messo a punto sotto debugger può non funzionare quando il programma viene
+eseguito direttamente dal sistema operativo (spostamenti, offset diversi; l'adattamento comunque è di
+solito facile). Richiedono inoltre molto lavoro manuale: capire il codice, scegliere dove mettere i
+breakpoint.
+
+Il \textbf{tracing} cattura il comportamento di un'applicazione durante l'esecuzione senza dover leggere il
+codice: dà una visione meno completa del debugger, ma con un investimento di tempo molto minore, e per
+alcuni compiti basta (funzioni chiamate, system call invocate).
+\begin{definizione}[tracing, slide~45]
+Tecnica di analisi dinamica che mira a capire meglio il comportamento di un sistema o programma nel modo
+meno intrusivo possibile, anche raccogliendo dati statistici; è diversa dal debugging. Strumenti citati
+nella slide: \code{ptrace}, SystemTap, trace-cmd, bpftrace, \code{strace} e \code{ltrace}.
+\end{definizione}
+
+\subsection{ptrace}
+Su Linux il tracing in user space è possibile grazie alla system call \code{ptrace()} (slide~46), che
+permette a un processo, il \textbf{tracer}, di osservare e controllare l'esecuzione di un altro, il
+\textbf{tracee} (funziona anche con i thread). Gli argomenti sono il tipo di azione richiesta
+(\code{request}), il \code{pid} del processo bersaglio, l'indirizzo in user space da cui leggere o in cui
+scrivere (\code{addr}) e un buffer di dati il cui tipo dipende dalla richiesta. Il controllo sul bersaglio è
+esteso: scrittura nella sua memoria e nei segmenti dati, scrittura nei segmenti di codice, quindi
+installazione di breakpoint e patch del codice in esecuzione. gdb usa \code{ptrace}, ed è la base della
+maggior parte dei tracer, fra cui \code{strace} e \code{ltrace}.
+
+Limite principale: ogni thread tracee può avere \textbf{un solo tracer alla volta}. Questo, anticipa il
+docente, tornerà nella software protection: esistono protezioni che agganciano all'applicazione un processo
+basato su \code{ptrace} per impedire l'uso dei debugger, ma vanno progettate con cura, perché basta togliere
+quel processo e agganciare il proprio, a meno di spostare pezzi di codice dentro il tracer.
+
+\begin{attenzione}[uso malevolo di ptrace, slide~47]
+Le funzionalità di \code{ptrace} possono essere sfruttate da un attaccante, per esempio per iniettare
+dinamicamente codice arbitrario in un processo in esecuzione. La slide cita la vulnerabilità di OpenSSH
+\code{ssh-keysign} (CVE-2011-4327), che permetteva a utenti locali di ottenere informazioni sensibili sulle
+chiavi, e il remote access trojan Pupy. Raccomandazione: in produzione \code{ptrace} va disabilitato o
+limitato, per esempio rendendo il processo non \en{dumpable} con la system call \code{prctl()} o
+restringendo gli utenti che possono usarlo con un security module (YAMA). Il docente insiste: se lo si usa
+per il debugging, non va lasciato attivo in produzione.
+\end{attenzione}
+
+\subsection{strace e ltrace}
+\textbf{strace} (slide~48) è il tracer di system call più noto, basato su \code{ptrace}: riporta le system
+call con i parametri, i segnali e, se richiesto, anche i processi figli; di norma ferma il bersaglio
+all'ingresso e all'uscita di ogni system call tracciata. È lento e molto intrusivo, quindi non adatto a
+verificare la correttezza né al debugging generale, ma utile per diagnosticare problemi al confine delle
+system call e per manomettere le system call (ritardi, fault injection); il reporting è molto buono. Per il
+docente serve soprattutto a farsi un'idea: quali file un programma legge o scrive, che cosa si potrebbe
+modificare per un attacco. Alcuni parametri utili (slide~49):
+\begin{lstlisting}[language={},numbers=none]
+-e trace=filename   solo le syscall che prendono un nome di file
+-k                  stack trace a ogni syscall
+-y / -yy            file / protocolli di rete associati ai file descriptor
+-P path             solo le syscall che accedono a path
+-C                  singole chiamate e statistiche riassuntive
+-s n                lunghezza massima delle stringhe mostrate
+-f                  segue anche i processi figli
+-i                  indirizzo dell'istruzione che invoca la syscall
+\end{lstlisting}
+
+\textbf{ltrace} (slide~50) traccia le chiamate a funzioni di libreria: basato su \code{ptrace}, mette
+breakpoint sui simboli delle funzioni e intercetta le chiamate attraverso le voci della PLT; può rallentare
+molto l'esecuzione. Opzioni: \code{-e} per limitarsi alle funzioni di certe librerie, \code{-c} per le
+statistiche aggregate. Secondo il docente è più interessante di strace per un attaccante: richiama lo
+sfruttamento della GOT (\rif{2026-10-28}{28/10}, capitolo~\ref{cap:binary}) e la ricerca delle funzioni
+della libc utili, per esempio, a trovarne l'indirizzo base per aggirare ASLR, il tutto con un solo comando.
+
+\subsection{Tracing del kernel}
+Moduli e componenti del kernel vengono eseguiti in modo diverso dai normali eseguibili, quindi servono
+tracer diversi. Il più noto è \textbf{Ftrace}, tracer interno al kernel; \textbf{trace-cmd} (slide~51) è
+l'interfaccia per configurarlo. Serve per il debugging e per l'analisi delle prestazioni delle computazioni
+fuori dallo user space; scrive file in \code{/sys/kernel/debug/tracing} (dove è montato il filesystem
+\code{tracefs}) e lavora in due fasi: raccolta degli eventi selezionati (trace point predefiniti, function
+tracing) e post-elaborazione dei dati nei buffer, salvati in un file \code{trace.dat}. Il docente commenta che
+l'analisi del kernel è un lavoro che pochi vogliono fare, che a molti giocatori di CTF non interessa e che
+con l'AI l'interesse per farla a mano è diminuito (cita, a voce, circa 900 bug trovati nel kernel da OpenAI
+con una spesa in token dell'ordine di 1,5 milioni). Con questo si chiude il deck \emph{\_04}.
+
+\subsection{Fuzz testing: idea e storia}
+Il nuovo deck (\emph{\_05}, ``Other Dynamic Analysis approaches'') tratta il fuzzing e poi l'analisi
+concolic, che completa con un approccio pratico la symbolic analysis vista con il Prof.~Sisto
+(capitolo~\ref{cap:analisi-statica}). I fuzzer sono strumenti \textbf{dual use}: servono agli sviluppatori
+per trovare bug, ma per anni gli attaccanti li hanno fatti girare ``nel tempo libero'' per trovare bug da
+trasformare in vulnerabilità; oggi, secondo il docente, analizzare codice con gli LLM è probabilmente più
+efficace.
+
+\begin{definizione}[fuzz testing, slide~3]
+Input inattesi, malformati o anche validi possono innescare bug. Il \textbf{fuzzer} genera automaticamente
+moltissimi input ed esegue ripetutamente il bersaglio; alcuni fuzzer usano un feedback dell'esecuzione (per
+esempio la coverage) per guidare i test successivi. È un'attività che consuma molta CPU, spesso per lunghi
+periodi, e deve registrare abbastanza dati da riprodurre lo scenario che ha innescato il bug. Non dà alcuna
+garanzia di assenza di bug, ma in pratica è un complemento efficace al testing tradizionale.
+\end{definizione}
+Il fuzzer si occupa anche di ``avvolgere'' l'applicazione per osservare comportamenti anomali (crash,
+segmentation fault) e di raccogliere le prove: input, punto del crash, causa. Con queste informazioni lo
+sviluppatore riproduce il bug e lo corregge, l'attaccante guarda il codice intorno in cerca di un errore
+sfruttabile.
+
+Storia (slide~4): nel 1988 Barton Miller crea il primo fuzzer, che passa stringhe casuali ai programmi; nel
+1999 l'Università di Oulu sviluppa PROTOS, che genera traffico di rete; nel 2002 Microsoft finanzia PROTOS e
+nasce Codenomicon, che produce \textbf{Defensics}, il primo vero fuzzer commerciale (ancora disponibile e
+costoso, nota il docente); nel luglio 2006 il ``month of browser bugs'': H.~D.~Moore pubblica 31 bug, 25 dei
+quali in Internet Explorer.
+
+\subsection{Workflow: seed corpus, harness, oracle}
+Il workflow (slide~5) è ripetitivo:
+\begin{enumerate}
+  \item studiare il bersaglio e il formato dei suoi input (almeno che cosa è valido e che cosa no) e come
+        gli input arrivano al codice: file, stdin, rete, harness. Lo sviluppatore conosce API e casi di
+        test; l'attaccante deve indovinare e fare reverse engineering per ricostruire i prototipi;
+  \item raccogliere o generare input di partenza (\en{seed}), anche non significativi;
+  \item ``fuzzare'' i dati secondo criteri, algoritmi o modelli e il feedback dell'esecuzione;
+  \item inviare i dati al bersaglio ed eseguirlo;
+  \item cercare ``qualcosa di strano'': crash, hang, report dei sanitizer, output sbagliati (se esiste un
+        oracle);
+  \item in caso di errore conservare l'input, riprodurlo, individuare le cause (\textbf{triage}) e
+        segnalarle; poi ripetere, finché ci sono tempo e risorse.
+\end{enumerate}
+Il docente suggerisce di provare anche con input completamente diversi da quelli attesi (un float dove si
+aspetta un intero, una stringa dove si aspetta un float), perché chi scrive il codice pensa ai casi limite
+partendo dagli input che si aspetta. Il triage è stato a lungo solo umano; oggi gli LLM aiutano formulando
+ipotesi a partire dagli input raccolti.
+
+\begin{definizione}[seed corpus, harness, oracle, slide~6]
+Il \textbf{seed corpus} è l'insieme di input (validi e non validi) da cui si parte per generare i
+successivi. L'\textbf{harness} è il codice che chiama il componente da testare e gli passa gli input
+generati, quando il bersaglio non li consuma direttamente da file, stdin o rete. L'\textbf{oracle} decide
+se un output è corretto: serve per riconoscere output inattesi (per esempio asserzioni o
+\en{differential testing} contro un'altra implementazione), mentre crash, hang e report dei sanitizer si
+riconoscono senza.
+\end{definizione}
+Esempi del docente: per una condizione ``minore di 100'' bastano tre valori (50, 100, 110) per coprirne i
+casi, mentre provare tutti i 4 miliardi di interi è uno spreco: il corpus è un buon punto di partenza, ma
+servono metodi intelligenti per generare i successivi. Come oracle, un oggetto che controlla se la somma di
+due numeri calcolata dal programma è giusta.
+
+\subsection{A che cosa serve e quanto è efficace}
+Usi (slide~7): trovare bug osservabili con crash, hang o sanitizer (gli errori di memoria si vedono meglio
+con i sanitizer, per esempio ASan, che fanno da oracle per errori di memoria e undefined behaviour; le race
+condition solo con un setup adatto, concorrenza e ThreadSanitizer), output sbagliati (con un oracle);
+\textbf{regression testing} (rieseguire gli input che hanno causato bug passati, confronto con una copia
+funzionante o un'altra implementazione); interazione con altri strumenti (debugger con breakpoint già nel
+punto del crash, memory profiler).
+
+Efficacia (slide~8): idealmente si dovrebbero provare abbastanza input da coprire tutti gli stati, ma è
+irrealizzabile perché il numero di input cresce in modo esponenziale con la dimensione. Il docente fa il
+paragone con la crittografia: 128 bit bastano contro la forza bruta, ma un input di un megabyte richiederebbe
+tempi astronomici. Si usano quindi approssimazioni: la \textbf{coverage}, cioè quali parti del programma sono
+state raggiunte. Coprire tutti i cammini del CFG sarebbe ideale, ma il CFG ottenuto staticamente è
+approssimato (puntatori, valori dinamici), per cui si usano di solito line e branch coverage; AFL++ usa un
+feedback sul control flow strumentato (\en{edge}) per decidere quali input conservare. Generare tanti input
+diversi che percorrono sempre lo stesso cammino è uno spreco.
+
+\begin{attenzione}[coverage]
+Un'alta coverage non garantisce l'assenza di bug: si può raggiungere la riga giusta senza l'input che fa
+scattare il bug. Resta comunque una buona indicazione: un programma in cui il fuzzer ha raggiunto quasi
+tutto il codice ispira più fiducia di uno in cui ne ha raggiunto poco.
+\end{attenzione}
+
+Che cosa si può fuzzare (slide~9): file testuali (JSON, HTML, configurazioni) e binari (immagini, audio,
+video, archivi); traffico di rete, con il fuzzer nel ruolo di client o di server (facile per IP, TCP, UDP,
+più complesso per protocolli L7 come HTTP o QUIC, che hanno semantica e sequenze di operazioni); input
+generici. Se manca un fuzzer adatto si può scrivere un harness che traduce i byte generati in chiamate al
+bersaglio, fuzzare un file e scrivere un convertitore, oppure, caso costoso e oggi raro secondo il docente,
+scrivere un proprio fuzzer.
+
+\subsection{Classificazioni dei fuzzer}
+Le categorie (slide~10) sono dimensioni sovrapposte, non una tassonomia rigida.
+\begin{itemize}
+  \item \textbf{In base all'informazione sul programma}: \textbf{black box} (solo input e output
+        osservabili: facile da preparare, poco efficace; è ciò a cui spesso deve ricorrere l'attaccante);
+        \textbf{white box} (semantica del programma analizzata, per esempio con esecuzione simbolica o
+        concolic; efficace ma molto costosa da preparare); \textbf{grey box} (feedback leggero, per esempio
+        strumentazione per la coverage come in AFL++, dove le informazioni sono estratte automaticamente
+        compilando con una versione modificata del compilatore). Il grey box è il compromesso più usato.
+  \item \textbf{In base a come si producono gli input}: \textbf{generation-based} (da zero, casualmente o da
+        un modello), \textbf{mutational} (partendo da seed, non necessariamente validi, e modificandoli),
+        \textbf{model-based} (guidati da una grammatica o da una descrizione del protocollo).
+  \item \textbf{In base alla conoscenza della struttura dell'input} (termini informali): \textbf{dumb}
+        (trasformazioni generiche) e \textbf{smart} (sfruttano la struttura dell'input o risultati di
+        analisi).
+\end{itemize}
+Per il docente i più usati in pratica sono i fuzzer \textbf{dumb, mutational, grey box}: buon compromesso fra
+efficacia e tempo di preparazione.
+
+Confronto dei modi di generare gli input (slide~11--12):
+\begin{itemize}
+  \item \textbf{random} (generation-based): semplice, non dipende da un corpus, ma gli input raramente
+        superano la validazione e la coverage resta superficiale; può comunque scoprire bug in codice che
+        gestisce male gli input, ed è consigliato provarlo;
+  \item \textbf{mutational}: il corpus contiene gli input conservati per il fuzzing successivo; con AFL è
+        una cartella di file. Le mutazioni non sono del tutto casuali (somme, differenze, scambi di byte,
+        inserimenti, tagli); può raggiungere buona coverage, che dipende dalla qualità dei seed. È
+        probabilmente l'approccio più usato;
+  \item \textbf{model-based}: grammatica o protocollo guidano la generazione; il modello può mancare
+        (formati proprietari) e scriverlo bene costa molto. Quando è accurato raggiunge stati profondi,
+        perché gli input superano parsing e validazione. Il docente osserva che il software cambia di
+        continuo e mantenere un modello formale aggiornato non è sostenibile, per cui lo si usa per casi
+        piccoli (alcuni moduli del kernel, stack di rete, driver).
+\end{itemize}
+
+\subsection{Pro e contro}
+Vantaggi (slide~13): trova bug, migliora il security testing, si integra nel normale ciclo di sviluppo
+(casi di test, continuous integration); lo usano anche gli attaccanti (\en{evil fuzzing}). Limiti: può non
+dare abbastanza informazioni per spiegare i bug (serve il triage, pieno di falsi positivi: molti crash non
+portano a un bug sfruttabile); richiede molte risorse e tempo; non vede comportamenti che l'oracle non
+osserva (difetti logici, fughe di informazioni senza crash, mitigati in parte da sanitizer, asserzioni,
+differential testing); non raggiunge parti di codice protette da checksum, valori magici o stati complessi.
+
+\subsection{Strumenti e infrastrutture}
+La slide~14 elenca framework open source (fra cui AFL++, libFuzzer, OSS-Fuzz, honggfuzz, Radamsa,
+abnffuzzer, fuddly, GitLab Protocol Fuzzer CE ex Peach, Microsoft OneFuzz archiviato nel 2023) e commerciali
+(Black Duck Defensics, Mayhem, beSTORM). Il docente indica AFL++ come il più importante fra gli open
+source (l'AFL originale non è più mantenuto) e Defensics fra i commerciali.
+
+Slide~15:
+\begin{itemize}
+  \item \textbf{libFuzzer}: fuzzing \textbf{in-process} e coverage-guided, chiama ripetutamente una funzione
+        bersaglio nello stesso processo; lo stesso harness si può usare con altri motori, come AFL++. È
+        ancora supportato per i bug fix ma non più sviluppato attivamente. Il docente spiega il motivo
+        dell'approccio: i fuzzer classici creano un processo, inviano un input, lo terminano e lo ricreano,
+        il che garantisce uno stato pulito ma spreca molte risorse; in-process è molto più veloce, ma lo stato
+        dopo migliaia di input può non essere pulito e il codice è più difficile da mantenere.
+  \item \textbf{OSS-Fuzz}: infrastruttura per il continuous fuzzing di progetti open source, che integra
+        motori, build, corpora e report dei crash e si collega facilmente agli ambienti GitHub/GitLab.
+  \item \textbf{AFL++}: coverage-guided su bersagli strumentati, funziona anche su binari senza sorgente
+        (QEMU, FRIDA, Unicorn).
+\end{itemize}
+
+\subsection{AFL++}
+\begin{definizione}[AFL++, slide~16]
+Fork mantenuto dell'AFL (American Fuzzy Lop) originale di Zalewski. Fuzzer \textbf{coverage-guided},
+di solito \textbf{mutation-based}, \textbf{grey box}: conserva gli input che scoprono nuovo comportamento
+(nuovi edge) e fornisce gli input via file, stdin o harness. È efficiente grazie alla strumentazione a tempo di
+compilazione (LLVM, plugin GCC) e ha modalità per bersagli senza sorgente (QEMU, FRIDA, Unicorn). Un ciclo
+evolutivo guida la ricerca: bit flip, aritmetica sui byte, inserimento e cancellazione di byte, splicing;
+per i confronti difficili usa dizionari e CmpLog (che ricorda i valori dei confronti nel programma).
+\end{definizione}
+Secondo il docente, ``coverage-guided'' significa che l'esecuzione prosegue finché la coverage cresce e
+rallenta o si ferma quando si stabilizza. La modalità Unicorn permette di fuzzare un singolo pezzo del
+programma (una funzione, un blocco) senza eseguirlo tutto, ma è più complessa da preparare. Le mutazioni sono
+``stupide'', eppure AFL è il più usato perché trova molti bug con poco lavoro umano (la slide cita Mozilla,
+VLC, kernel iOS, OpenSSL).
+
+Comandi principali (slide~17--18):
+\begin{lstlisting}[style=sh]
+afl-cc -o target target.c              # build strumentata (o afl-clang-fast, afl-clang-lto)
+afl-fuzz -i seeds -o out -- ./target @@  # @@ = nome del file di test
+afl-fuzz -i seeds -o out -- ./target     # bersaglio che legge da stdin
+afl-fuzz -C ...                          # crash exploration (seed = input che crashano)
+\end{lstlisting}
+\code{AFL\_CC} seleziona il compilatore usato dal wrapper; \code{afl-cc} a volte non compila tutto come il
+normale gcc, avverte il docente. La crash exploration muta gli input che causano crash mantenendo il crash,
+per esplorare cammini diversi e aiutare triage e valutazione dell'impatto. L'output è in \code{out/default/}
+(o \code{out/<id>/} con più istanze): \code{fuzzer\_stats} con statistiche (\code{cycles\_done},
+\code{execs\_done}, \code{corpus\_count}, \code{corpus\_found}, \code{saved\_crashes},
+\code{saved\_hangs}, che contano input e non bug distinti), e le cartelle \code{crashes/}, \code{hangs/} e
+\code{queue/} (input conservati perché hanno prodotto nuova coverage).
+
+\paragraph{Quando fermarsi (slide~19).} Idealmente dopo aver provato tutti i casi, cioè mai. In pratica:
+budget di tempo o risorse esaurito, nessuna nuova coverage o bug da molto tempo, aree interessanti ancora
+non raggiunte (da controllare con strumenti di coverage), cicli completati, stabilità, velocità. I grafici
+prodotti da \code{afl-plot out/default plots} aiutano a riconoscere il \textbf{plateau}, quando la coverage
+cresce molto lentamente. Esempi di criteri del docente: 24 ore di esecuzione, nessun bug in due settimane,
+coverage ferma da due giorni.
+
+\paragraph{Corpus minimization (slide~20).} Il corpus contiene gli input iniziali e quelli scoperti e
+conservati; AFL vi aggiunge da sé gli input interessanti, che col tempo diventano ``spazzatura''. La
+minimizzazione toglie i file che non aumentano la coverage e rallentano soltanto il fuzzing:
+\begin{lstlisting}[style=sh]
+afl-cmin -i dir -o min -- ./target @@   # dir = corpus, min = corpus minimizzato
+afl-tmin ...                            # minimizza un singolo input (es. un crash)
+\end{lstlisting}
+Un modo di lavorare: fuzzare, minimizzare, fuzzare di nuovo.
+
+\paragraph{Fuzzing parallelo (slide~21).} Ogni istanza di \code{afl-fuzz} usa un core. Lanciare istanze
+separate funziona, ma senza sincronizzazione si duplica molto lavoro (il docente lo chiama l'approccio
+ingenuo: dividere gli input e sperare che le istanze non si sovrappongano). In modalità sincronizzata le
+istanze condividono la directory di output e si scambiano gli input interessanti:
+\begin{lstlisting}[style=sh]
+afl-fuzz -i seeds -o out -M main -- ./target @@
+afl-fuzz -i seeds -o out -S sec1 -- ./target @@
+\end{lstlisting}
+Lo stato si controlla con \code{afl-whatsup}; le istanze si fermano con Ctrl-C o \code{kill}. Nota storica:
+\textbf{driller} (UC Santa Barbara) combinava AFL con un'esecuzione concolic selettiva (ripresa nella
+\rif{2026-11-25}{lezione successiva}).
+
+\paragraph{Dizionari (slide~22).} Le mutazioni di AFL++ sono soprattutto a livello di byte e ignorano il
+formato, quindi parole chiave e valori magici (tag HTML, keyword SQL, firme dei file, campi fissi
+dell'header di un PDF) sono difficili da indovinare. Un file dizionario (\code{name="value"} o solo
+\code{"value"}, anche per valori binari) si passa con \code{-x}; AFL++ può anche estrarre token in
+automatico (CmpLog, autodictionary LTO). Il docente suggerisce di ricavare candidati anche con
+\code{strings} sul binario.
+
+\subsection{Continuous fuzzing}
+Il fuzzing non è un esperimento una tantum (slide~23): le campagne vanno ripetute man mano che il software
+cambia, compilando la versione corrente, riusando un corpus utile e monitorando nuova coverage, crash e
+regressioni. Si distinguono run brevi su commit e pull request (CI fuzzing, per intercettare presto le
+regressioni) e campagne lunghe (per esplorare in profondità). Quando un bug viene corretto, il suo input va
+conservato come test di regressione. OSS-Fuzz è un esempio di infrastruttura per questo workflow;
+ClusterFuzzLite porta un approccio simile nella CI del singolo progetto. Per il docente il fuzzing deve
+diventare una parte della continuous integration: a ogni commit il sistema ricompila per il fuzzer e avvia
+una nuova istanza, senza interventi manuali.
+
+\section{Domande aperte e punti da verificare}
+\begin{verifica}
+\begin{itemize}
+  \item La slide~44 (gdb cheatsheet) non è commentata a lezione: si presume coperta dal richiamo iniziale
+        sui debugger.
+  \item Cifre dette solo a voce: circa 900 bug nel kernel trovati da OpenAI con circa 1,5 milioni (di
+        token o di spesa, non è chiaro); i tre valori di esempio 50, 100, 110 per la condizione ``minore di
+        100''.
+  \item Sulla storia del fuzzing la trascrizione è confusa (``Microsoft bought Protoss'', ``founded a separate
+        company''): si seguono le date della slide~4 (Microsoft \emph{finanzia} PROTOS nel 2002).
+  \item Il docente dice che libFuzzer ``non è più molto mantenuto'' senza saperne il motivo; la slide~15
+        precisa: supportato per i bug fix, non più sviluppato attivamente.
+  \item Il comando \code{afl-tmin} è nella slide senza argomenti: la sintassi completa non è stata mostrata.
+  \item Le slide~18 (log) e~22 (dizionari) sono state commentate solo in parte; dettagli presi dalle slide.
+  \item La lezione si ferma alla slide~23 di \emph{\_05} (continuous fuzzing); la successiva riparte da gcov
+        (slide~24).
+\end{itemize}
+\end{verifica}

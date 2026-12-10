@@ -1,0 +1,1169 @@
+% =====================================================================
+% Manuale del corso -- Capitolo: verifica dei protocolli di sicurezza e ProVerif
+% Fonti: lezioni 06/10 (parte finale), 07/10, 13/10, 14/10 (prima parte);
+%        slide 05-ProtocolVerification, 1--62; esempi del corso in proverifExamples/
+% =====================================================================
+\chapter{Verifica dei protocolli di sicurezza e ProVerif}
+\label{cap:protocolli}
+\fonti{\rif{2026-10-06}{06/10}, \rif{2026-10-07}{07/10}, \rif{2026-10-13}{13/10},
+\rif{2026-10-14}{14/10}}{05-ProtocolVerification, slide 1--62}
+
+I protocolli di sicurezza sono il caso in cui i metodi formali dei capitoli~\ref{cap:formal-spec}
+e~\ref{cap:formal-verif} hanno avuto più successo pratico: sono piccoli, ma il numero di scenari possibili
+(sessioni concorrenti, attaccante arbitrario) li rende quasi impossibili da analizzare a mano. Il capitolo parte
+dal problema (che cos'è un protocollo di sicurezza, perché è difficile verificarlo), confronta i due modi di
+modellarne l'attaccante (simbolico e computazionale) e poi presenta \textbf{ProVerif}: come funziona, il
+linguaggio con cui si descrivono i protocolli, le proprietà che si possono verificare (secrecy, correspondence,
+forward secrecy, strong secrecy, weak secret) e i limiti dell'analisi. Chiude un caso reale, Secure SOME/IP.
+Riferimenti di studio indicati nelle slide: D.~Basin, \emph{Formal Methods for Security}, CyBOK~1.1 (2021),
+cap.~4, e il manuale utente e tutorial di ProVerif.
+
+Gli esempi ProVerif citati sono quelli distribuiti dal docente (cartella \code{proverifExamples}, si eseguono con
+\code{proverif <file>}):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{File} & \textbf{Contenuto (dal \code{readme.txt} del docente)}\\
+\midrule
+\code{handshake1.pv} & protocollo di handshake con la query di secrecy\\
+\code{handshake1c.pv} & in più la query di authentication/integrity\\
+\code{handshake1ci.pv} & come il precedente, con correspondence injective\\
+\code{handshake1cie.pv} & in più le query sulla terminazione dei processi\\
+\code{handshake1fs.pv} & handshake con la query di forward secrecy\\
+\code{handshake1ss.pv} & handshake con la query di strong secrecy\\
+\code{handshake1ssw.pv} & in più la query di resistenza all'offline guessing\\
+\code{hash.pv} & protocollo di esempio soggetto a offline guessing\\
+\code{someip/} & modelli del protocollo Secure SOME/IP\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ---------------------------------------------------------------------
+\section{Protocolli di sicurezza}
+\label{sec:prot-intro}
+% ---------------------------------------------------------------------
+\begin{definizione}[protocollo di sicurezza, slide~2]
+Un \textbf{protocollo di sicurezza} serve a scambiare informazioni in modo sicuro su canali insicuri usando la
+crittografia. Obiettivi tipici: \textbf{authentication}, \textbf{key exchange}, \textbf{data integrity},
+\textbf{confidentiality}.
+\end{definizione}
+
+Un protocollo crittografico usato da un'applicazione si appoggia a due livelli: le primitive di comunicazione e le
+\textbf{primitive crittografiche}. Queste ultime non sono l'oggetto del corso: sono ben standardizzate e le loro
+implementazioni sono disponibili come librerie, per cui non capita quasi mai di doverle scrivere. Il focus è sui
+\textbf{protocolli crittografici} costruiti sopra di esse. Anche per questi esistono soluzioni standard, ma il
+docente sottolinea (\rif{2026-10-06}{06/10}) che definire un protocollo ``custom'' non è un'ipotesi remota:
+memorizzare una password come hash in un key store raggiungibile su canali non sicuri, o un meccanismo di
+aggiornamento automatico che verifica con una firma digitale ciò che scarica, sono già protocolli crittografici.
+
+\subsection{Needham-Schroeder: un attacco scoperto dopo 17 anni}
+Il protocollo di autenticazione a chiave pubblica di Needham-Schroeder (1978, slide~3) permette ad A e B di
+autenticarsi a vicenda con tre messaggi. $\{X\}_{K}$ indica $X$ cifrato con la chiave pubblica $K$; $N_A$ e $N_B$
+sono \en{nonce}, numeri freschi generati da A e da B.
+\[
+\begin{array}{lll}
+1.& A\to B: & \{A, N_A\}_{K_B}\\
+2.& B\to A: & \{N_A, N_B\}_{K_A}\\
+3.& A\to B: & \{N_B\}_{K_B}
+\end{array}
+\]
+La logica è questa: solo B può decifrare il primo messaggio e conoscere $N_A$, quindi A, vedendosi restituire $N_A$,
+crede di parlare con B; simmetricamente B si fida di A quando riceve indietro $N_B$. Il protocollo è stato
+\textbf{ritenuto sicuro per anni}.
+
+\begin{esempio}[attacco man-in-the-middle, slide~4]
+A apre, in buona fede, una sessione con E (l'attaccante, che è anche un utente legittimo con la propria coppia di
+chiavi). E riusa i messaggi di questa sessione per impersonare A presso B:
+\[
+\begin{array}{ll}
+A\to E: \{A,N_A\}_{K_E} & E\to B: \{A,N_A\}_{K_B}\\
+B\to A: \{N_A,N_B\}_{K_A} & \text{(E lo inoltra ad A senza poterlo leggere)}\\
+A\to E: \{N_B\}_{K_E} & E\to B: \{N_B\}_{K_B}
+\end{array}
+\]
+Entrambe le sessioni terminano con successo, ma B crede di parlare con A, che non ha mai aperto una sessione con
+B: l'autenticazione è violata. L'attacco è stato scoperto nel \textbf{1995} grazie ai \textbf{metodi formali}
+(model checking).
+\end{esempio}
+
+\subsection{Perché i protocolli sono difficili da verificare}
+Le sfide (slide~5):
+\begin{itemize}
+  \item protocolli \textbf{semplici} ma con \textbf{moltissimi scenari}, perché le \textbf{sessioni sono
+        concorrenti} (in Needham-Schroeder ne bastano due; altri attacchi ne richiedono tre o quattro) e gli
+        \textbf{attaccanti possono comportarsi in qualunque modo};
+  \item per questo trovare gli errori \textbf{a mano} è difficile;
+  \item oltre ai difetti logici possono esserci \textbf{bug di implementazione} che compromettono la sicurezza del
+        protocollo (non sono l'oggetto di questo capitolo: qui interessa la logica);
+  \item il \textbf{testing} da solo può non rilevare alcune vulnerabilità.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Modelli simbolici e modelli computazionali}
+\label{sec:prot-modelli}
+% ---------------------------------------------------------------------
+L'obiettivo di una \textbf{security proof} è dimostrare che \textbf{nessun attaccante ragionevole} può rompere il
+protocollo \textbf{in pratica} (slide~6). Servono quindi due definizioni formali: che cos'è un attaccante
+ragionevole (se gli si concede tutto, per esempio un brute force istantaneo sulle chiavi, qualunque protocollo è
+rotto) e che cosa significa ``rompere in pratica''. Le due risposte possibili danno i due approcci:
+\textbf{modelli simbolici} (alto livello) e \textbf{modelli computazionali} (più a basso livello, più accurati ma
+più difficili).
+
+\subsection{Il modello simbolico di Dolev-Yao}
+\begin{definizione}[modello Dolev-Yao, slide~7]
+\begin{itemize}
+  \item I dati sono \textbf{tipi di dato astratti}: termini simbolici (una chiave, un nonce, un messaggio sono
+        solo simboli).
+  \item Le operazioni crittografiche sono \textbf{operatori algebrici} con proprietà ideali (\en{perfect
+        cryptography}), per esempio $\mathit{decrypt}(\mathit{encrypt}(M,K),K)=M$.
+  \item L'attaccante può \textbf{leggere, cancellare, sostituire e inserire} messaggi; può \textbf{costruire
+        messaggi} a partire dalla conoscenza corrente; può \textbf{eseguire le operazioni crittografiche}.
+  \item L'attaccante \textbf{non} può indovinare segreti né acquisire \textbf{conoscenza parziale}.
+\end{itemize}
+Si dimostra che, sotto queste ipotesi, gli attacchi sono \textbf{impossibili}.
+\end{definizione}
+
+``Perfect cryptography'' significa che l'unico modo di ottenere $M$ dal ciphertext è decifrarlo con la chiave
+giusta; ``niente conoscenza parziale'' significa che un dato è noto per intero o ignoto, senza vie di mezzo. La
+conoscenza dell'attaccante cresce con i messaggi che osserva sul canale (\rif{2026-10-06}{06/10}).
+
+Nei modelli Dolev-Yao la verifica si può fare \textbf{automaticamente} per le proprietà standard (secrecy,
+authentication, data integrity), con entrambi gli approcci del capitolo~\ref{cap:formal-verif} (slide~8):
+\begin{itemize}
+  \item \textbf{model checking}: ricerca di possibili attacchi;
+  \item \textbf{automated theorem proving}: ricerca di dimostrazioni formali di correttezza.
+\end{itemize}
+
+\subsection{Il modello computazionale}
+\begin{definizione}[modello computazionale, slide~9]
+\begin{itemize}
+  \item I dati sono \textbf{bit string}; le primitive crittografiche sono \textbf{algoritmi}.
+  \item L'attaccante è un \textbf{qualunque algoritmo in tempo polinomiale}.
+  \item Le run del protocollo sono modellate in modo \textbf{probabilistico}: nulla è impossibile, ma alcune
+        operazioni riescono solo con probabilità \textbf{trascurabile} (\en{negligible}).
+\end{itemize}
+Si dimostra che \textbf{non esiste} un attaccante che in tempo polinomiale raggiunga un dato obiettivo con
+probabilità non trascurabile.
+\end{definizione}
+
+Le dimostrazioni si basano in genere su \en{complexity-theoretic reductions} (slide~10): ``se esiste un attaccante
+polinomiale con probabilità di successo non trascurabile, allora esiste un algoritmo che risolve in tempo
+polinomiale, con probabilità non trascurabile, un problema computazionale difficile''. Poiché si assume che un tale
+algoritmo non esista, si conclude per assurdo che non esiste nemmeno l'attaccante. Automatizzarle è difficile, ma
+esistono già prover automatici basati sulla teoria dei giochi; il docente cita \textbf{CryptoVerify}
+(\rif{2026-10-06}{06/10}).
+
+\subsection{Che cosa resta fuori}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{X c c}
+\toprule
+\textbf{Difetto} & \textbf{Simbolico (Dolev-Yao)} & \textbf{Computazionale}\\
+\midrule
+Difetti logici (es.\ Needham-Schroeder) & modellati & modellati\\
+Difetti legati al crittosistema & \textbf{non} modellati & modellati\\
+Side channel (es.\ timing) & \textbf{non} modellati & \textbf{non} modellati\\
+\midrule
+Automazione & automatica per le proprietà standard & difficile, ma esistono prover\\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slide~8 e~10.) I side channel restano fuori in entrambi i casi perché danno all'attaccante proprio una conoscenza
+parziale; i bug di implementazione, secondo il docente, restano fuori da tutti e due. L'approccio computazionale è
+più accurato, ma gli strumenti hanno ancora prestazioni limitate, mentre quelli simbolici si applicano tipicamente a
+qualunque protocollo reale (\rif{2026-10-06}{06/10}). Il resto del capitolo usa il modello simbolico.
+
+% ---------------------------------------------------------------------
+\section{ProVerif: che cos'è e come funziona}
+\label{sec:prot-proverif}
+% ---------------------------------------------------------------------
+\begin{definizione}[ProVerif, slide~11]
+\textbf{ProVerif} è il theorem prover automatico allo stato dell'arte per protocolli di sicurezza in modello
+\textbf{Dolev-Yao}, sviluppato da Bruno Blanchet (ENS, Parigi), open source
+(\url{https://prosecco.gforge.inria.fr/personal/bblanche/proverif/}).
+\begin{itemize}
+  \item Il modello del protocollo si scrive in un \textbf{process calculus} (un formalismo simile a un linguaggio di
+        programmazione per descrivere un transition system) e viene tradotto in un \textbf{logic program}.
+  \item L'analisi è un algoritmo automatico basato sulla \textbf{resolution}.
+  \item Gestisce un numero \textbf{illimitato di sessioni} (modelli a infiniti stati).
+\end{itemize}
+\end{definizione}
+
+È l'applicazione diretta del logic programming con Horn clauses visto nel capitolo~\ref{cap:formal-verif}, ma su
+logica dei predicati: il problema \textbf{non è decidibile}, come in generale le domande di verifica sui protocolli
+con sessioni illimitate e un attaccante che costruisce messaggi di complessità arbitraria. ProVerif risponde nella
+grande maggioranza dei casi, ma non sempre (\rif{2026-10-07}{07/10}).
+
+\subsection{Dal modello al risultato}
+Lo schema di funzionamento (slide~12):
+\begin{enumerate}
+  \item input: un modello in \textbf{extended pi-calculus} (tipato o non tipato) e le \textbf{security properties},
+        espresse come \en{queries};
+  \item \textbf{traduzione} in \textbf{Horn clauses} e \en{derivability queries};
+  \item \textbf{resolution}, con tre esiti possibili.
+\end{enumerate}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Esito della resolution} & \textbf{Conclusione}\\
+\midrule
+Proprietà dimostrata & la proprietà è \textbf{vera} (la proof esiste; ProVerif la costruisce ma di default non la
+  mostra)\\
+Proprietà non dimostrabile & parte l'\textbf{attack reconstruction}: o trova un \textbf{attacco} (potenziale),
+  o \textbf{nessun attacco trovato}, e allora non si sa nulla\\
+L'analisi non termina & nessuna informazione; ProVerif non ha un limite di tempo e va fermato a mano\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Gli ultimi due casi sono rari: di norma la proprietà viene dimostrata oppure si trova un attacco, ed è questo che
+rende lo strumento utile nella pratica. Quando capitano dipendono spesso da come sono scritti i processi e si
+risolvono riformulando il modello (\rif{2026-10-07}{07/10}).
+
+\subsection{Attack reconstruction}
+\begin{definizione}[attack reconstruction, slide~13]
+Se la resolution termina senza trovare una proof, ProVerif esegue una \textbf{state exploration} per cercare un
+attacco, cioè un controesempio. Questa ricerca:
+\begin{itemize}
+  \item può dare \textbf{falsi attacchi} (sezione~\ref{sec:prot-approssimazione});
+  \item \textbf{non è esaustiva}: se non trova attacchi, un attacco può comunque esistere.
+\end{itemize}
+\end{definizione}
+
+È la componente ``da model checker'' di uno strumento che per il resto fa theorem proving: la ricerca è guidata dalla
+derivazione ottenuta nella resolution. Non può essere esaustiva perché il modello ha infiniti stati, il limite
+generale della state exploration visto nella sezione~\ref{sec:fv-limiti}.
+
+\begin{esame}[sottolineato in aula, \rif{2026-10-07}{07/10}]
+Conoscere i possibili esiti di un'analisi ProVerif e che cosa si può concludere da ciascuno. In particolare ProVerif
+può segnalare \textbf{falsi attacchi}: la traduzione in Horn clauses è \textbf{sound ma non complete}, quindi ogni
+attacco riportato va controllato (il caso è comunque raro).
+\end{esame}
+
+% ---------------------------------------------------------------------
+\section{Il linguaggio: extended pi-calculus}
+\label{sec:prot-picalc}
+% ---------------------------------------------------------------------
+I protocolli si possono specificare in due modi (slide~14): direttamente con le \textbf{Horn clauses} (basso
+livello, solo per esperti) oppure con l'\textbf{extended pi-calculus}, tipato o non tipato, che ProVerif traduce
+internamente in Horn clauses. Ogni processo in pi-calculus modella un \textbf{attore} (ruolo) del protocollo.
+
+\begin{attenzione}[l'attaccante non si modella]
+Si descrivono solo gli \textbf{attori onesti}, che si comportano secondo il protocollo. L'attaccante \textbf{non va
+modellato}: può comportarsi in qualunque modo, e ProVerif lo considera implicitamente.
+\end{attenzione}
+
+\subsection{Termini}
+\begin{definizione}[termini del pi-calculus non tipato, slide~15]
+\[
+\begin{array}{rcll}
+M,N & ::= & x,y,z & \text{variabili}\\
+ & \mid & a,b,c,k & \text{names}\\
+ & \mid & f(M_1,\dots,M_n) & \text{constructor application}\\
+ & \mid & (M_1,\dots,M_n) & \text{tuple}
+\end{array}
+\]
+\end{definizione}
+I \textbf{names} sono costanti; i \textbf{constructor} sono funzioni che \textbf{non falliscono mai}: applicati a
+qualunque argomento producono un termine. La tupla è l'unica funzione predefinita; tutte le altre si dichiarano.
+
+\subsection{Processi}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Processo} & \textbf{Significato}\\
+\midrule
+\code{out(M,N); P} & invia $N$ sul canale $M$ (anche il canale è un termine), poi prosegue con $P$\\
+\code{in(M,x); P} & riceve dal canale $M$ nella variabile $x$\\
+\code{0} & \en{nil}: il processo termina\\
+\code{P|Q} & composizione parallela\\
+\code{!P} & \en{replication}: un numero illimitato di copie di $P$ in parallelo\\
+\code{new a; P} & crea un name ristretto nuovo (\en{restricted data})\\
+\code{let x=g(M1,...,Mn) in P [else Q]} & applicazione del destructor $g$\\
+\code{if M = N then P [else Q]} & test di uguaglianza\\
+\code{let x=M in P} & assegnamento\\
+\code{event(M); P} & evento\\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slide~16.) Alcune precisazioni date in aula (\rif{2026-10-07}{07/10}):
+\begin{itemize}
+  \item i processi comunicano \textbf{solo tramite canali}, con input e output sincroni: non c'è memoria condivisa;
+  \item \code{!P} è come un ciclo che fa fork all'infinito: rappresenta un numero illimitato di \textbf{sessioni
+        parallele} di un ruolo;
+  \item \code{new a} introduce un name che prima non esisteva, noto solo localmente: è il modo di modellare, per
+        esempio, un numero casuale o una chiave fresca. Le costanti che esistono prima del protocollo si dichiarano
+        a parte;
+  \item i \textbf{destructor}, a differenza dei constructor, \textbf{possono fallire}: se l'applicazione riesce il
+        risultato va in $x$ (visibile in $P$) e si prosegue con $P$; se fallisce si esegue il ramo \code{else} o, se
+        manca, il processo si \textbf{ferma}. Fermarsi è ciò che fa normalmente un protocollo che riceve qualcosa
+        di inatteso (la sessione viene abortita); con \code{else} si può modellare un recupero;
+  \item gli \textbf{eventi} segnano che un processo ha raggiunto un certo punto con certi dati; non hanno effetto
+        sull'esecuzione e servono a esprimere proprietà (sezione~\ref{sec:prot-correspondence}).
+\end{itemize}
+
+\subsection{Semantica formale}
+L'evoluzione dei processi è definita in modo \textbf{operazionale} da un transition system i cui \textbf{stati sono
+processi} (slide~17). Esempio: lo stato
+\begin{lstlisting}[language={},numbers=none]
+(in(c,x); out(c,enc(x,k)); 0) | (out(c,a); in(c,y); ...)
+\end{lstlisting}
+può evolvere, sincronizzando l'output e l'input sul canale \code{c}, nello stato
+\begin{lstlisting}[language={},numbers=none]
+(out(c,enc(a,k)); 0) | (in(c,y); ...)
+\end{lstlisting}
+in cui \code{a} ha preso il posto di \code{x}. L'applicazione dei destructor è definita da \textbf{rewrite rule}.
+Il legame con il capitolo~\ref{cap:formal-spec} è diretto: il pi-calculus è un modo compatto di descrivere un
+transition system, e una run del protocollo (una \en{trace}) è una sequenza di passi di questo tipo.
+
+% ---------------------------------------------------------------------
+\section{Primitive crittografiche: constructor e destructor}
+\label{sec:prot-primitive}
+% ---------------------------------------------------------------------
+I destructor e le loro rewrite rule servono a definire le proprietà \textbf{ideali} delle primitive crittografiche e
+di manipolazione dei dati (slide~18). Per ogni modo in cui un destructor può riuscire si scrive una regola; ogni
+applicazione che non corrisponde a nessuna regola \textbf{fallisce}.
+
+\begin{esempio}[shared-key encryption, slide~18]
+Constructor \code{senc(x,y)}: cifra $x$ con la chiave $y$. Destructor \code{sdec(x,y)}: decifra $x$ con la chiave
+$y$. Una sola regola: $\mathit{sdec}(\mathit{senc}(x,y),y)\to x$. In sintassi ProVerif (\code{/2} è l'arità):
+\begin{lstlisting}[language={},numbers=none]
+fun senc/2.
+reduc sdec(senc(x,y),y) = x.
+\end{lstlisting}
+Decifrare con la chiave sbagliata fallisce. Il docente osserva che è un'astrazione ragionevole: nella realtà si
+otterrebbe un risultato, ma la ridondanza del messaggio permette di accorgersi che è spazzatura
+(\rif{2026-10-07}{07/10}).
+\end{esempio}
+
+\begin{esempio}[public-key encryption, slide~19]
+Constructor: \code{penc(x,y)} cifra $x$ con la chiave pubblica $y$; \code{pk(x)} e \code{sk(x)} restituiscono la
+chiave pubblica e quella segreta del key pair (\en{key material}) $x$, che sono quindi corrispondenti per
+costruzione. Destructor: \code{pdec(x,y)} decifra $x$ con la chiave segreta $y$. Regola:
+$\mathit{pdec}(\mathit{penc}(x,\mathit{pk}(y)),\mathit{sk}(y))\to x$.
+\begin{lstlisting}[language={},numbers=none]
+fun penc/2.
+fun pk/1.
+fun sk/1.
+reduc pdec(penc(x,pk(y)),sk(y)) = x.
+\end{lstlisting}
+\end{esempio}
+
+\begin{esempio}[digital signature, slide~20--21]
+Constructor: \code{sign(x,y)} firma $x$ con la chiave privata $y$ (il termine firmato contiene anche il messaggio);
+\code{pk} e \code{sk} come sopra. Due destructor:
+\begin{itemize}
+  \item \code{getmess(x)} estrae il messaggio dalla firma, senza bisogno di chiavi:
+        $\mathit{getmess}(\mathit{sign}(x,\mathit{sk}(y)))\to x$;
+  \item \code{checksign(x,y)} verifica la firma $x$ con la chiave pubblica $y$ e restituisce solo la conferma:
+        $\mathit{checksign}(\mathit{sign}(x,\mathit{sk}(y)),\mathit{pk}(y))\to \mathit{ok}$.
+\end{itemize}
+\begin{lstlisting}[language={},numbers=none]
+fun ok/0.
+fun sign/2.
+reduc getmess(sign(m,sk(k))) = m.
+reduc checksign(sign(m,sk(k)), pk(k)) = ok.
+\end{lstlisting}
+La costante \code{ok} si dichiara come constructor senza argomenti.
+\end{esempio}
+
+\begin{esempio}[crypto hashing, slide~22]
+\code{hash(x)} calcola l'hash di $x$: è un constructor \textbf{senza destructor} né rewrite rule, perché l'hash non
+si può invertire. In ProVerif: \code{fun hash/1.}
+\end{esempio}
+
+Discutendo l'hash in aula (\rif{2026-10-07}{07/10}) emerge che anche la \textbf{collision resistance} è implicita
+nel modello: due termini scritti in modo diverso sono diversi se nessuna \en{equation} li dichiara uguali, quindi
+$\mathit{hash}(a)\neq\mathit{hash}(b)$. ProVerif ammette anche equation (utili, per esempio, per le proprietà
+dello XOR). Ciò che non si vede è l'efficienza computazionale, perché il modello non è computazionale.
+
+% ---------------------------------------------------------------------
+\section{Il pi-calculus tipato}
+\label{sec:prot-tipato}
+% ---------------------------------------------------------------------
+\subsection{Tipi o non tipi}
+Nella versione tipata (slide~24) i termini hanno un tipo:
+\begin{itemize}
+  \item tipi predefiniti: \code{bitstring}, \code{channel}, \code{bool} (con i name predefiniti \code{true} e
+        \code{false}), \code{time};
+  \item tipi definiti dall'utente, per esempio \code{type key.} (definisce un nuovo tipo di nome \code{key});
+  \item names e variabili vanno dichiarati con il tipo. I \textbf{free names} sono \textbf{pubblici} per default,
+        ma si possono rendere privati:
+\end{itemize}
+\begin{lstlisting}[language={},numbers=none]
+free c:channel.
+free s:bitstring [private].
+\end{lstlisting}
+
+Il vantaggio è il \textbf{type checking}: errori come una funzione chiamata con argomenti del tipo sbagliato sono
+segnalati subito, e questo aiuta molto nel debug. Lo svantaggio, spiegato dal docente (\rif{2026-10-07}{07/10}): alcuni
+attacchi reali si basano sulla \textbf{type confusion}, cioè sull'usare una bit string come se fosse di un altro
+tipo. ProVerif li trova solo con il linguaggio \textbf{non tipato}, dove ogni termine può comparire in qualunque
+contesto; nel modello tipato un dato del tipo sbagliato fa fermare il processo e l'attacco sfugge. In laboratorio si
+usa solo la versione tipata.
+
+\subsection{Dichiarazioni di constructor e destructor}
+Constructor e destructor dichiarano i tipi degli argomenti e del risultato; le variabili delle rewrite rule si
+dichiarano con \code{forall} (slide~25--28). ProVerif assegna il tipo \code{bitstring} a \textbf{tutte le tuple},
+qualunque sia il tipo degli elementi.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Primitiva} & \textbf{Versione tipata}\\
+\midrule
+Shared-key & \code{type key.} \quad \code{fun senc(bitstring, key): bitstring.}\newline
+  \code{reduc forall m:bitstring, k:key; sdec(senc(m,k),k) = m.}\\
+Public-key & \code{type pkey.} \code{type skey.} \code{type keymat.}\newline
+  \code{fun penc(bitstring, pkey): bitstring.}\newline
+  \code{fun pk(keymat): pkey.} \quad \code{fun sk(keymat): skey.}\newline
+  \code{reduc forall x:bitstring, y:keymat; pdec(penc(x,pk(y)),sk(y)) = x.}\\
+Signature & \code{type result.} \quad \code{fun ok():result.} \quad \code{fun sign(bitstring, skey): bitstring.}\newline
+  \code{reduc forall m:bitstring, y:keymat; getmess(sign(m,sk(y))) = m.}\newline
+  \code{reduc forall m:bitstring, y:keymat; checksign(sign(m,sk(y)), pk(y)) = ok().}\\
+Hash & \code{fun hash(bitstring): bitstring.}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+I nomi dei tipi si scelgono liberamente. Negli esempi del corso (\code{handshake1.pv}) la cifratura simmetrica usa
+\code{bitstring} anche per la chiave: \code{fun senc(bitstring, bitstring): bitstring.}
+
+\subsection{Processi tipati}
+Rispetto alla sintassi non tipata cambiano alcuni costrutti (slide~29):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Processo} & \textbf{Significato}\\
+\midrule
+\code{in(M,x:t); P} & input con la variabile tipata\\
+\code{new a:t; P} & creazione di un name di tipo $t$\\
+\code{if M then P [else Q]} & test \textbf{generico}: $M$ booleano; se $M$ non è un \code{bool} vale come
+  \code{false}\\
+\code{let T=M in P [else Q]} & assegnamento con \textbf{pattern match}: $T$ è un pattern\\
+\code{event e(M1,...,Mn); P} & evento con nome e argomenti\\
+\code{R(M1,...,Mn)} & uso di una \textbf{macro} di processo con parametri attuali\\
+\bottomrule
+\end{tabularx}
+\end{center}
+I termini si estendono con gli operatori booleani \code{M \&\& N}, \code{M || N}, \code{not(M)} (slide~30).
+
+\begin{definizione}[pattern, slide~30]
+\[
+\begin{array}{rcll}
+T & ::= & x & \text{variabile non tipata}\\
+ & \mid & x{:}t & \text{variabile tipata}\\
+ & \mid & {=}M & \text{test di uguaglianza}\\
+ & \mid & (T_1,\dots,T_n) & \text{tupla}
+\end{array}
+\]
+Se il valore del lato destro corrisponde al pattern, le variabili vengono assegnate (e sono visibili in $P$),
+altrimenti si esegue il ramo \code{else}. Una variabile tipata corrisponde solo a valori del suo tipo; \code{=M}
+controlla e non assegna.
+\end{definizione}
+
+\begin{esempio}[pattern matching, slide~30--31]
+\begin{lstlisting}[language={},numbers=none]
+in(c,x:bitstring);                       (* riceve una bitstring x da c *)
+let (x1:bitstring,x2:bitstring)=x in ... (* x deve essere una coppia: la spezza *)
+let (=N,x2:bitstring)=x in ...           (* in piu': il primo elemento deve essere N *)
+let (x1:bitstring,x2:bitstring)=x in     (* forma equivalente, con test esplicito *)
+if x1=N then ...
+\end{lstlisting}
+Analogamente \code{let (x:key,=true) = sdec(...)} riesce solo se il testo decifrato è una coppia il cui primo
+elemento è una chiave e il secondo vale \code{true}.
+\end{esempio}
+
+% ---------------------------------------------------------------------
+\section{Esempio guidato: il protocollo di handshake}
+\label{sec:prot-handshake}
+% ---------------------------------------------------------------------
+Il protocollo di esempio usato per tutto il resto del capitolo ha due messaggi (slide~23):
+\[
+\begin{array}{lll}
+1.& A\to B: & \{\{k\}_{sk_A}\}_{pk_B}\qquad k\ \text{fresca}\\
+2.& B\to A: & \{s\}_k
+\end{array}
+\]
+A genera una chiave fresca $k$, la firma con la propria chiave privata e la cifra con la chiave pubblica di B. B
+decifra, verifica la firma di A, estrae $k$ e la usa come chiave simmetrica per inviare ad A il segreto $s$. Ci si
+aspetta che l'attaccante non ottenga né $s$ né $k$. La notazione a frecce mostra solo i messaggi; il modello formale
+deve descrivere anche \textbf{come} ogni attore costruisce e controlla ciò che invia e riceve.
+
+\subsection{Versione non tipata}
+\begin{lstlisting}[language={},numbers=none]
+PA = new k; out(c, penc(sign(k, sk(kpA)), pk(kpB)));
+     in(c,x); let xs=sdec(x, k) in 0.
+PB = in(c, y); let y1=pdec(y, sk(kpB)) in
+     if checksign(y1, pk(kpA))=ok then
+     let xk=getmess(y1) in
+     out(c, senc(s, xk)); 0.
+P  = new kpA; new kpB;
+     (!out(c, pk(kpA)); 0 | !out(c, pk(kpB)); 0 | !PA | !PB)
+\end{lstlisting}
+(Slide~23.) \code{PA} è l'iniziatore, \code{PB} il responder; se un controllo di \code{PB} fallisce, in assenza di
+\code{else} il processo si ferma. Il processo principale crea il key material dei due attori, pubblica le due chiavi
+pubbliche sul canale (replicate, anche se basterebbe una volta) e mette in parallelo un numero illimitato di istanze
+dei due ruoli.
+
+\subsection{Versione tipata e script completo}
+Nella versione tipata (slide~32) i ruoli diventano macro con parametri: \code{pA(kpA: keymat, pkB: pkey)} e
+\code{pB(kpB: keymat, pkA: pkey)}, istanziate con il key material proprio e la chiave pubblica dell'altro. Uno
+\textbf{script} ProVerif contiene (slide~35): le dichiarazioni delle operazioni, le macro di processo, il processo
+principale (introdotto da \code{process}) e le query. Per l'handshake si verifica la secrecy di \code{s}
+(\code{query attacker(s)}) assumendo che l'attaccante conosca all'inizio solo il canale pubblico \code{c} e le chiavi
+pubbliche. Le dichiarazioni dei tipi e delle primitive sono quelle della tabella precedente; il resto dello script
+del corso è:
+\begin{lstlisting}[language={},numbers=none]
+free c:channel.               (* the public channel *)
+free s:bitstring [private].   (* the secret *)
+(* ... types, penc/pdec, sign/getmess/checksign, senc/sdec ... *)
+
+query attacker(s).
+
+let pA(kpA: keymat, pkB: pkey) =
+  new k:bitstring;
+  out(c, penc(sign(k, sk(kpA)), pkB));
+  in(c,x:bitstring);
+  let xs=sdec(x, k) in
+  0.
+
+let pB(kpB: keymat, pkA: pkey) =
+  in(c, y:bitstring);
+  let y1=pdec(y, sk(kpB)) in
+  if checksign(y1, pkA)=ok() then
+  let xk=getmess(y1) in
+  out(c, senc(s, xk));
+  0.
+
+process
+  new kpA:keymat; new kpB:keymat;
+  ( !out(c, pk(kpA)); 0 | !out(c, pk(kpB)); 0 |
+    !pA(kpA, pk(kpB))  | !pB(kpB, pk(kpA)) )
+\end{lstlisting}
+(Estratto da \code{handshake1.pv}; i commenti si scrivono fra \code{(*} e \code{*)}.) La conoscenza iniziale
+dell'attaccante non si scrive nella query: è data dai free name pubblici (qui \code{c}) e da ciò che i processi
+pubblicano (le chiavi pubbliche). \code{s} è privato e \code{kpA}, \code{kpB} sono creati con \code{new}, quindi
+inizialmente ignoti.
+
+\subsection{Eseguire ProVerif}
+\begin{lstlisting}[style=sh]
+$ proverif -in pi handshake.pi     # versione non tipata
+$ proverif handshake.pv            # versione tipata (default)
+\end{lstlisting}
+(Slide~36.) ProVerif produce un \textbf{report} che, per ogni query, dice se la proprietà è stata dimostrata vera o
+falsa (o non è stato possibile dimostrarla) e, se è falsa e l'attacco è stato ricostruito, ne dà la descrizione. In
+aula il docente ha mostrato che l'output riporta prima i processi riscritti con numeri di riga (usati poi nella
+descrizione degli attacchi, e talvolta trasformati senza cambiarne la semantica, per esempio spostando i
+\code{let}) e termina con un riepilogo. Il risultato atteso, annotato in fondo al file del corso, è
+\code{Query not attacker(s[]) is true.}: l'attaccante non può ottenere \code{s}.
+
+\begin{esempio}[demo: togliere il controllo della firma, \rif{2026-10-07}{07/10}]
+Eliminando da \code{pB} il test \code{checksign} la secrecy diventa \textbf{falsa} e ProVerif ricostruisce
+l'attacco. L'attaccante, che oltre alla conoscenza iniziale può creare name propri (ma non il segreto), prende due
+termini nuovi, usa il secondo come key material per ricavarne una chiave privata, con questa firma il primo e
+cifra il risultato con la chiave pubblica di B letta sul canale. B, che non controlla più chi ha firmato, accetta il
+primo termine come chiave e invia \code{s} cifrato con essa; l'attaccante, che conosce quella chiave, decifra.
+Con l'opzione \code{-graph} seguita da una directory ProVerif disegna l'attacco in un PDF: ogni messaggio sul canale
+pubblico passa per l'attaccante, che sta fra gli attori onesti, e un punto esclamativo indica una replicazione. Il
+grafo può contenere passi non necessari all'attacco (per esempio le chiavi pubbliche ripubblicate).
+\end{esempio}
+
+% ---------------------------------------------------------------------
+\section{Secrecy}
+\label{sec:prot-secrecy}
+% ---------------------------------------------------------------------
+Intuitivamente (slide~33) l'attaccante non deve poter ottenere i \textbf{termini chiusi} che devono restare segreti,
+come il name \code{s} dell'handshake. Per verificarlo serve però una definizione formale, e la secrecy ne ha
+diverse varianti; tutte dipendono da che cosa l'attaccante conosce all'inizio (conoscere solo le chiavi pubbliche è
+molto diverso dal conoscere le chiavi private di A o di B).
+
+\begin{definizione}[secrecy, slide~34]
+\begin{itemize}
+  \item Uno \textbf{S-Adversary} è un qualunque processo chiuso $Q$ con $\mathit{fn}(Q)\subseteq S$, dove
+        $\mathit{fn}(Q)$, i name non ristretti di $Q$, è la \textbf{conoscenza iniziale} dell'attaccante.
+  \item Una \textbf{trace} $T$ è una run di un processo.
+  \item $T$ \textbf{outputs} $N$ se $T$ contiene un output di $N$ su un canale $M\in S$.
+  \item Un processo chiuso $P$ \textbf{preserva la secrecy} di $N$ dagli S-Adversary se
+        \[
+        \forall\ \text{S-Adversary } Q,\ \forall\, T \text{ eseguita da } P|Q:\quad T \text{ non outputs } N.
+        \]
+\end{itemize}
+\end{definizione}
+
+In $P|Q$ gli attori onesti e l'attaccante girano insieme e interagiscono; poiché $Q$ è un processo \emph{qualunque}
+con quella conoscenza iniziale, la definizione copre ogni possibile comportamento dell'attaccante, ed è per questo
+che l'attaccante non va modellato. Se $N$ compare su un canale che l'attaccante può conoscere, l'attaccante lo ha
+ottenuto. In ProVerif la proprietà si chiede con \code{query attacker(s).}; l'insieme $S$ non compare nella query,
+ma è fissato dalle dichiarazioni (free name pubblici). In termini di specification pattern
+(capitolo~\ref{cap:formal-spec}) la secrecy semplice è un pattern di \textbf{absence}: non deve esistere una run in
+cui il segreto finisce all'attaccante (\rif{2026-10-13}{13/10}).
+
+% ---------------------------------------------------------------------
+\section{Approssimazione e falsi attacchi}
+\label{sec:prot-approssimazione}
+% ---------------------------------------------------------------------
+Le Horn clauses non sono perfettamente equivalenti al modello in pi-calculus: lo \textbf{approssimano} (slide~37).
+Le due approssimazioni principali:
+\begin{itemize}
+  \item il \textbf{numero di volte} in cui un messaggio è inviato non è rappresentato: è come se ogni messaggio
+        potesse essere inviato e ricevuto un numero arbitrario di volte;
+  \item i \textbf{fresh name} sono distinti solo in parte: due name freschi diversi possono essere rappresentati
+        dallo stesso name.
+\end{itemize}
+Queste approssimazioni sono state \textbf{dimostrate sound}: se una proprietà di secrecy vale nel modello a Horn
+clauses, la proprietà corrispondente vale nel modello pi.
+
+\begin{definizione}[over-approximation, slide~38]
+La teoria descritta dalle Horn clauses \textbf{sovra-approssima} il comportamento del protocollo reale:
+\[
+\{\text{trace realmente possibili nel modello pi}\}\ \subseteq\ \{\text{trace derivabili nella teoria (Horn
+clauses)}\}.
+\]
+A causa di freschezza e ripetizione di send/receive sono possibili \textbf{falsi positivi}.
+\end{definizione}
+
+È esattamente la situazione ``sound ma non complete'' del capitolo~\ref{cap:formal-verif}: tutto ciò che la teoria
+dimostra vale nel protocollo (se nessuna trace della teoria viola la proprietà, nessuna trace reale la viola), ma
+una trace della teoria che viola la proprietà può non esistere nel modello reale, e allora l'attacco segnalato è
+\textbf{falso}. Il caso è raro e dipende dalle funzionalità usate.
+
+\begin{esempio}[falso attacco, slide~39]
+\begin{lstlisting}[language={},numbers=none]
+new privc:channel;
+  (out(privc,s); out(pubc,privc); 0 |
+   in(privc, x:bitstring); 0)
+\end{lstlisting}
+Il segreto viaggia sul canale privato \code{privc}, che viene rivelato su \code{pubc} solo \emph{dopo}: il processo
+preserva la secrecy di \code{s} contro i \{pubc\}-Adversary. ProVerif però non riesce a dimostrarlo, perché il suo
+modello corrisponde a
+\begin{lstlisting}[language={},numbers=none]
+new privc:channel;
+  (! out(privc,s); ! out(pubc,privc); 0 |
+   ! in(privc, x:bitstring); 0)
+\end{lstlisting}
+in cui \code{s} può essere inviato di nuovo su \code{privc} quando \code{privc} è ormai noto all'attaccante.
+\end{esempio}
+
+% ---------------------------------------------------------------------
+\section{Correspondence properties: authentication e integrity}
+\label{sec:prot-correspondence}
+% ---------------------------------------------------------------------
+\begin{definizione}[correspondence, authentication, data integrity, slide~40]
+Le \textbf{correspondence properties} specificano relazioni d'ordine (\textbf{precedence}) che devono legare gli
+eventi di una trace. Servono a specificare:
+\begin{itemize}
+  \item \textbf{authentication}, ``A authenticates to B'': ogni volta che B crede che una certa azione sia stata
+        compiuta da A, A ha davvero compiuto \emph{quella} azione;
+  \item \textbf{data integrity} dei dati inviati da A a B: ogni volta che B riceve dei dati (apparentemente da A),
+        A ha in precedenza inviato a B gli stessi dati.
+\end{itemize}
+\end{definizione}
+
+L'autenticazione è \textbf{asimmetrica}: ``A authenticates to B'' dà garanzie a B sull'identità di A. Se vale nei due
+versi si parla di \en{mutual authentication}, altrimenti di \en{one-way authentication}. Le due proprietà sono
+imparentate (in entrambe B vuole essere sicuro che A abbia fatto qualcosa): l'autenticazione riguarda un'azione
+qualunque, l'integrità il fatto che i dati non siano stati modificati in transito (\rif{2026-10-13}{13/10}).
+
+A differenza della secrecy (absence), qui bisogna mettere in relazione azioni di processi diversi in istanti diversi:
+A invia, poi B riceve. Il pattern è la \textbf{precedence} (capitolo~\ref{cap:formal-spec}): ogni volta che si
+verifica l'evento di B, prima deve essersi verificato l'evento di A.
+
+\subsection{Authentication nell'handshake}
+Si aggiungono due eventi: \code{bA}, ``A ha deciso di inviare il messaggio a B'', e \code{eB}, ``B crede che il
+messaggio venga da A''.
+\begin{lstlisting}[language={},numbers=none]
+pA(kpA: keymat, pkB: pkey) = new k:bitstring;
+  event bA(pk(kpA),pkB);
+  out(c, penc(sign(k, sk(kpA)), pkB));
+  in(c, x:bitstring); let xs=sdec(x, k) in 0.
+
+pB(kpB: keymat, pkA: pkey) = in(c, y:bitstring);
+  let y1=pdec(y, sk(kpB)) in if checksign(y1, pkA)=ok() then
+  let xk=getmess(y1) in
+  event eB(pkA,pk(kpB));
+  out(c, senc(s, xk)); 0.
+\end{lstlisting}
+La proprietà (slide~41): in ogni trace, se avviene \code{eB(x,y)} allora prima è avvenuto \code{bA(x,y)}:
+\begin{lstlisting}[language={},numbers=none]
+event(eB(x,y)) ==> event(bA(x,y)).
+\end{lstlisting}
+
+\paragraph{Dove mettere gli eventi.}
+\begin{itemize}
+  \item \code{eB} va \textbf{dopo} la verifica della firma: subito dopo l'\code{in}, B non ha ancora alcun motivo di
+        credere che il messaggio venga da A. Ciò che conta è che stia dopo \code{checksign}.
+  \item \code{bA} va subito \textbf{prima} dell'\code{out}, nel punto in cui A ha deciso di inviare. Non può stare
+        dopo: ProVerif considera \textbf{ogni interleaving} delle sessioni concorrenti, senza nozione di tempo, e
+        troverebbe una trace in cui il messaggio arriva a B e B esegue \code{eB} prima che A esegua \code{bA}. È uno
+        scenario impossibile in pratica (un evento locale è molto più rapido della trasmissione e dell'elaborazione
+        del messaggio), quindi un falso attacco (\rif{2026-10-13}{13/10}).
+\end{itemize}
+
+\paragraph{Argomenti degli eventi.} Eventi senza argomenti non funzionerebbero: con molte identità nel sistema non
+direbbero \emph{chi} ha inviato a \emph{chi}. Il primo argomento è la chiave pubblica di A (in \code{pA} calcolata
+come \code{pk(kpA)}, in \code{pB} ricevuta come parametro \code{pkA}); il secondo, la chiave pubblica di B, serve
+perché A potrebbe aver inviato il messaggio a un altro e B credere che fosse diretto a sé. Con entrambi la proprietà
+dice: ogni volta che B crede di aver ricevuto un messaggio di A diretto a B, A ha davvero inviato un messaggio a B.
+
+\subsection{Aggiungere la data integrity}
+L'autenticazione così espressa non garantisce che B abbia ricevuto \emph{esattamente} ciò che A ha inviato. Per
+l'integrità si aggiunge come terzo argomento il dato da proteggere, la chiave $k$ (slide~42): \code{event
+bA(pk(kpA),pkB,k)} in \code{pA} e \code{event eB(pkA,pk(kpB),xk)} in \code{pB}, dove \code{xk} è la chiave estratta
+dal messaggio. Ora \code{eB} non può stare prima del \code{let}, perché \code{xk} non sarebbe ancora calcolata. Nello
+script del corso eventi e query si dichiarano così:
+\begin{lstlisting}[language={},numbers=none]
+event bA(pkey,pkey,bitstring).
+event eB(pkey,pkey,bitstring).
+query x:pkey,y:pkey,z:bitstring; event(eB(x,y,z)) ==> event(bA(x,y,z)).
+\end{lstlisting}
+(Estratto da \code{handshake1c.pv}: entrambe le query, secrecy e correspondence, risultano vere.)
+
+\begin{esempio}[demo: senza controllo della firma, \rif{2026-10-13}{13/10}]
+Togliendo \code{checksign} sia la secrecy sia la correspondence diventano false, e con l'opzione per i grafi si
+ottengono due attack trace, una per proprietà. Quella della correspondence mostra un \code{eB} senza alcun
+\code{bA} corrispondente: l'attaccante invia a B un messaggio forgiato da lui, che B accetta come proveniente da A.
+\end{esempio}
+
+\subsection{Injective correspondence}
+\begin{definizione}[injectivity, slide~43]
+La correspondence di base \code{event(e(...)) ==> event(e'(...))} è \textbf{non-injective}: è vera anche quando più
+esecuzioni di \code{e} corrispondono alla \emph{stessa} esecuzione di \code{e'}. La correspondence
+\textbf{injective}
+\begin{lstlisting}[language={},numbers=none]
+inj-event(e(...)) ==> inj-event(e'(...))
+\end{lstlisting}
+richiede che ogni occorrenza di \code{e} corrisponda a un'occorrenza \textbf{distinta} di \code{e'}.
+\end{definizione}
+
+\begin{esempio}[la trace $e',\,e,\,e$]
+A invia una volta, B ``riceve'' due volte lo stesso messaggio. La proprietà non-injective è soddisfatta (c'è un
+$e'$ prima di ciascun $e$), quella injective no (i due $e$ dovrebbero avere due $e'$ distinti). La injective
+correspondence esclude quindi il \en{replay} di un messaggio; quale delle due serva dipende dal requisito di
+sicurezza dell'applicazione (\rif{2026-10-13}{13/10}).
+\end{esempio}
+
+Che vincoli impongono sul \textbf{numero di occorrenze} (\rif{2026-10-13}{13/10})?
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Correspondence} & \textbf{Vincolo fra le occorrenze di $e$ (effetto) ed $e'$ (causa)}\\
+\midrule
+non-injective & basta che il \emph{primo} $e'$ preceda il primo $e$; il numero di $e$ è qualunque. Un $e'$ che
+  arriva solo dopo un $e$ non basta\\
+injective & ogni $e$ ha un $e'$ distinto prima di sé: le occorrenze di $e'$ sono \emph{almeno} quante quelle di
+  $e$ (va bene anche $e',e',e,e$), ma possono essere di più\\
+\bottomrule
+\end{tabularx}
+\end{center}
+La injective \textbf{non} è quindi una corrispondenza uno a uno: per imporre l'uguaglianza servirebbe anche un
+pattern di \textbf{response} (ogni $e'$ deve essere seguito in futuro da un $e$ distinto).
+
+\begin{esempio}[demo: l'handshake non è injective]
+In \code{handshake1ci.pv} la query diventa
+\begin{lstlisting}[language={},numbers=none]
+query x:pkey,y:pkey,z:bitstring; inj-event(eB(x,y,z)) ==> inj-event(bA(x,y,z)).
+\end{lstlisting}
+La secrecy resta vera, ma la injective correspondence è \textbf{falsa}: l'attaccante può far credere a B di aver
+ricevuto due messaggi da A quando A ne ha inviato uno solo. Capire la attack trace e correggere il protocollo perché soddisfi la proprietà è un
+compito del laboratorio su ProVerif (\rif{2026-10-13}{13/10}).
+\end{esempio}
+
+\begin{nota}[sintassi \code{inj-event}]
+La slide~43 scrive \code{inj\_event}; la slide~44, le demo e tutti i file del corso usano \code{inj-event}, che è
+la forma da usare negli script.
+\end{nota}
+
+\begin{esame}[sottolineato in aula, \rif{2026-10-13}{13/10}]
+\begin{itemize}
+  \item Saper spiegare la differenza fra correspondence \textbf{non-injective} e \textbf{injective} e quali vincoli
+        ciascuna impone sul numero di occorrenze degli eventi (la injective \textbf{non} impone una corrispondenza
+        uno a uno).
+  \item Saper motivare la posizione degli eventi nel modello (dopo i controlli nel ricevente, prima
+        dell'\code{out} nel mittente) e la scelta dei loro argomenti.
+\end{itemize}
+\end{esame}
+
+\subsection{Dichiarazioni nelle query}
+Gli eventi vanno dichiarati con i tipi degli argomenti e le variabili delle correspondence vanno dichiarate nella
+query (slide~44):
+\begin{lstlisting}[language={},numbers=none]
+event e(t1,...,tn).
+query x1:t1, ..., xn:tn; event(e(M1,...,Mn)) ==> event(...).
+query x1:t1, ..., xn:tn; inj-event(e(M1,...,Mn)) ==> inj-event(...).
+\end{lstlisting}
+Le variabili $x_1,\dots,x_n$ possono comparire nei termini $M_1,\dots,M_n$, che non devono essere per forza
+variabili: possono essere termini qualunque. Gli argomenti identici nei due eventi dell'handshake sono solo un caso
+particolare; il linguaggio permette relazioni più generali fra ciò che è inviato e ciò che è ricevuto.
+
+\subsection{Correspondence generali}
+Le correspondence si combinano in query più complesse (slide~45):
+\begin{itemize}
+  \item \textbf{catene di precedence}:
+\begin{lstlisting}[language={},numbers=none]
+inj-event(e(x1,x2)) ==> (inj-event(e2(x1,x2)) ==> inj-event(e1(x1)))
+\end{lstlisting}
+        ogni $e$ deve essere preceduto da un $e_2$, a sua volta preceduto da un $e_1$: l'ordine è $e_1, e_2, e$;
+  \item \textbf{alternative} con \code{|}:
+\begin{lstlisting}[language={},numbers=none]
+inj-event(e(x1,x2)) ==> (inj-event(e2(x1,x2)) ==> inj-event(e1(x1)))
+                      | (inj-event(e4(x1,x2)) ==> inj-event(e3(x1)))
+\end{lstlisting}
+        $e$ deve essere preceduto dalla catena $e_1,e_2$ \emph{oppure} dalla catena $e_3,e_4$;
+  \item secondo il docente esiste anche un operatore AND, per richiedere che $e$ sia preceduto da due eventi diversi,
+        entrambi avvenuti (non è nelle slide);
+  \item anche nelle catene si può usare la versione injective o quella non-injective.
+\end{itemize}
+
+\begin{definizione}[query su un singolo evento, slide~45]
+La query \code{event(e(x1,x2))}, senza \code{==>}, significa che l'evento $e$ \textbf{non viene mai eseguito}.
+\end{definizione}
+È di nuovo un pattern di \textbf{absence}, una generalizzazione della secrecy semplice: si può usare, per esempio,
+con un evento posto in un ramo che non dovrebbe mai essere raggiunto.
+
+\begin{esempio}[debug del modello con eventi di fine, \code{handshake1cie.pv}]
+Come in ogni linguaggio, scrivendo i processi si possono fare errori, per esempio un mismatch fra ciò che un ruolo
+invia e ciò che l'altro si aspetta: il messaggio viene sempre rifiutato, il protocollo non arriva mai alla fine e
+tutte le proprietà di sicurezza risultano vere ``a vuoto''. Per accorgersene si mette un evento alla fine di ogni
+ruolo e si chiede che non accada mai:
+\begin{lstlisting}[language={},numbers=none]
+event endA().
+event endB().
+query event(endA()).
+query event(endB()).
+\end{lstlisting}
+Ci si aspetta che queste query siano \textbf{false} (la fine è raggiungibile): l'output atteso è
+\code{Query not event(endA) is false.} Nella demo del \rif{2026-10-13}{13/10}, introducendo un errore (estrarre due
+volte il messaggio con \code{getmess}) le query diventano vere: B si blocca e, non ricevendo il secondo messaggio,
+nemmeno A arriva alla fine. Altri errori (una chiave sbagliata in \code{pdec}) vengono invece bloccati già dal type
+checker.
+\end{esempio}
+
+% ---------------------------------------------------------------------
+\section{Fasi e forward secrecy}
+\label{sec:prot-fasi}
+% ---------------------------------------------------------------------
+Alcuni protocolli sono divisi in \textbf{fasi} eseguite in sequenza, per esempio generazione e distribuzione delle
+chiavi e poi loro uso per lo scambio dei messaggi. Con processi concorrenti ottenere che la seconda fase parta solo a
+prima fase conclusa è difficile, quindi ProVerif offre un costrutto esplicito (slide~46):
+\begin{itemize}
+  \item ogni fase è una sezione della run globale; le fasi sono numerate da 0 e attraversate in sequenza
+        (0, 1, 2, \dots);
+  \item inizialmente tutti i processi sono in fase~0 (negli esempi precedenti c'era solo quella);
+  \item il codice di un processo si divide in fasi inserendo \code{phase n; P}: il processo attende l'inizio della
+        fase $n$ prima di proseguire con $P$;
+  \item quando il sistema entra nella fase $n$ possono eseguire \textbf{solo} i processi in quella fase; quelli
+        rimasti in una fase precedente si bloccano.
+\end{itemize}
+Secondo il docente il passaggio di fase avviene in un istante arbitrario, senza un trigger esplicito
+(\rif{2026-10-13}{13/10}). Le fasi evitano di mescolare messaggi di fasi diverse ma permettono di analizzarle tutte
+insieme, perché ciò che accade in una fase può rendere possibile qualcosa nella successiva.
+
+\begin{definizione}[forward secrecy, slide~47]
+La segretezza di un segreto scambiato durante una fase di un protocollo (per esempio una sessione) non può essere
+compromessa dopo la fine di quella fase, anche se vengono rivelati altri segreti \textbf{long-term}. Si modella con
+le fasi:
+\begin{itemize}
+  \item \textbf{fase~0}: la sessione in cui si scambia il segreto;
+  \item \textbf{fase~1}: il tempo successivo, in cui i segreti long-term vengono rivelati.
+\end{itemize}
+\end{definizione}
+
+\begin{esempio}[forward secrecy nell'handshake, \code{handshake1fs.pv}]
+Lo script resta identico; al processo principale si aggiunge, in parallelo, un processo che in fase~1 pubblica sul
+canale il key material di A:
+\begin{lstlisting}[language={},numbers=none]
+process
+  new kpA:keymat; new kpB:keymat;
+  ( !out(c, pk(kpA)); 0 | !out(c, pk(kpB)); 0 |
+    !pA(kpA, pk(kpB))  | !pB(kpB, pk(kpA))
+  ) | ( phase 1; out(c,kpA) )
+\end{lstlisting}
+La stessa \code{query attacker(s)} verifica ora la forward secrecy, e risulta \textbf{vera}. In aula
+(\rif{2026-10-14}{14/10}) il docente ha poi rivelato in fase~1 il key material di \textbf{B}: la proprietà diventa
+\textbf{falsa}. Nella attack trace in fase~0 si svolge una sessione regolare, che l'attaccante registra; in fase~1
+l'attaccante ottiene il key material di B, ne ricava la chiave privata, decifra il primo messaggio, ne estrae $k$ e
+con $k$ decifra il secondo, ottenendo \code{s}. Con la sola chiave privata di A questo non è possibile: serve solo a
+firmare.
+\end{esempio}
+
+% ---------------------------------------------------------------------
+\section{Forme più forti di secrecy}
+\label{sec:prot-equivalenza}
+% ---------------------------------------------------------------------
+La secrecy della sezione~\ref{sec:prot-secrecy} garantisce che l'attaccante non ottenga il segreto, ma potrebbe
+comunque \textbf{imparare qualcosa} su di esso (conoscenza parziale), per esempio capire se in due sessioni è stato
+scambiato lo stesso valore (slide~48). Anche se il modello è simbolico, si può definire una secrecy più forte
+tramite l'\textbf{indistinguibilità}.
+
+\subsection{Observational equivalence}
+\begin{definizione}[observational equivalence, slide~48]
+$P\approx Q$: $P$ e $Q$ sono \textbf{esternamente indistinguibili}, cioè nessun processo $R$ può capire se sta
+interagendo con $P$ o con $Q$: non si può costruire un $R$ tale che $R|P$ si comporti diversamente da $R|Q$.
+$P\approx_S Q$ è la stessa nozione ristretta agli S-Adversary: $P$ e $Q$ sono indistinguibili per un attaccante con
+conoscenza iniziale $S$.
+\end{definizione}
+
+\subsection{Strong secrecy}
+\begin{definizione}[strong secrecy, slide~49]
+Un processo chiuso $P$ preserva la \textbf{strong secrecy} di $N$ dagli S-Adversary (\en{noninterference}) se
+\[
+P[x/N]\ \approx_S\ P[x'/N]
+\]
+dove $P[x/N]$ è $P$ con $N$ sostituito da $x$. Quindi gli S-Adversary non possono acquisire \textbf{alcuna
+informazione} su $N$ interagendo con $P$: non esiste un S-Adversary $A_S$ che produca un output diverso (per
+esempio ``yes'' oppure ``no'') a seconda che interagisca con $P[x/N]$ o con $P[x'/N]$.
+\end{definizione}
+
+In altre parole l'attaccante non solo non ottiene il segreto, ma non sa nemmeno distinguere due esecuzioni del
+protocollo che scambiano valori diversi del segreto. In ProVerif la query è (slide~50)
+\begin{lstlisting}[language={},numbers=none]
+noninterf x, y, ...
+\end{lstlisting}
+dove \code{x, y, ...} sono i termini liberi che devono restare fortemente segreti. ProVerif cerca una dimostrazione
+dell'equivalenza o, se non la trova, tenta di ricostruire un attacco che distingua le due versioni.
+
+\begin{esempio}[strong secrecy nell'handshake, \code{handshake1ss.pv}]
+\begin{lstlisting}[language={},numbers=none]
+query attacker(s).
+noninterf s.
+\end{lstlisting}
+Entrambe risultano vere (\code{Non-interference s is true.}). La strong secrecy implica la secrecy semplice, ma
+conviene verificarle entrambe quando non si sa quale delle due valga (\rif{2026-10-14}{14/10}).
+\end{esempio}
+
+\subsection{Weak secrets}
+\begin{definizione}[weak secret, slide~51]
+Un segreto $N$ è \textbf{weak} se è soggetto a \textbf{offline guessing attacks}: un attaccante che fa un'ipotesi
+su $N$ può verificare se è corretta \textbf{senza interagire ulteriormente} con il protocollo.
+\end{definizione}
+Lo schema ha due fasi: una \textbf{interaction phase}, in cui l'attaccante interagisce con gli attori onesti (per
+esempio osservando i messaggi), e una \textbf{offline guessing phase}, in cui non interagisce più con nessuno ma prova
+ipotesi e le verifica da solo, fino a trovare quella giusta: una sorta di brute force reso possibile proprio dalla
+verificabilità delle ipotesi.
+
+\begin{esempio}[slide~52]
+$A\to B$: \code{hash(s)}. Nella fase di interazione l'attaccante intercetta \code{hash(s)}; nella fase offline
+ipotizza che \code{s} valga \code{g}, calcola \code{hash(g)} e confronta: se \code{hash(s)=hash(g)}, l'ipotesi è
+corretta. Il docente lo paragona alla memorizzazione dell'hash di una password al posto della password in chiaro.
+Si noti che \code{s} resta segreto nel senso della sezione~\ref{sec:prot-secrecy}: l'attaccante non lo ottiene dal
+protocollo, ma può verificarne un'ipotesi.
+\end{esempio}
+
+In ProVerif la query è \code{weaksecret n}, che significa ``\code{n} \textbf{non} è un weak secret''. ProVerif la
+verifica combinando fasi e observational equivalence (slide~53):
+\[
+(\,P \mid \mathtt{phase\ 1;\ out(c,n)}\,)\ \approx_S\ (\,P \mid \mathtt{phase\ 1;\ new\ n'{:}t;\ out(c,n')}\,)
+\]
+$P$ è la descrizione del protocollo, identica nei due lati (fase~0, interazione). La fase~1 è l'inizio del guessing:
+a sinistra viene pubblicato il segreto vero \code{n} (ipotesi corretta), a destra un altro valore \code{n'} dello
+stesso tipo (ipotesi sbagliata). Se un osservatore potesse distinguere i due lati, l'attaccante avrebbe un modo per
+verificare un'ipotesi.
+
+\begin{esempio}[weak secret: \code{hash.pv} e \code{handshake1ssw.pv}]
+Il file \code{hash.pv} modella il protocollo della slide~52:
+\begin{lstlisting}[language={},numbers=none]
+free c:channel.
+free s:bitstring [private].
+fun hash(bitstring): bitstring.
+
+query attacker(s).
+weaksecret s.
+
+let pS() = out(c, hash(s)); event endS(); 0.
+let pR() = in(c, y:bitstring); event endR(); 0.
+
+process ( !pS() | !pR() )
+\end{lstlisting}
+(Estratto; le dichiarazioni degli eventi e le query di fine sono omesse.) Il risultato atteso annotato nel file è
+\code{query attacker(s)} vera ma \code{Weak secret s is false.}: \code{s} non viene rivelato, ma è soggetto a
+offline guessing. Nell'handshake invece \code{s} viaggia cifrato con una chiave simmetrica ignota all'attaccante, che
+non ha modo di verificare un'ipotesi: aggiungendo \code{weaksecret s} (\code{handshake1ssw.pv}) il risultato è
+\code{Weak secret s is true.}
+\end{esempio}
+
+\begin{attenzione}[output fuorviante]
+``\code{Weak secret s is true}'' significa che \code{s} \textbf{non} è un weak secret, cioè che resiste all'offline
+guessing (\rif{2026-10-14}{14/10}).
+\end{attenzione}
+
+Secondo il docente, la nozione di indistinguibilità permette di esprimere anche altre proprietà (per esempio il non
+ripudio o la tracciabilità di processi che si spostano), non trattate nel corso.
+
+% ---------------------------------------------------------------------
+\section{Un caso reale: Secure SOME/IP}
+\label{sec:prot-someip}
+% ---------------------------------------------------------------------
+Gli esempi precedenti sono volutamente piccoli; Secure SOME/IP mostra che lo stesso metodo si applica a protocolli
+reali (slide~54). È un protocollo per la protezione delle comunicazioni \emph{in-vehicle}, sviluppato e brevettato
+dal Politecnico di Torino con IDG (M.~Iorio, M.~Reineri, F.~Risso, R.~Sisto, F.~Valenza, \emph{Securing SOME/IP for
+In-Vehicle Service Protection}, IEEE Transactions on Vehicular Technology, 69:11, 2020; brevetto IB2020/053851,
+2020, USA) e \textbf{verificato formalmente con ProVerif}.
+
+\subsection{Contesto}
+\textbf{SOME/IP} (\en{Scalable service-Oriented MiddlewarE over IP}) è un middleware basato su IP per i sistemi
+automotive, per le comunicazioni su Ethernet nel veicolo (slide~55): le \textbf{offerer app} forniscono servizi a
+cui accedono le \textbf{requester app}, in sostanza un modello client-server. SOME/IP \textbf{non prevede alcuna
+sicurezza}; Secure SOME/IP è la proposta per renderlo sicuro. Lo stack (slide~56): app, SOME/IP, TCP/IP, sistema
+operativo della ECU, sopra l'Ethernet automotive; il protocollo di sicurezza si colloca fra le app e SOME/IP.
+
+\subsection{Threat model e controlli}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Elemento} & \textbf{Contenuto (slide~57--58)}\\
+\midrule
+Attaccanti & il proprietario dell'auto, un'officina disonesta\\
+Obiettivi & accesso non autorizzato a servizi e informazioni del veicolo; interruzione o alterazione dei
+  servizi\\
+Capacità & le ECU sono raggiungibili dalla rete (un dispositivo collegato alla rete IP del veicolo ottiene pieno
+  accesso alle comunicazioni); le ECU possono essere sostituite da ECU false\\
+Controlli & ogni ECU ha un \textbf{hardware secure storage} (HSS) tamper-proof, che conserva il materiale
+  crittografico ed esegue le operazioni crittografiche, difficile da leggere, duplicare, spostare o rimuovere; un
+  protocollo di sicurezza per authentication/integrity e confidentiality\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Un esempio di motivazione dato dal docente per il proprietario come attaccante: le auto escono con tutto il software
+già installato e le funzioni opzionali vengono sbloccate a pagamento, quindi il proprietario potrebbe tentare di
+sbloccarle senza pagare (\rif{2026-10-14}{14/10}).
+
+\subsection{Chiavi e protocollo}
+Chiavi (slide~59):
+\begin{itemize}
+  \item ogni app ha una propria coppia di chiavi: la pubblica nel \textbf{certificato} dell'app, che contiene anche
+        le \textbf{access policy}, la privata nell'HSS (per il requester R: $pk_R$, $cert_R$, $sk_R$; per l'offerer O:
+        $pk_O$, $cert_O$, $sk_O$);
+  \item le richieste di servizio sono protette con una \textbf{chiave simmetrica} \code{srvk}, una per istanza di
+        servizio, ristabilita a ogni riavvio dell'app.
+\end{itemize}
+La crittografia asimmetrica, più costosa, è limitata all'handshake; il traffico usa quella simmetrica.
+
+Il protocollo (slide~60):
+\begin{enumerate}
+  \item \textbf{handshake}, R $\to$ O: \code{srv, nonce, certR}. O verifica \code{certR}, controlla che R sia
+        autorizzato ad accedere a \code{srv} e assegna a R un \code{pId} per la sessione;
+  \item O $\to$ R: \code{srv, nonce, certO, pId, \{srvk\}pkR, signature}. R verifica la firma (calcolata su
+        \code{certO}, \code{srv}, \code{nonce}) e decifra \code{srvk};
+  \item \textbf{service request}, R $\to$ O: \code{\{msg\}srvk}, cifrato con un initialization vector calcolato da
+        \code{pId}.
+\end{enumerate}
+
+\subsection{Proprietà verificate}
+\paragraph{Secrecy (slide~61).} La chiave di servizio e le richieste devono restare segrete: \code{query
+attacker(srvk)} e \code{query attacker(msg)}, con l'assunzione che l'attaccante possa accedere ai canali di
+comunicazione del veicolo ma \textbf{non all'HSS}.
+
+\paragraph{Offerer authentication (slide~62).} L'evento \code{begin\_off\_auth} sta nell'offerer, prima della
+risposta; \code{end\_off\_auth} nel requester, dopo le verifiche. La query è injective:
+\begin{lstlisting}[language={},numbers=none]
+query off: cert, req: cert, srv: srvid, n: nonce, id: peerid, k: key;
+  inj-event(end_off_auth(off, req, srv, n, id, k)) ==>
+  inj-event(begin_off_auth(off, req, srv, n, id, k)).
+\end{lstlisting}
+Gli argomenti non sono solo le identità (i due certificati): includono servizio, nonce, \code{pId} e chiave, in modo
+che il requester non possa accettare una risposta di un'altra sessione, o con un \code{pId} o una chiave diversi da
+quelli che l'offerer ha davvero inviato. È l'applicazione diretta delle regole della
+sezione~\ref{sec:prot-correspondence}.
+
+\begin{esempio}[il modello completo, \code{someip/SecureSomeIP\_FormalModel.pv}]
+Il file del corso (circa 230 righe) contiene, oltre alle due query di secrecy e alla offerer authentication, le query
+di raggiungibilità della fine di requester e offerer (commentate ``expected to be FALSE'', come nella
+sezione~\ref{sec:prot-correspondence}), la \textbf{requester authentication} e una catena di eventi che impone
+l'ordine completo dei messaggi:
+\begin{lstlisting}[language={},numbers=none]
+inj-event(end_req_auth(off, req, srv, m, i, k)) ==>
+  ( inj-event(begin_req_auth(off, req, srv, m, i, k)) ==>
+    ( inj-event(end_off_auth(off, req, srv, n, id, k)) ==>
+        inj-event(begin_off_auth(off, req, srv, n, id, k)) )).
+\end{lstlisting}
+Il secondo file, \code{SecureSomeIP\_ObservationalEquivalence.pv}, secondo il suo README usa l'observational
+equivalence per dimostrare che l'attaccante non distingue un messaggio legittimo da uno casuale, una volta cifrati.
+Secondo il docente sono state verificate anche altre proprietà, fra cui scenari con chiavi compromesse.
+\end{esempio}
+
+% ---------------------------------------------------------------------
+\section{Riepilogo delle query ProVerif}
+\label{sec:prot-query}
+% ---------------------------------------------------------------------
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X l}
+\toprule
+\textbf{Query} & \textbf{Proprietà} & \textbf{Pattern}\\
+\midrule
+\code{query attacker(s).} & secrecy di \code{s} & absence\\
+\code{query event(e(...)).} & \code{e} non viene mai eseguito (debug: fine raggiungibile se \emph{falsa}) &
+  absence\\
+\code{query ...; event(e) ==> event(e')} & correspondence non-injective (authentication, integrity) &
+  precedence\\
+\code{query ...; inj-event(e) ==> inj-event(e')} & correspondence injective (anche anti-replay) & precedence\\
+catene \code{==>} annidate, \code{|} & correspondence generali & chain precedence\\
+\code{query attacker(s).} + \code{phase 1} & forward secrecy & absence\\
+\code{noninterf s.} & strong secrecy (noninterference) & equivalenza\\
+\code{weaksecret s.} & \code{s} \textbf{non} è soggetto a offline guessing & fasi + equivalenza\\
+\bottomrule
+\end{tabularx}
+\end{center}
+(La colonna ``Pattern'' riprende i collegamenti con gli specification pattern fatti in aula,
+\rif{2026-10-13}{13/10}; ``chain precedence'' è il nome del pattern nel capitolo~\ref{cap:formal-spec}.)
+
+% ---------------------------------------------------------------------
+\begin{verifica}
+\begin{itemize}
+  \item Slide~41: nel listato di \code{pB} il controllo della firma usa \code{pk(kpA)}, mentre il parametro del ruolo
+        è \code{pkA}, e nell'\code{out} di \code{pA} manca una parentesi. Il capitolo segue i file del corso
+        (\code{handshake1c.pv}), che usano \code{checksign(y1, pkA)=ok()}.
+  \item Slide~61 scrive \code{query attacker(srvk)}, mentre il file \code{SecureSomeIP\_FormalModel.pv} contiene
+        \code{query attacker(new srvkey)} e \code{query attacker(new msg)}: la forma con \code{new} (riferita a un
+        name creato da \code{new} nel processo) non è stata spiegata in aula; controllare sul manuale di ProVerif.
+  \item La variante della forward secrecy con il key material di B rivelato in fase~1 è stata mostrata solo in demo
+        e non è fra i file distribuiti (\code{handshake1fs.pv} rivela quello di A).
+  \item L'attacco della demo senza \code{checksign} è descritto dal parlato (07/10): nomi dei termini e numeri dei
+        passi dell'output non sono riportati.
+  \item L'operatore AND nelle correspondence e l'istante arbitrario del passaggio di fase sono solo nel parlato del
+        docente; le slide non li riportano.
+  \item Dalla trascrizione non risulta che \code{hash.pv} sia stato eseguito in aula: i risultati citati sono quelli
+        annotati nel file (\code{EXPECTPV}).
+  \item Il 14/10 il docente ha citato un altro strumento ``molto popolare, simile a ProVerif'', trascritto in modo
+        incomprensibile dall'ASR: il nome non è ricostruibile con certezza.
+  \item Il costrutto \code{choice[...]} usato in \code{SecureSomeIP\_ObservationalEquivalence.pv} non è stato
+        presentato a lezione.
+\end{itemize}
+\end{verifica}
+
+\begin{sintesi}
+\begin{itemize}
+  \item Protocollo di sicurezza: scambio sicuro su canali insicuri con la crittografia. Difficile da verificare a
+        mano per sessioni concorrenti e attaccante arbitrario (Needham-Schroeder: attacco MITM trovato nel 1995 con
+        il model checking).
+  \item \textbf{Dolev-Yao}: termini simbolici, perfect cryptography, attaccante che controlla la rete ma non indovina
+        e non ha conoscenza parziale; modella i difetti logici, non quelli del crittosistema né i side channel.
+        \textbf{Computazionale}: bit string, attaccante polinomiale, probabilità trascurabile, riduzioni (CryptoVerify).
+  \item \textbf{ProVerif}: pi-calculus $\to$ Horn clauses $\to$ resolution; sessioni illimitate. Esiti: vera,
+        attacco (potenziale), nessun attacco trovato (non si sa nulla), non termina. Attack reconstruction non
+        esaustiva e con possibili falsi attacchi.
+  \item Pi-calculus: \code{out}, \code{in}, \code{0}, \code{|}, \code{!}, \code{new}, \code{let}, \code{if},
+        \code{event}; constructor (non falliscono) e destructor con rewrite rule (possono fallire). Versione tipata:
+        type checking, pattern, macro; ma non trova gli attacchi di type confusion.
+  \item \textbf{Secrecy}: per ogni S-Adversary $Q$ nessuna trace di $P|Q$ invia $N$ su un canale in $S$
+        (\code{query attacker(s)}).
+  \item Horn clauses = \textbf{over-approximation} sound (ripetizioni, fresh name confusi) $\Rightarrow$ possibili
+        falsi attacchi (esempio del canale privato).
+  \item \textbf{Correspondence} (precedence): authentication e integrity con eventi \code{bA} prima dell'\code{out},
+        \code{eB} dopo i controlli; injective = un $e'$ distinto per ogni $e$ (anti-replay), non uno a uno. Query
+        \code{event(e)} = $e$ mai eseguito, utile per il debug.
+  \item \textbf{Fasi}: \code{phase n; P}; forward secrecy = segreto in fase~0, chiavi long-term rivelate in fase~1.
+  \item \textbf{Strong secrecy}: $P[x/N]\approx_S P[x'/N]$ (\code{noninterf}). \textbf{Weak secret}: verificabile
+        offline; \code{weaksecret n} vero = \code{n} \emph{non} è weak.
+  \item Secure SOME/IP: caso reale verificato con ProVerif (secrecy di \code{srvk} e \code{msg}, mutual
+        authentication injective).
+\end{itemize}
+\end{sintesi}

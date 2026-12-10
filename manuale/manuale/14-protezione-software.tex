@@ -1,0 +1,941 @@
+% =====================================================================
+% Manuale del corso -- Capitolo: software protection (Prof. Basile)
+% Fonti: lezioni 25/11 (seconda parte), 02/12;
+%        slide _06_SoftwareProtection, 1--59 (51--59 non trattate in aula)
+% =====================================================================
+\chapter{Software protection}
+\label{cap:protezione}
+\fonti{\rif{2026-11-25}{25/11} (seconda parte), \rif{2026-12-02}{02/12}}{\_06\_SoftwareProtection, slide 1--59
+(51--59 non trattate in aula)}
+
+L'ultimo argomento della parte del Prof.~Basile ribalta la prospettiva dei capitoli precedenti. Finora l'attaccante
+era remoto: il man-in-the-middle dei protocolli (capitolo~\ref{cap:protocolli}) o chi sfrutta un buffer overflow in
+un servizio (capitolo~\ref{cap:binary}). Qui l'attaccante \textbf{possiede} il dispositivo su cui gira il software e
+ha tutti gli strumenti visti nel corso (disassembler, debugger, fuzzer, angr). Contro di lui l'obiettivo non è
+impedire l'attacco, che prima o poi riesce, ma \textbf{ritardarlo} abbastanza da renderlo poco conveniente.
+
+Il capitolo segue il deck: il modello d'attaccante (\textbf{Man-at-the-End}), l'economia degli attacchi e i principi
+pratici, la valutazione delle protezioni (\textbf{potency} e criteri di Collberg), poi le tecniche: obfuscation del
+codice e dei dati (con la \textbf{white-box cryptography}), gli attacchi all'obfuscation, anti-debugging,
+anti-tampering, code mobility, client-server code splitting e diversificazione. Chiudono le slide~51--59, non
+trattate in aula. La software protection non ha un laboratorio dedicato (\rif{2026-11-25}{25/11}).
+
+\begin{esame}[indicazioni del Prof.~Basile, \rif{2026-12-02}{02/12}]
+\begin{itemize}
+  \item Il docente tratta solo le protezioni anti-tampering \textbf{senza hardware sicuro}. Quelle basate su
+        hardware e coprocessori sicuri, cioè la \textbf{remote attestation} (slide~47), sono argomento di un altro
+        corso (Advanced Information Systems Security) e sono \textbf{fuori dal programma} di Security Verification
+        and Testing.
+  \item Messaggio finale: le singole tecniche sembrano banali o attaccabili, ma combinate in molti strati servono a
+        resistere il tempo necessario al business. È il filo conduttore da ricordare.
+\end{itemize}
+\end{esame}
+
+% ---------------------------------------------------------------------
+\section{L'attaccante Man-at-the-End}
+\label{sec:sp-mate}
+% ---------------------------------------------------------------------
+\begin{definizione}[Man-at-the-End, MATE (slide~2)]
+Attaccante con \textbf{pieno accesso e privilegi su uno degli endpoint}:
+\begin{itemize}
+  \item \textbf{accesso fisico} ai dispositivi su cui gira il software, con controllo completo di tutti i componenti;
+  \item \textbf{accesso illimitato agli strumenti di analisi}: statica (disassembler, decompiler), dinamica
+        (debugger, fuzzer), simbolica e concolic; simulatori, virtualizzatori, emulatori; controllo completo della
+        memoria centrale; side channel e fault injection; hardware dedicato.
+\end{itemize}
+Gli strumenti sono indispensabili perché \textbf{rappresentano i dati in modo utile} (control flow graph, grafo delle
+dipendenze dei dati, call graph, stati simbolici e concolic): il collo di bottiglia è la \textbf{mente umana}, limite
+in parte superato con la genAI.
+\end{definizione}
+
+Il confronto con il man-in-the-middle chiarisce la differenza (\rif{2026-11-25}{25/11}): il MitM agisce sui dati in
+transito ma non controlla gli endpoint, e una buona crittografia riduce molto le sue possibilità. Il MATE \emph{è} un
+endpoint: i segreti che il programma usa (chiavi, dati per generare gli OTP) prima o poi stanno in chiaro nella sua
+memoria, e la crittografia contro il MitM non aiuta. Esempi di obiettivi del docente: crack per usare il software senza
+licenza; cheat nei videogiochi (vedere i nemici attraverso i muri, mira automatica, spostarsi istantaneamente sulla
+mappa), rilevanti anche negli eSport dove girano premi alti; estrazione dei segreti.
+
+\subsection{Un attaccante difficile da modellare}
+Le operazioni del MitM sono state \textbf{modellate formalmente} e si possono verificare con diversi metodi formali
+(slide~3; è ciò che fa ProVerif, capitolo~\ref{cap:protocolli}). Gli attacchi MATE sono molto più difficili da
+modellare: non esiste un modello formale consolidato né una verifica automatica, solo \textbf{modelli parziali}
+(attack graph, reti di Petri, supporto alle decisioni). Il motivo, per il docente, è che l'attaccante usa la propria
+mente per capire il codice e inventare strategie per aggirare le protezioni.
+
+Una tassonomia dei concetti legati agli attaccanti si sta costruendo \textbf{empiricamente}, dall'esperienza umana:
+penetration tester professionisti e partecipanti a una challenge aperta. Gli LLM sembravano un buon modo per
+modellarli, ma finora falliscono (slide~3). Conseguenza pratica: non si può dire con precisione quanto un software
+resista, come invece si fa con la lunghezza di una chiave (\rif{2026-11-25}{25/11}).
+
+\subsection{Il percorso di minor resistenza}
+Il software è spesso disponibile per più piattaforme e gli attaccanti partono dalla \textbf{più vulnerabile}, di
+solito le \textbf{app mobili} (slide~4), anche se lì gli strumenti sono meno numerosi. Il docente spiega perché
+(\rif{2026-11-25}{25/11}): le protezioni devono girare anche su dispositivi poco potenti, e un'unica versione è di
+solito tarata sui più deboli; i servizi di streaming, per esempio, forniscono solo la qualità bassa sui dispositivi
+meno protetti. La scarsità di strumenti non è un vero ostacolo: con schede di sviluppo che emulano il telefono,
+collegate a un computer, si usano tutti gli strumenti desktop.
+
+Le slide~5--6 mostrano due ambienti d'attacco (fotografie). Quello ``vecchio'' (slide~5) comprende strumenti software
+di analisi, schede di sviluppo, un \textbf{debugger JTAG} (breakpoint hardware che non toccano il software), un
+\textbf{FPGA sampler} e un \textbf{oscilloscopio} per leggere i dati sui bus. Quello ``moderno'' (slide~6), commenta il
+docente, è spesso un'interfaccia web verso un LLM; per gli attacchi side channel alla crittografia servono però
+ancora gli strumenti fisici, comunque alla portata del cybercrime.
+
+\subsection{Perché le mitigazioni del sistema operativo non bastano}
+DEP, ASLR e stack canary (sezione~\ref{sec:bin-mitigazioni}) servono contro un attaccante remoto che non controlla la
+configurazione della macchina. Il MATE possiede il sistema operativo: può disattivarle o ricompilarlo. Servono quindi
+protezioni \textbf{dentro il software}, con un obiettivo diverso: non impedire l'attacco ma \textbf{ritardarlo e
+scoraggiarlo}. Gli esempi del docente: un videogioco deve resistere un paio di settimane, il periodo in cui vende la
+maggior parte delle copie; un generatore di OTP bancario deve resistere fino al prossimo aggiornamento, dopo il quale
+l'attaccante deve ricominciare. Se con l'AI il crack arriva prima, il difensore perde (\rif{2026-11-25}{25/11}).
+
+% ---------------------------------------------------------------------
+\section{Che cosa si protegge e perché conviene}
+\label{sec:sp-economia}
+% ---------------------------------------------------------------------
+\subsection{Gli asset}
+La software protection protegge gli \textbf{asset} contenuti nelle applicazioni (slide~7), proprietà dell'azienda che
+le sviluppa, ma anche reputazione e marketing:
+\begin{itemize}
+  \item \textbf{proprietà intellettuale}: algoritmi, metodi, architetture, protocolli, brevetti;
+  \item \textbf{dati}: privati, sensibili, personali; segreti, segreti crittografici, password;
+  \item \textbf{altri valori aziendali}: conformità al GDPR, produzione bloccata.
+\end{itemize}
+Le protezioni \textbf{mitigano i rischi} legati agli attacchi al software. Esempi del docente
+(\rif{2026-12-02}{02/12}): funzionalità di un programma commerciale di fotoritocco che compaiono poco dopo in un
+concorrente open source (forse reimplementate, forse ottenute per reverse engineering), cosa che spinge alcuni
+produttori verso le versioni cloud; il segreto con cui un'app genera gli OTP, che una volta estratto permette di
+costruirsi il proprio generatore.
+
+\subsection{L'economia degli attacchi MATE}
+Il cybercrime ragiona come un'impresa (secondo il docente, un giro d'affari che ha superato da anni i mille
+miliardi): se pochi giorni di lavoro rendono milioni attacca, se servono mesi per pochi euro rinuncia. Contro
+attaccanti finanziati da stati c'è poco da fare; contro gli altri si può agire sulla convenienza
+(\rif{2026-12-02}{02/12}).
+
+Le slide~8--10 rappresentano la cosa con un grafico euro/giorno nel tempo: una fase di \textbf{costruzione
+dell'attacco} (investimento, euro negativi) seguita da una fase di \textbf{sfruttamento} (guadagno). Ogni famiglia di
+protezioni agisce su una parte della curva:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+Protezione & Che cosa fa & Effetto sulla curva \\
+\midrule
+\textbf{anti-reverse engineering} & rende più difficile usare gli strumenti per fare reverse engineering e
+  rappresentare i dati & allunga e sposta in avanti la costruzione \\
+\textbf{obfuscation} & rende il codice più difficile da capire & allunga e sposta in avanti la costruzione \\
+\textbf{anti-tampering} & rende più difficili le modifiche (rilevare, prevenire, reagire) & allunga e sposta in avanti
+  la costruzione \\
+\textbf{diversificazione} & limita le copie colpite da un attacco & riduce il guadagno (slide~9) \\
+\textbf{renewability} & aggiorna il software e le sue protezioni & interrompe lo sfruttamento (slide~10) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Il docente aggiunge (\rif{2026-12-02}{02/12}): senza strumenti funzionanti l'attaccante deve adattarli o scriverne
+di nuovi, il che richiede giorni (meno con l'AI, ma comunque tempo); la diversificazione fa sì che la stessa patch
+funzioni solo su una frazione delle copie; la renewability può essere anche dinamica, su iniziativa del server, così
+che un crack smetta di funzionare prima ancora dell'aggiornamento completo. Il \textbf{tempo} conta più del costo,
+perché le persone che possono lavorare su un software sono poche. Si può anche tollerare che un singolo utente
+violi la propria copia, purché non sia possibile un crack su larga scala.
+
+\begin{definizione}[principio pratico della software protection (slide~11)]
+La maggior parte degli attaccanti è spinta dal \textbf{guadagno}: ``se il tuo codice è troppo complesso da attaccare,
+ne troverò un altro''. Lo scopo del difensore è \textbf{scoraggiare} l'attaccante dando l'impressione (magari vera)
+che il software sia ben protetto e difficile da compromettere, così che comprometta il codice di qualche altra
+azienda.
+\end{definizione}
+
+% ---------------------------------------------------------------------
+\section{Il mercato e le categorie di protezioni}
+\label{sec:sp-mercato}
+% ---------------------------------------------------------------------
+\subsection{Come si protegge il software oggi}
+Il software si protegge affidandosi ad \textbf{aziende specializzate} (slide~12), che possono seguire lo sviluppo fin
+dal design dell'applicazione, scelgono e applicano protezioni \textbf{proprietarie} (security through obscurity e
+licenze estremamente aggressive) e non sono per niente economiche (esempi della slide: Digital.ai, ex Arxan,
+Guardsquare, Promon). Possono permetterselo poche aziende: streaming e distribuzione di contenuti, banche e
+assicurazioni, giochi ed eSport. Esistono anche protezioni \textbf{open source} sviluppate in alcune università, ma
+lontane dal mondo reale e spesso inutilizzabili dalle aziende: richiedono competenze elevate, non sono conformi agli
+standard industriali, sono difficili da usare, applicare, automatizzare e mantenere.
+
+Il docente aggiunge (\rif{2026-12-02}{02/12}) che il codice protetto deve essere difficile da capire, l'opposto dei
+principi dell'ingegneria del software, e che il mercato si sta concentrando in pochi grandi attori. Le protezioni
+pubbliche hanno un difetto in più: l'attaccante ne conosce le trasformazioni. La security through obscurity delle
+aziende, ``sbagliata'' in principio, regala qualche giorno o settimana in più, che è proprio l'obiettivo.
+
+\subsection{Categorie}
+Le protezioni si classificano in tre modi (slide~13):
+\begin{itemize}
+  \item \textbf{per passo d'attacco impedito}:
+  \begin{itemize}
+    \item \textbf{anti-reverse engineering}: impedire l'uso di classi specifiche di strumenti; senza strumenti non si
+          finisce un compito d'attacco in tempo;
+    \item \textbf{obfuscation}: rendere il programma molto più difficile da capire per un essere umano;
+    \item \textbf{anti-tampering}: evitare, rilevare o anche reagire a modifiche non autorizzate del codice o del
+          comportamento;
+  \end{itemize}
+  \item \textbf{per dove sono applicate}: \textbf{online} (remote, con una parte su un server fidato) oppure
+        \textbf{offline} (locali). Il docente nota il limite delle prime: senza connessione, per esempio in
+        metropolitana, il software pagato non funziona;
+  \item \textbf{per livello di astrazione}: sul \textbf{codice sorgente} oppure sui \textbf{binari}. Secondo il
+        docente, sul sorgente sono più facili da implementare ma fragili, perché il compilatore può rimuoverle o
+        annullarle; sui binari sono molto più difficili da implementare ma considerate più potenti, perché applicate
+        dopo compilatore e linker.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Valutare le protezioni}
+\label{sec:sp-valutazione}
+% ---------------------------------------------------------------------
+Le aziende dichiarano che ciò che hanno protetto non è mai stato violato nel periodo previsto (marketing, ma
+probabilmente vero); dal punto di vista scientifico servirebbe però una misura (\rif{2026-12-02}{02/12}).
+
+\begin{definizione}[potency (slide~14)]
+Idea introdotta da \textbf{Collberg}: misura astratta di quanto una protezione è buona, cioè di quanto rende più
+difficile per un essere umano capire e modificare il codice. \textbf{Non esiste} però una formula valida per misurarla.
+\end{definizione}
+
+Due approcci (slide~14):
+\begin{enumerate}
+  \item \textbf{metriche oggettive}: righe di codice, complessità di Halstead, complessità ciclomatica, chiamate di
+        I/O, ecc. (fino a 44 metriche teoriche in un recente articolo), e formule di potency basate su di esse;
+  \item \textbf{esperimenti empirici}: esperimenti controllati con persone (per esempio studenti) in cui si misurano
+        tempi e successi e se ne ricava una valutazione dell'efficacia. Uno di questi, con studenti del Politecnico,
+        ha dimostrato per la prima volta che le metriche oggettive possono permettere di valutare la potency.
+\end{enumerate}
+Il docente racconta che quell'esperimento (circa sette anni fa) durava solo quattro ore, per cui si potevano usare
+solo esempi giocattolo, e che i partecipanti erano confrontati con un gruppo senza protezioni (``placebo'')
+(\rif{2026-12-02}{02/12}).
+
+\paragraph{Limiti (slide~15).}
+\begin{itemize}
+  \item Valori alti delle metriche non corrispondono necessariamente a ciò che le persone percepiscono come
+        complesso; peggio, alcuni esperti riescono a vedere schemi in codice ritenuto complesso: le metriche
+        funzionano solo nel caso medio.
+  \item Misurare l'efficacia con esperimenti richiederebbe moltissimi soggetti per avere significatività
+        statistica: bisogna isolare le caratteristiche specifiche dell'applicazione, è difficile coinvolgere molte
+        persone e ancora più difficile coinvolgere esperti, e la composizione di tecniche diverse può avere effetti
+        da valutare a parte.
+  \item È un \textbf{problema di ricerca aperto}: trovare misure significative della potency e formule che
+        funzionino in pratica, combinare metriche oggettive e approccio empirico, usare approcci predittivi,
+        aggiornare tutto ora che gli attaccanti usano l'AI.
+\end{itemize}
+Il docente aggiunge che nel mondo degli attaccanti, appena uno trova la soluzione, la condivide con tutti, e che un
+LLM può ``leggere'' milioni di righe di codice spendendo poche migliaia di euro (\rif{2026-12-02}{02/12}).
+
+\subsection{I criteri di Collberg}
+\begin{definizione}[criteri per le trasformazioni di obfuscation (slide~16)]
+Collberg et~al.\ (1997) propongono quattro criteri:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Criterio & Significato \\
+\midrule
+\textbf{potency} & quanto il codice diventa più difficile da capire per un \textbf{umano} \\
+\textbf{resilience} & quanto resiste ai \textbf{deobfuscator automatici}: sforzo per costruire il deobfuscator più
+  sforzo per eseguirlo \\
+\textbf{stealth} & quanto il codice protetto si confonde con il resto del programma: una protezione riconoscibile
+  dice all'attaccante dove guardare \\
+\textbf{cost} & overhead di tempo di esecuzione e di spazio \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{definizione}
+
+\begin{attenzione}[i criteri possono essere in conflitto (slide~16)]
+\begin{itemize}
+  \item \textbf{alta potency, bassa resilience}: per esempio gli opaque predicate aritmetici, difficili per un umano
+        ma eliminati dai solver SMT (sezione~\ref{sec:sp-attacchi});
+  \item \textbf{alta resilience, alto costo}: per esempio la virtualizzazione.
+\end{itemize}
+\end{attenzione}
+
+\begin{esempio}[stealth, \rif{2026-12-02}{02/12}]
+In 10 milioni di righe l'asset occupa poche centinaia di righe. Se un solo blocco appare strano e complicato,
+l'attaccante va dritto lì: la protezione finisce per indicare l'asset invece di nasconderlo.
+\end{esempio}
+
+\subsection{Layered protection}
+Poiché l'obiettivo è ritardare l'attaccante, \textbf{una sola protezione di solito non basta} (slide~17): applicarne
+più d'una, anche sullo stesso pezzo di codice, si è dimostrato molto più efficace, e alcune hanno comportamenti
+complementari. Anti-tampering e varie forme di obfuscation funzionano molto bene insieme: l'obfuscation ritarda la
+\textbf{comprensione}, l'anti-tampering ritarda le \textbf{modifiche}; e conviene coinvolgere tecniche remote se
+possibile.
+
+Il docente aggiunge due osservazioni (\rif{2026-12-02}{02/12}): obfuscation sopra obfuscation può funzionare male,
+perché le trasformazioni possono annullarsi a vicenda; e le aziende, scherza, aggiungono strati finché le prestazioni
+diventano inaccettabili e poi ne tolgono un po', ``come dal salumiere''.
+
+\begin{esempio}[Skype prima dell'acquisizione Microsoft (slide~17 e~43)]
+Skype era un sistema peer-to-peer che gestiva il credito per le chiamate senza un server centrale: un client crackato
+avrebbe potuto aumentarsi il credito. Era protetto da \textbf{molti controlli di integrità offuscati ed eseguiti in modo
+casuale}, che si proteggevano a vicenda. Secondo quanto riferisce il docente bisognava rimuoverli tutti insieme, e un
+ricercatore avrebbe impiegato circa un anno, mentre nuove versioni uscivano in meno di un mese
+(\rif{2026-12-02}{02/12}).
+\end{esempio}
+
+\subsection{Overhead}
+La protezione \textbf{non è gratis} (slide~18): rispetto all'applicazione originale si aggiungono codice complesso,
+meno ottimizzato dell'originale; pezzi di codice fasullo; codice per i controlli di integrità; comunicazioni con
+server remoti; dati in più, necessari solo alle protezioni; passaggi ad altri processi (codice anti-tampering,
+debugger interni). L'overhead dipende sia dalle protezioni sia dal codice originale (banda e RTT, cicli di CPU,
+memoria), ma gli sviluppatori ragionano spesso in termini di \textbf{esperienza utente}, difficile da collegare a
+queste metriche di base. Il docente torna sulle app mobili: fra un telefono di fascia alta e uno economico la potenza
+cambia molto, e nessuno aspetta cinque minuti per aprire l'app della banca (\rif{2026-12-02}{02/12}).
+
+La slide~19 contiene solo il titolo ``SW protections'' e una figura (non riportata) che introduce la rassegna
+delle tecniche.
+
+% ---------------------------------------------------------------------
+\section{Obfuscation del codice}
+\label{sec:sp-obfuscation}
+% ---------------------------------------------------------------------
+\begin{definizione}[obfuscation (slide~20)]
+Famiglia di tecniche di protezione che mirano a \textbf{ridurre la comprensibilità del codice}, per ritardare
+l'attaccante. Metodi e principi di alto livello sono noti e stabili; vengono presentate di continuo nuove versioni,
+cioè implementazioni (security through obscurity delle aziende). Gli obfuscator pubblici sono pochi:
+\begin{itemize}
+  \item \textbf{diablo} (Università di Gand), sui binari, non più mantenuto;
+  \item \textbf{Tigress} (Università dell'Arizona), sul sorgente C, gratuito ma non open source;
+  \item \textbf{O-LLVM} (Obfuscator-LLVM) e i suoi fork (per esempio Hikari, Pluto/Polaris).
+\end{itemize}
+\end{definizione}
+
+\paragraph{Il limite teorico.} Un articolo del 2001 (``On the (im)possibility of obfuscating programs'') ha chiuso il
+sogno dell'obfuscation perfetta (slide~20): \textbf{non esiste un obfuscator virtual black-box generale}, perché alcuni
+programmi non si possono offuscare; l'\en{indistinguishability obfuscation} (iO) è teoricamente possibile ma lontana
+dalla pratica. Il docente fa il paragone con il one-time pad, che per la cifratura è perfetto: per l'obfuscation
+l'equivalente non esiste (\rif{2026-12-02}{02/12}).
+
+\paragraph{Obfuscation come anti-analisi statica.} Alcune tecniche si usano come protezione contro l'analisi statica
+(slide~20): la CPU esegue correttamente, ma gli strumenti di reverse engineering non ricostruiscono una
+rappresentazione corretta. L'informazione è tutta presente, ma per ottenerla serve l'analisi dinamica, molto più
+costosa. Il primo passo dell'attaccante sarà tentare la \textbf{deobfuscation}, per tornare a qualcosa di simile al
+sorgente (\rif{2026-12-02}{02/12}).
+
+\subsection{Obiettivi e categorie}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X l}
+\toprule
+Famiglia & Obiettivo & Tecniche \\
+\midrule
+code obfuscation & rendere incomprensibile il control flow & control flow flattening, branch function \\
+ & aggiungere control flow fasullo & opaque predicate \\
+ & manipolare le funzioni per nasconderne le firme & split/merge \\
+ & impedire la ricostruzione statica, forzare l'analisi dinamica & tecniche just-in-time, virtualizzazione \\
+\midrule
+data obfuscation & nascondere costanti e valori & forme semplici (codifiche) \\
+ & nascondere le chiavi nel codice & white-box cryptography \\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slide~21.)
+
+\subsection{Obfuscation in pratica}
+Le protezioni più comuni sono spesso \textbf{le più semplici} (slide~22):
+\begin{itemize}
+  \item \textbf{identifier renaming}: nomi senza significato per classi, metodi, campi (per esempio ProGuard/R8 per
+        Java e Android). Una funzione chiamata ``get key'' indica subito l'asset; secondo il docente il renaming
+        funziona contro gli umani, non contro gli LLM;
+  \item \textbf{cifratura di stringhe e risorse}, decifrate solo quando servono: nasconde URL, chiavi e messaggi che
+        guidano l'attaccante (\code{strings} non li trova più). Prima o poi però i dati sono in chiaro in memoria:
+        protegge dall'analisi statica, non da quella dinamica;
+  \item \textbf{rimozione di simboli e informazioni di debug}.
+\end{itemize}
+\textbf{Il linguaggio conta} (slide~22):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Linguaggio & Situazione \\
+\midrule
+Java, .NET & il bytecode si decompila quasi perfettamente: l'obfuscation è essenziale \\
+JavaScript & distribuito come sorgente: obfuscation e minification (secondo il docente servono a poco, data la
+  ricchezza semantica del linguaggio) \\
+WebAssembly & di basso livello, ma leggibile dopo la decompilazione \\
+codice nativo (C/C++) & il punto di partenza più difficile per l'attaccante \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Control flow flattening}
+\begin{definizione}[control flow flattening, CFF (slide~23)]
+Trasforma il codice in modo da \textbf{nasconderne il control flow originale}: aumenta il tempo e lo sforzo necessari a
+capire la logica della funzione protetta e costringe l'attaccante all'analisi dinamica, mentre di solito il CFG si
+ottiene con l'analisi statica. Dettagli tecnici:
+\begin{itemize}
+  \item esistono diversi tipi di funzione di \textbf{dispatch}, cioè di modi di scegliere il blocco successivo:
+        switch, goto, salto indiretto, chiamata;
+  \item l'ordine dei blocchi può essere reso casuale;
+  \item i basic block possono restare intatti o essere spezzati in singoli statement.
+\end{itemize}
+La \textbf{symbolic execution} può però annullarlo.
+\end{definizione}
+
+Il docente lo spiega sul CFG (\rif{2026-12-02}{02/12}): il CFG originale, prodotto per esempio da IDA Pro o radare2,
+mostra subito la struttura (un test, un ramo, un ciclo). Dopo il flattening i blocchi originali sono ``in piano'' e un
+\textbf{dispatcher} sceglie il successivo in base a variabili di stato: leggendo staticamente il disassemblato non si
+capisce quale blocco viene eseguito per primo. L'ordine si ricostruisce con il debugger, ma l'analisi dinamica
+richiede, secondo il docente, da 1000 a 10.000 volte lo sforzo di quella statica; ed è proprio questo il vantaggio,
+visto che bisogna resistere un paio di settimane. Con degli script il CFF si riconosce comunque. Le immagini delle
+slide sulle trasformazioni vengono dal sito di Tigress o dalla tesi di dottorato di Regano (nota della slide~23).
+
+\subsection{Branch function}
+\begin{definizione}[branch function (slide~24)]
+Trasformano \textbf{salti diretti in indiretti}: il salto è sostituito dalla chiamata a una branch function che
+trasferisce il controllo al bersaglio, calcolandolo per esempio con tabelle hash perfette o con un offset passato come
+argomento. Obiettivo: ridurre l'accuratezza dei \textbf{disassembler statici}.
+\end{definizione}
+Un disassembler \textbf{statico} analizza il codice macchina del binario; con le branch function i suoi archi
+spariscono e il CFG si riempie di ``tagli''. Un disassembler \textbf{dinamico} invece osserva l'esecuzione con un
+debugger e costruisce tracce, traducendo in assembly solo le istruzioni effettivamente eseguite: supera le branch
+function, ma gli input vanno scelti con cura (slide~24).
+
+\subsection{Opaque predicate}
+\begin{definizione}[opaque predicate, OP (slide~25)]
+Espressioni booleane \textbf{sempre vere o sempre false} (tautologie o contraddizioni), note all'obfuscator ma
+difficili da determinare staticamente. Proposti da Collberg et~al.\ nel 1997--98, si basano su invarianti aggiunti al
+codice. Variante: i predicati \textbf{two-way} ($P^?$) possono essere veri o falsi, ma i due rami fanno la stessa
+computazione.
+\end{definizione}
+Il predicato è costruito in modo che sia difficile vedere, automaticamente o staticamente, che uno dei due rami non
+verrà mai eseguito. Nel ramo morto si mette codice fasullo simile all'originale (per esempio una sottrazione al posto
+di una somma); con migliaia di predicati il CFG diventa enorme, impossibile da guardare su un solo schermo
+(\rif{2026-12-02}{02/12}). La slide~26 riporta esempi grafici di opaque predicate (figura, non riportata).
+
+Come si attaccano (slide~25):
+\begin{itemize}
+  \item molti, per esempio quelli \textbf{aritmetici}, si eliminano staticamente con \textbf{solver SMT}
+        (sezione~\ref{sec:sp-attacchi});
+  \item altri richiedono l'\textbf{analisi dinamica}, se si raggiunge una coverage adeguata: eseguendo il programma
+        molte volte si vede quali rami non vengono mai presi;
+  \item per la maggior parte dei disassembler esistono script appositi.
+\end{itemize}
+Per il docente il guadagno del difensore è di qualche ora: si lascia lavorare il solver di notte e al mattino i
+predicati sono stati rimossi, ma sono comunque ore sottratte all'attacco (\rif{2026-12-02}{02/12}).
+
+\subsection{Split/merge}
+Nascondono la semantica modificando il codice delle funzioni (slide~27):
+\begin{itemize}
+  \item \textbf{split}: dividere una funzione in funzioni più piccole, per esempio spezzando una funzione grande (o
+        virtualizzata); i metodi sono diversi (dividere in due la lista di statement di primo livello, dividere un
+        basic block in due funzioni, spezzare strutture di controllo annidate, \ldots);
+  \item \textbf{merge}: unire più funzioni in una, aggiungendo la logica di control flow che permette di calcolare
+        quella giusta.
+\end{itemize}
+Esempio del docente: venti getter e setter, banali presi uno per uno, aggregati in un'unica funzione complessa. Queste
+trasformazioni, avverte, non spaventano gli LLM, bravi a ricostruire probabilisticamente le chiamate
+(\rif{2026-12-02}{02/12}).
+
+\subsection{Virtualization obfuscation}
+\begin{definizione}[virtualization obfuscation (slide~28)]
+Trasforma il codice da proteggere in modo che gli \textbf{opcode reali siano nascosti}: le istruzioni sono tradotte in
+un set di istruzioni appositamente inventato, con opcode diversi (per esempio scelti a caso). È simile a eseguire il
+codice in una macchina virtuale su misura: la funzione diventa un \textbf{interprete}, il cui linguaggio di bytecode è
+specializzato per quella funzione, così da indurre la massima diversità (ogni variante dell'interprete differisce per
+struttura del codice e schema di esecuzione). A run time l'esecuzione è delegata all'interprete, che traduce ogni
+istruzione da eseguire dal set ``virtuale'' a quello originale, eseguito dalla CPU reale.
+\end{definizione}
+Il disassembler non conosce la CPU virtuale e fallisce. L'attaccante deve ricostruire la \textbf{mappatura} fra set di
+istruzioni virtuale e originale (slide~29); la mappatura si può automatizzare con l'analisi dinamica, ed esistono
+deobfuscator per la maggior parte delle obfuscation (per la virtualizzazione: Rolles, 2009, e approcci simbolici).
+Contro una mappatura uno-a-uno, troppo facile da ricostruire, si usano i \textbf{superoperator}: istruzioni virtuali che
+si traducono in \emph{sequenze} di istruzioni reali.
+
+\subsection{Generazione just-in-time degli opcode}
+\begin{definizione}[just-in-time opcode generation (slide~30)]
+Il codice che gira \textbf{non è quello su disco}: una funzione $F$ viene riscritta a run time in una nuova funzione
+$F'$. Ogni blocco prepara il successivo:
+\begin{itemize}
+  \item con uno XOR di un pezzo di codice con una maschera o con dei dati;
+  \item decifrando il basic block successivo con una chiave calcolata da quello corrente (\textbf{CryptoGuards});
+  \item variante JIT: il codice viene modificato e aggiornato continuamente a run time.
+\end{itemize}
+I blocchi vengono decifrati appena prima di essere eseguiti.
+\end{definizione}
+\begin{itemize}
+  \item \textbf{Costo}: la memoria deve essere scrivibile ed eseguibile, il che viola W\^{}X (o richiede
+        \code{mprotect}, vedi sezione~\ref{sec:bin-mitigazioni}) e non è permesso su iOS.
+  \item \textbf{Approcci}: Aucsmith, Cappaert, Kanzaki, Madou, Collberg; Tigress ha un compilatore JIT (MyJit).
+  \item \textbf{Limite}: una volta ``spacchettato'', il codice si può copiare dalla memoria (dump). Bisogna però
+        trovare il punto giusto per il breakpoint, cosa che con gdb può richiedere giorni (\rif{2026-12-02}{02/12}).
+\end{itemize}
+La variante con lo XOR è la più comune, perché lo XOR è velocissimo (\rif{2026-12-02}{02/12}).
+
+\subsection{Packing e protector commerciali}
+\begin{definizione}[packer (slide~31)]
+Il \textbf{packer} comprime o cifra l'eseguibile e aggiunge uno \textbf{stub} di unpacking: a run time lo stub
+ripristina in memoria il codice originale e salta all'\textbf{original entry point} (OEP). Nato per ridurre la
+dimensione (per esempio UPX), oggi serve soprattutto a ostacolare l'analisi statica.
+\end{definizione}
+\begin{itemize}
+  \item I \textbf{protector commerciali} combinano il packing con altre protezioni: per esempio VMProtect e Themida con
+        virtualizzazione, anti-debugging e controlli di integrità.
+  \item \textbf{Attacco generico}: lasciar lavorare lo stub. Si esegue fino all'OEP, si fa il dump della memoria, si
+        ricostruisce la tabella degli import e si procede con l'analisi statica sull'immagine spacchettata.
+  \item Il packing è molto usato dal \textbf{malware}, per non mostrare agli strumenti di analisi primitive sospette:
+        per questo i binari packed sono spesso segnalati dagli antivirus.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Data obfuscation e white-box cryptography}
+\label{sec:sp-dati}
+% ---------------------------------------------------------------------
+\begin{definizione}[data obfuscation (slide~32)]
+Obfuscation che lavora sui dati, con due obiettivi: impedire di capire il valore delle \textbf{costanti} presenti nel
+sorgente durante l'analisi statica, e il valore delle \textbf{variabili} durante l'esecuzione, cioè durante
+l'analisi dinamica.
+\begin{itemize}
+  \item \textbf{costanti}: tecniche ad hoc a seconda del tipo; per esempio sistemi di equazioni per gli interi,
+        automi che generano le stringhe;
+  \item \textbf{variabili}: si cambia la loro rappresentazione in memoria con codifiche ad hoc basate su funzioni
+        matematiche, compatibili con le operazioni (per esempio affini, MBA).
+\end{itemize}
+\end{definizione}
+\begin{lstlisting}[language={},numbers=none]
+MBA (Mixed Boolean-Arithmetic):   a + b  =  (a ^ b) + 2 * (a & b)
+\end{lstlisting}
+Il docente cita il laboratorio di binary exploitation in cui la password era scritta in chiaro nel binario
+(capitolo~\ref{cap:lab-3}): è esattamente ciò che la data obfuscation dovrebbe evitare. Il limite è sempre lo stesso:
+prima o poi il valore vero serve e compare in memoria, e l'attaccante deve solo trovare dove mettere il breakpoint
+(\rif{2026-12-02}{02/12}).
+
+\subsection{White-box cryptography}
+\begin{definizione}[white-box cryptography (slide~33)]
+Data obfuscation che \textbf{nasconde una chiave simmetrica nel codice di cifratura}: produce gli stessi risultati
+dell'algoritmo crittografico con quella chiave, ma con codice completamente diverso, ottenuto con obfuscation scelte
+e trasformazioni matematiche del codice. Cambiare chiave (\en{rekeying}) è difficile: bisogna sostituire il codice.
+\begin{itemize}
+  \item \textbf{Obiettivo}: proteggere la chiave anche quando l'attaccante controlla il dispositivo. Il
+        \textbf{modello white-box} prevede accesso completo a codice, memoria ed esecuzione (come in uno scenario
+        MATE); un cifrario black-box invece si affida a un ambiente fidato che nasconda la chiave.
+  \item \textbf{Come}: cifrario e chiave sono fusi in una \textbf{rete di tabelle di lookup} con codifiche casuali, così
+        che nessuna tabella da sola mostri la chiave. Primo schema: Chow et~al.\ (2002), per AES e DES.
+  \item \textbf{Usi tipici}: DRM, pagamenti mobili, protezione di licenze e app.
+\end{itemize}
+\end{definizione}
+L'intuizione del docente (\rif{2026-12-02}{02/12}): un algoritmo crittografico esegue operazioni diverse a seconda dei
+bit della chiave; se la chiave è nota in anticipo, si può generare solo il codice dei rami effettivamente percorsi,
+che si comporta come il cifrario con quella chiave senza mai usarla esplicitamente, e poi rimescolarlo.
+
+\paragraph{Debolezze (slide~34).} \textbf{Tutti gli schemi pubblici sono stati compromessi}: per questo le aziende non
+pubblicano i propri, e quindi non si sa se siano efficaci; anzi, si sa che non lo sono, ma regalano tempo ai
+difensori. È security through obscurity allo stato puro.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+Attacco & Come funziona & Contromisure \\
+\midrule
+\textbf{DCA} (Differential Computation Analysis) & come la DPA sulle smart card, ma su tracce di esecuzione
+  software: si esegue il codice su molti input casuali registrando ogni traccia (per esempio gli accessi in memoria);
+  si ipotizza un byte della chiave e si predice un valore intermedio (per esempio l'uscita di una S-box); l'ipotesi
+  corretta è quella più correlata con le tracce; si ripete byte per byte & masking, rumore \\
+\textbf{DFA} (Differential Fault Analysis) & si ottiene l'output corretto e poi uno errato per lo stesso input,
+  iniettando un guasto che altera un valore intermedio di un round finale (memoria, codice, registri); la differenza
+  fra i due output restringe la chiave dell'ultimo round. Per AES bastano pochi output errati, poi si inverte il key
+  schedule & ridondanza, controlli \\
+\textbf{code lifting} & non si estrae la chiave: l'intera implementazione si usa come \textbf{oracolo}, estraendo la
+  routine e chiamandola dal proprio programma, su qualsiasi dispositivo & codifiche esterne, legame con il
+  dispositivo \\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slide~34--35.) DCA e DFA usano il codice così com'è: DCA ha bisogno di tracce, DFA di pochi output errati. Sono
+possibili perché l'attaccante può \textbf{osservare e alterare l'esecuzione}. Contro il code lifting il docente
+aggiunge l'idea di distribuire il codice crittografico in punti diversi dell'applicazione, perché non lo si possa
+isolare (\rif{2026-12-02}{02/12}).
+
+% ---------------------------------------------------------------------
+\section{Attaccare l'obfuscation}
+\label{sec:sp-attacchi}
+% ---------------------------------------------------------------------
+Questa sezione riprende gli strumenti del capitolo~\ref{cap:fuzzing}: solver SMT, symbolic execution, angr.
+
+\subsection{Solver}
+Un opaque predicate è un'\textbf{affermazione}: ``questa condizione è sempre vera''. Un solver SMT la può controllare
+chiedendosi se la sua \textbf{negazione è soddisfacibile} (slide~36):
+\[
+(x \cdot (x+1)) \bmod 2 = 0 \quad\rightarrow\quad \text{negazione \emph{unsat}} \quad\rightarrow\quad
+\text{ramo morto, si rimuove}.
+\]
+Gli strumenti sono gli stessi del laboratorio su angr: \textbf{Claripy} e \textbf{Z3} (sezione~\ref{sec:fuzz-z3},
+capitolo~\ref{cap:lab-5}).
+
+Le espressioni \textbf{MBA} (\en{Mixed Boolean-Arithmetic}) nascondono operazioni semplici dietro operazioni complesse:
+\code{(a \^{} b) + 2 * (a \& b)} è soltanto \code{a + b}. Esistono semplificatori dedicati (SSPAM, MBA-Blast, SiMBA,
+GAMBA), e i solver verificano una semplificazione candidata con un controllo di \textbf{equivalenza} (slide~36).
+
+\begin{attenzione}[potency alta, resilience bassa (slide~36)]
+Queste tecniche hanno \textbf{alta potency contro gli umani} e \textbf{bassa resilience contro gli strumenti}: è il
+motivo, osserva il docente, per cui Collberg distingue le due misure. I difensori rispondono con predicati difficili
+per i solver, per esempio basati su \textbf{aliasing di puntatori} o su \textbf{congetture irrisolte} (cicli basati
+sulla congettura di Collatz).
+\end{attenzione}
+
+\subsection{Symbolic execution}
+L'obfuscation \textbf{preserva la semantica}, e la symbolic execution \textbf{segue la semantica} (slide~37):
+\begin{itemize}
+  \item \textbf{control flow flattening}: si esegue simbolicamente ogni blocco a partire dal dispatcher, si trova quale
+        valore della variabile di stato seleziona il blocco successivo e si ricostruisce il CFG originale
+        (\en{deflattening});
+  \item \textbf{virtualizzazione}: si identifica l'interprete (VPC, dispatcher, handler), lo si esegue simbolicamente
+        e si semplifica, ottenendo la logica originale (per esempio Salwan et~al., DIMVA 2018, sulle challenge di
+        Tigress).
+\end{itemize}
+Le difese puntano allora all'\textbf{analisi stessa}: esplosione dei cammini (molti cammini attraverso i dispatcher, VM
+annidate) e vincoli difficili per il solver (hash, controlli crittografici). Sono gli stessi limiti della symbolic
+execution visti nella sezione~\ref{sec:sa-symbolic} e il caso dell'hash discusso per driller
+(sezione~\ref{sec:fuzz-driller}).
+
+\subsection{Strumenti e LLM}
+Alcuni strumenti di deobfuscation (slide~38):
+\begin{itemize}
+  \item framework: \textbf{angr}, Triton, Miasm;
+  \item plugin per disassembler/decompiler: per esempio D-810 per IDA (CFF, MBA);
+  \item strumentazione dinamica: \textbf{Frida}, Intel Pin, che lavorano su un programma in esecuzione e permettono di
+        osservare o cambiare chiamate, argomenti e memoria senza toccare il sorgente.
+\end{itemize}
+Gli \textbf{LLM} fanno da assistenti al reverse engineering: spiegano il codice decompilato, suggeriscono nomi,
+ricostruiscono l'intento. Limiti: danno risposte sicure ma sbagliate e sono più deboli sull'obfuscation pesante; i
+risultati vanno verificati, per esempio eseguendo o risolvendo. E all'attaccante non serve riavere il programma
+originale: gli basta capirlo o modificarlo ``abbastanza bene'' (slide~38). Il docente insiste sul cambio di scala: dove
+prima uno strumento che falliva richiedeva l'intervento di un umano, ora un LLM o un agente risponde a migliaia di
+domande al giorno (\rif{2026-12-02}{02/12}).
+
+% ---------------------------------------------------------------------
+\section{Altre tecniche: anti-debugging e anti-tampering}
+\label{sec:sp-anti}
+% ---------------------------------------------------------------------
+La slide~39 organizza le protezioni che non sono obfuscation:
+\begin{itemize}
+  \item protezioni che \textbf{impediscono l'uso di strumenti specifici}, come l'\textbf{anti-debugging};
+  \item \textbf{anti-tampering}: controlli locali (\textbf{code guard}) e tecniche remote (\textbf{software} e
+        \textbf{remote attestation}), che usano un server remoto per verificare l'integrità dei dati prodotti dal
+        client;
+  \item tecniche che \textbf{limitano il codice disponibile al client}: senza il codice completo non c'è analisi
+        statica, e non c'è analisi dinamica ``stand-alone'', perché pezzi di codice (eventualmente diversificati)
+        arrivano al client solo dopo l'avvio (\textbf{code mobility}) o alcune funzioni sono eseguite solo sul server
+        (\textbf{client-server code splitting}).
+\end{itemize}
+
+\subsection{Anti-debugging}
+\begin{definizione}[anti-debugging (slide~40)]
+Impedisce di agganciare un debugger al programma, sfruttando il fatto che \textbf{si può agganciare un solo debugger
+alla volta} (si controlla \code{ptrace()}).
+\end{definizione}
+È il limite di \code{ptrace} visto nel capitolo~\ref{cap:analisi-dinamica}: ogni tracee ha un solo tracer
+(\rif{2026-11-24}{24/11}).
+\begin{itemize}
+  \item I \textbf{metodi banali non funzionano}: agganciare un debugger fittizio non basta, perché è facile staccare
+        il debugger interno e agganciare il proprio.
+  \item Più efficace il \textbf{self-debugging}: un'istanza di \code{ptrace()} dentro il codice, e una parte del codice
+        dell'applicazione tradotta per essere eseguita nel debugger, con cambi di contesto durante l'esecuzione.
+        L'attaccante non può semplicemente staccare il debugger, perché contiene codice significativo.
+\end{itemize}
+Se l'attaccante lo stacca, al programma mancano dei pezzi e non funziona: deve fare reverse engineering del processo
+tracer e ricostruire l'applicazione. Non è impossibile, ma richiede tempo; e siccome l'obfuscation lo costringe
+all'analisi dinamica, deve prima neutralizzare l'anti-debugging (\rif{2026-12-02}{02/12}): è un esempio di protezioni
+che si rafforzano a vicenda.
+
+\subsection{Anti-tampering}
+\begin{definizione}[anti-tampering (slide~41)]
+Categoria di protezioni che rendono più complesse le modifiche al codice: ogni modifica deve avere un costo non
+trascurabile. Proprietà di sicurezza: \textbf{integrità} (per esempio del codice) oppure \textbf{correttezza
+dell'esecuzione}, molto più difficile da ottenere. Famiglie:
+\begin{itemize}
+  \item \textbf{locali} (tutti i componenti sono nel programma) o \textbf{remote} (ricorrono a componenti esterni,
+        per esempio server come radice di fiducia);
+  \item \textbf{con o senza hardware sicuro} o coprocessori sicuri: quando disponibili, alcune computazioni si
+        possono affidare a hardware che non si può manomettere senza un intervento fisico locale.
+\end{itemize}
+\end{definizione}
+Esempi di obiettivi del tampering secondo il docente: aggirare il controllo di licenza, ottenere ``superpoteri'' nei
+giochi (\rif{2026-12-02}{02/12}). Come detto nel riquadro d'esame, il corso tratta solo le tecniche \textbf{senza
+hardware sicuro}.
+
+\subsection{Code guard}
+\begin{definizione}[code guard (slide~42)]
+Pezzi di codice \textbf{iniettati nell'applicazione} che controllano altri pezzi dello stesso programma rispetto a
+proprietà specifiche; se i controlli passano, il programma si considera non compromesso. Esempi di controlli:
+\begin{itemize}
+  \item hash di byte in memoria (codice o dati);
+  \item hash delle istruzioni eseguite, per blocchi di codice non condizionali;
+  \item \textbf{crypto guard}: il blocco successivo si decifra correttamente solo se i blocchi eseguiti prima sono
+        quelli giusti.
+\end{itemize}
+\end{definizione}
+Se un controllo fallisce, le \textbf{reazioni} impediscono la corretta esecuzione del resto dell'applicazione
+(slide~42): \textbf{graceful degradation}, guasti o crash. Le reazioni devono essere \textbf{ritardate}, perché
+l'attaccante non le sconfigga, oppure affidate a server remoti. Il docente spiega il motivo: se il crash arriva subito
+dopo il controllo, l'attaccante risale immediatamente al guard; se arriva dopo un po', deve ricostruire a ritroso la
+catena. Esempi: crash che compaiono ``a caso'' nelle versioni crackate di un software; un gioco crackato che diventa
+sempre più lento, finché il giocatore perde e torna alla copia originale (\rif{2026-12-02}{02/12}).
+
+\paragraph{Problemi (slide~43).}
+\begin{itemize}
+  \item I \textbf{valori corretti} sono da qualche parte nel codice: si possono leggere e aggirare con attacchi statici
+        o dinamici.
+  \item I guard sono vulnerabili agli attacchi che \textbf{cambiano l'ambiente di esecuzione}: con lo \textbf{split
+        memory} (Wurster, van Oorschot, Somayaji) i checksum leggono il codice originale mentre la CPU esegue quello
+        modificato.
+\end{itemize}
+Il rimedio è la \textbf{stratificazione}: guard che proteggono altri guard, più guard su porzioni di codice
+parzialmente sovrapposte, così che l'attaccante sia obbligato a rimuoverli \textbf{tutti} insieme. È il caso di Skype
+(sezione~\ref{sec:sp-valutazione}).
+
+\subsection{Software attestation}
+\begin{definizione}[software attestation (slide~44)]
+Verificare che un programma in esecuzione su un altro sistema si comporti come previsto, \textbf{senza hardware
+sicuro} (non usato o non disponibile): adatta a dispositivi portatili, IoT, sistemi embedded. Di solito si realizza
+come \textbf{application integrity}, con l'ipotesi che, se i binari sono corretti, anche il comportamento lo sia:
+\begin{itemize}
+  \item checksum del binario o dei file di configurazione nel file system;
+  \item checksum del binario caricato in memoria;
+  \item controllati al caricamento o a run time.
+\end{itemize}
+\end{definizione}
+È vulnerabile a diversi attacchi (slide~44): \textbf{iniezione dinamica di codice} (con i debugger) e
+\textbf{esecuzione parallela} di una versione non manomessa del programma (\en{cloning attack}). La slide~45 mostra
+l'architettura (figura, non riportata). Il docente la descrive come l'evoluzione dei code guard
+(\rif{2026-12-02}{02/12}): nei guard locali calcolo dell'hash, verifica e reazione stanno tutti nell'applicazione; con
+la software attestation il \textbf{verificatore} si sposta su un \textbf{server fidato}, che conserva i valori
+corretti, e l'attaccante non può più alterarli. Restano da proteggere i messaggi con cui il server ordina la
+reazione (per esempio la graceful degradation), che l'attaccante potrebbe bloccare. E se l'attaccante esegue il codice
+modificato in un processo separato, iniettandolo con un debugger, l'hash calcolato sulla memoria originale resta
+corretto.
+
+\paragraph{Correttezza dell'esecuzione (slide~46).} Attestare la correttezza dell'esecuzione sarebbe molto meglio, ma
+le prove di un'esecuzione corretta sono molto più difficili da ottenere. Gli approcci della letteratura si basano su
+radici di fiducia e tipi di evidenza diversi (le proprietà che distinguono un'applicazione sana da una compromessa) e
+richiedono un \textbf{modello formale} del comportamento, di solito non disponibile o disponibile solo per piccoli
+pezzi. Esempi:
+\begin{itemize}
+  \item misurare il tempo impiegato a eseguire un certo pezzo di codice;
+  \item monitorare i \en{likely invariant}, approccio che un lavoro in letteratura ha dimostrato inefficace;
+  \item controllare che i branch del CFG siano eseguiti nell'ordine corretto, spesso in modo banale (per esempio con
+        contatori).
+\end{itemize}
+Per il docente questi approcci sono migliori dei controlli standard e aumentano il ritardo, ma nessuno garantisce
+davvero la correttezza dell'esecuzione: è ``un sogno che probabilmente non raggiungeremo'' in uno scenario MATE
+(\rif{2026-12-02}{02/12}).
+
+\subsection{Remote attestation (fuori programma)}
+\begin{nota}[slide~47: solo per completezza]
+Il docente non l'ha spiegata e l'ha dichiarata \textbf{fuori dal programma} (riquadro d'esame a inizio capitolo). Dalla
+slide: la \textbf{remote attestation} verifica il comportamento di un programma remoto usando \textbf{hardware sicuro
+come radice di fiducia}: TPM o altri coprocessori sicuri (anche design aperti, per esempio su RISC-V) e TEE (ARM
+TrustZone, Intel TDX, AMD SEV-SNP; SGX non è più presente sulle CPU client). L'approccio più diffuso è quello del
+Trusted Computing Group: TPM~2.0 con componenti, architettura e protocolli ben definiti; \textbf{secure boot} (si
+eseguono solo componenti firmati); \textbf{measured boot} (ogni stadio misura il successivo nel TPM: BIOS
+$\rightarrow$ loader $\rightarrow$ sistema operativo $\rightarrow$ applicazioni sensibili); \textbf{attestation} (il
+TPM firma le misure, \en{quote}, e un verificatore remoto le controlla; esempio Keylime, TPM più Linux IMA). Le
+metodologie attuali limitano la funzionalità: virtualizzazione e container sono più difficili da attestare (vTPM per
+le VM, kernel condiviso per i container), e nell'approccio pienamente conforme al TCG l'usabilità ne risente molto.
+\end{nota}
+
+% ---------------------------------------------------------------------
+\section{Limitare il codice disponibile al client}
+\label{sec:sp-online}
+% ---------------------------------------------------------------------
+\subsection{Code mobility}
+\begin{definizione}[code mobility (slide~48)]
+Tecnica \textbf{online} anti-reverse engineering e anti-tampering: il programma è distribuito \textbf{senza alcuni
+pezzi di codice}.
+\begin{itemize}
+  \item un \textbf{binder} locale capisce quando un pezzo di codice deve essere eseguito;
+  \item un \textbf{downloader} lo ottiene da un server fidato;
+  \item i blocchi scaricati diventano parte dell'applicazione e possono essere scartati quando l'applicazione si
+        ferma.
+\end{itemize}
+I blocchi mobili sono di solito pezzi di codice sensibili: possono essere a loro volta protetti e possono essere
+sostituiti, usando tecniche di diversificazione per ottenere insiemi di blocchi con la stessa semantica e con
+``tagli'' non sempre uguali (per esempio \en{barrier slicing}).
+\end{definizione}
+L'applicazione ricevuta, dice il docente, è ``come un groviera'': l'attaccante non può fare un'analisi statica
+completa, deve aspettare che i pezzi arrivino e intervenire con patch manuali (\rif{2026-12-02}{02/12}).
+
+\subsection{Client-server code splitting}
+\begin{definizione}[client-server code splitting (slide~49)]
+Il codice dell'applicazione da proteggere viene diviso: una parte, quella \textbf{sensibile}, è eseguita su un
+\textbf{server fidato}, e codice client e codice server sono intercalati; il server fa una sorta di computazione remota
+per ogni applicazione. Esperimenti empirici hanno mostrato che è meglio separare \textbf{molti pezzi piccoli} invece di
+grandi blocchi con tutte le parti sensibili: più confusione e più collegamenti da seguire.
+\end{definizione}
+Il docente nota che i pezzi sul server non arrivano mai al client, ma che, raccogliendo a lungo input e output del
+server, l'attaccante può comunque provare a ricostruire a mano le parti mancanti (\rif{2026-12-02}{02/12}).
+
+% ---------------------------------------------------------------------
+\section{Diversificazione}
+\label{sec:sp-diversificazione}
+% ---------------------------------------------------------------------
+\begin{definizione}[diversificazione (slide~50)]
+Genera \textbf{copie semanticamente equivalenti} di blocchi di codice, fino a funzioni e programmi interi, per
+impedire che un exploit si estenda a un gran numero di copie dello stesso software. È una \textbf{mitigazione del
+rischio}: un dato exploit colpisce solo un insieme limitato di copie. Si ottiene con opzioni di compilazione diverse,
+generatori di diversità, obfuscation del codice con tecniche diverse e con parametri diversi.
+\end{definizione}
+Il docente fa l'esempio di mille varianti generate dalla stessa applicazione non protetta (\rif{2026-12-02}{02/12}). La
+diversificazione agisce sul lato del guadagno nel grafico dell'economia degli attacchi
+(sezione~\ref{sec:sp-economia}).
+
+\paragraph{Conclusione del docente (\rif{2026-12-02}{02/12}).} Prese una per una le tecniche sembrano banali o
+attaccabili e non paiono una soluzione seria; ma mille protezioni sullo stesso binario, in molti strati, permettono di
+resistere quanto basta ad arrivare al prossimo aggiornamento e a mantenere il business.
+
+% ---------------------------------------------------------------------
+\section{Slide non trattate in aula: watermarking, app mobili, caso di studio}
+\label{sec:sp-extra}
+% ---------------------------------------------------------------------
+\begin{nota}[slide~51--59 non commentate in aula]
+Le slide~51--59 non sono state trattate a lezione: con la slide~50 il docente ha chiuso la teoria della sua parte
+(\rif{2026-12-02}{02/12}). Il contenuto è riportato in breve dalle slide, senza commento del docente; non è chiaro se
+faccia parte del programma d'esame (vedi il riquadro ``Da verificare'').
+\end{nota}
+
+\subsection{Watermarking e fingerprinting}
+Obiettivo (slide~51): \textbf{provare la proprietà o tracciare le fughe}, non prevenire gli attacchi.
+\begin{itemize}
+  \item \textbf{watermark}: lo stesso marchio in ogni copia, prova la paternità;
+  \item \textbf{fingerprint}: un marchio diverso per ogni copia o cliente, identifica chi ha fatto trapelare la copia.
+\end{itemize}
+I marchi possono essere \textbf{statici}, inseriti in codice o dati (ordine dei blocchi, costanti), o \textbf{dinamici},
+che compaiono solo eseguendo il programma su un input segreto (per esempio una struttura a grafo costruita sullo heap).
+Requisiti: resistere alle trasformazioni (obfuscation, ricompilazione); essere difficili da localizzare (un marchio
+trovato viene rimosso); resistere alla \textbf{collusione} (confrontando copie con fingerprint diversi si rivelano i
+marchi). I \textbf{birthmark} sono caratteristiche del programma originale usate per riconoscerne le copie.
+
+\subsection{App mobili}
+\paragraph{Superficie d'attacco (slide~52).} Le app mobili sono il percorso di minor resistenza
+(sezione~\ref{sec:sp-mate}): l'app gira su un dispositivo che l'attaccante controlla completamente. Su Android il
+bytecode si decompila quasi perfettamente (per esempio con jadx); su iOS il codice è nativo, ma esistono dispositivi
+jailbroken e dump decifrati delle app. Lo strumento principale è la \textbf{strumentazione dinamica}: con Frida si
+agganciano funzioni e se ne cambiano argomenti e valori di ritorno a run time, per esempio per forzare un controllo di
+licenza o di root a restituire vero. Il \textbf{repackaging} consiste nel decompilare, modificare, rifirmare e
+ridistribuire l'app (per esempio senza licenze o pubblicità, oppure con malware iniettato).
+
+\paragraph{RASP (slide~53).} Con la \en{Runtime Application Self-Protection} l'app controlla il proprio ambiente:
+rilevamento di root/jailbreak, di emulatori e debugger, di hooking (per esempio gli artefatti di Frida: librerie,
+thread, porte), integrità dell'app (firma, checksum di codice e risorse). Reazioni: degradare, andare in crash,
+segnalare al backend. Limiti: ogni controllo è codice nell'app, quindi può essere trovato, modificato, agganciato; i
+controlli vanno offuscati e protetti da guard, cioè si applica alle app mobili la layered protection delle slide
+precedenti.
+
+\paragraph{Attestazione e standard (slide~54).} Nella \textbf{platform attestation} il produttore del sistema
+operativo garantisce per dispositivo e app: Android Play Integrity API (SafetyNet Attestation dismesso nel 2025), iOS
+App Attest (framework DeviceCheck). Il verdetto va controllato dal \textbf{backend}, non dall'app; limiti: dipende dai
+servizi del produttore, è a grana grossa, esistono modi per aggirarla. Standard e certificazione: OWASP
+MASVS-RESILIENCE e MASTG (requisiti e test); per i pagamenti su telefono PCI MPoC ed EMVCo SBMP, che richiedono
+protezioni software, attestazione e monitoraggio, valutati da laboratori accreditati (sul ruolo dei laboratori di
+valutazione si veda il capitolo~\ref{cap:certificazione}).
+
+\subsection{Caso di studio: un controllo di licenza}
+Le slide~55--59 applicano le tecniche del capitolo a un esempio unico.
+\begin{lstlisting}[style=c]
+int check_license(const char *key) {
+    if (strlen(key) != 16) return 0;
+    uint32_t h = 0;
+    for (int i = 0; i < 16; i++) h = h * 31 + key[i];
+    return h == 0x5A3C91E7;
+}
+... if (check_license(key)) unlock_premium();
+\end{lstlisting}
+L'attaccante ha due obiettivi (slide~55): la \textbf{patch} (saltare il controllo: attacco all'\textbf{integrità}) e il
+\textbf{keygen} (capire l'algoritmo: attacco alla \textbf{riservatezza del know-how}). Senza protezioni entrambi
+richiedono minuti: per la patch basta invertire un salto condizionato nel \code{main}; per il keygen basta angr,
+\code{explore(find=unlock\_premium)} più \code{solver.eval(key)} (sezione~\ref{sec:fuzz-angr}).
+
+\begin{itemize}
+  \item \textbf{Strato 1, obfuscation} (slide~56), applicata a \code{check\_license}: control flow flattening del
+        ciclo, opaque predicate \code{(x * (x + 1)) \% 2 == 0}, MBA sull'aggiornamento di \code{h}
+        (\code{a + b} $\rightarrow$ \code{(a \^{} b) + 2 * (a \& b)}). Effetto sul keygen: la lettura manuale del
+        decompilato diventa molto più lenta (potency), ma SMT e symbolic execution restano efficaci (bassa
+        resilience); la virtualizzazione renderebbe la symbolic execution molto più difficile (path explosion).
+        Effetto sulla patch: nessuno, perché l'obfuscation non protegge l'integrità.
+  \item \textbf{Strato 2, anti-tampering} (slide~57): code guard che calcolano l'hash di \code{check\_license} e del
+        branch nel \code{main}, guard sovrapposti e guard che proteggono guard, reazione ritardata (graceful
+        degradation). L'attaccante trova i guard con watchpoint sulle letture della sezione di codice e li disattiva
+        uno per uno, oppure separa le letture del codice dall'esecuzione (Wurster et~al.); l'anti-debugging
+        (self-debugging) ostacola questa analisi dinamica. Ogni strato rende più costoso attaccare il precedente.
+  \item \textbf{Strato 3, tecniche remote} (slide~58): con il client-server code splitting il calcolo di \code{h} e il
+        confronto si spostano sul server. Il keygen diventa impossibile offline, perché l'algoritmo non è più sul
+        client; la patch resta possibile, a meno che \code{unlock\_premium} abbia bisogno di qualcosa dal server
+        (dati, o codice consegnato con la code mobility) solo dopo un controllo riuscito. Costi: connettività, latenza,
+        infrastruttura server (vedi l'overhead).
+\end{itemize}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X X X l}
+\toprule
+Strato & Contro la patch & Contro il keygen & Come si attacca & Costo \\
+\midrule
+obfuscation & nessuna protezione & alta contro gli umani, bassa contro SMT & symbolic execution & prestazioni \\
+code guard + anti-debugging & alta & nessuna & watchpoint, rimozione dei guard & prestazioni \\
+splitting / code mobility & alta se il server fornisce ciò che serve & completa & analisi del protocollo &
+  infrastruttura \\
+\bottomrule
+\end{tabularx}
+\end{center}
+(Slide~59.) Il ritorno all'economia degli attacchi MATE chiude il caso: ogni strato sposta a destra la curva di
+costruzione dell'attacco; la \textbf{diversificazione} fa sì che un crack non funzioni su ogni copia, la
+\textbf{renewability} che non funzioni su ogni versione.
+
+% ---------------------------------------------------------------------
+\section{Domande aperte}
+% ---------------------------------------------------------------------
+\begin{verifica}
+\begin{itemize}
+  \item \textbf{Slide~51--59} (watermarking e fingerprinting, superficie d'attacco e RASP delle app mobili,
+        attestazione delle piattaforme mobili e standard, caso di studio del controllo di licenza): non trattate a
+        lezione e riportate solo dalle slide. \textbf{Da chiarire con il docente se sono in programma}.
+  \item La slide~37 (attacco all'obfuscation con symbolic execution) non è stata commentata esplicitamente in aula: il
+        contenuto viene dalla slide.
+  \item Le slide~5, 6, 19, 26 e~45 sono figure (ambienti d'attacco, mappa delle protezioni, esempi di opaque
+        predicate, architettura della software attestation) che il testo estratto non riporta; il capitolo le descrive
+        a partire dal commento in aula, dove c'è.
+  \item Il corso in cui si tratta la remote attestation è indicato a voce come ``advanced information system
+        security''; il nome del docente citato (``Professor Leo'') è probabilmente storpiato dall'ASR.
+  \item Il docente dice che le MBA si rimuovono con ``standard ILP solvers''; la slide~36 parla di semplificatori
+        dedicati e di solver per verificare l'equivalenza: si segue la slide.
+  \item Cifre solo a voce: giro d'affari del cybercrime oltre mille miliardi; circa 80\% delle copie di un gioco
+        vendute nelle prime due settimane (\rif{2026-12-02}{02/12}); analisi dinamica 1000--10.000 volte più costosa
+        della statica; Skype con ``100'' e poi ``mille'' guard e circa un anno per rimuoverli; esperimento con gli
+        studenti di quattro ore, circa sette anni fa; progetto con l'Università di Gand da cui viene l'ambiente della slide~5, concluso circa otto
+        anni fa.
+  \item La classificazione ``sorgente fragile / binari più potenti'' (slide~13) è spiegata solo a voce: la slide
+        elenca le due categorie senza valutarle.
+\end{itemize}
+\end{verifica}
+
+% ---------------------------------------------------------------------
+\begin{sintesi}
+\begin{itemize}[nosep]
+  \item \textbf{MATE}: attaccante con pieno controllo dell'endpoint e di tutti gli strumenti; non ha un modello formale
+        consolidato; parte dalla piattaforma più debole (app mobili). Le mitigazioni del sistema operativo non
+        servono: l'obiettivo è \textbf{ritardare e scoraggiare}, non impedire.
+  \item Asset: proprietà intellettuale, dati e segreti, altri valori aziendali. Economia: anti-reverse engineering,
+        obfuscation e anti-tampering allungano la costruzione dell'attacco; diversificazione e renewability riducono
+        il guadagno. Principio: far sembrare il proprio software troppo costoso da attaccare.
+  \item Mercato dominato da aziende specializzate (security through obscurity); categorie per passo d'attacco,
+        online/offline, sorgente/binario.
+  \item Valutazione: \textbf{potency} senza formula valida; metriche oggettive ed esperimenti empirici; criteri di
+        Collberg (\textbf{potency, resilience, stealth, cost}), anche in conflitto. Layered protection; overhead.
+  \item Code obfuscation: \textbf{CFF} (dispatcher), \textbf{branch function} (salti indiretti),
+        \textbf{opaque predicate} (rami morti), split/merge, \textbf{virtualizzazione} (interprete, superoperator),
+        JIT (viola W\^{}X), \textbf{packing} (stub, OEP, dump). Nessun obfuscator virtual black-box generale.
+  \item Data obfuscation (codifiche, MBA) e \textbf{white-box cryptography} (tabelle di lookup; tutti gli schemi
+        pubblici violati: DCA, DFA, code lifting).
+  \item Attacchi: SMT (negazione unsat dell'opaque predicate, equivalenza delle MBA), symbolic execution
+        (deflattening, interpreti), Frida/Pin, LLM.
+  \item Anti-debugging (\textbf{self-debugging} con \code{ptrace}); anti-tampering con \textbf{code guard} (reazioni
+        ritardate, guard stratificati, split memory) e \textbf{software attestation} (verificatore remoto); remote
+        attestation con hardware sicuro \textbf{fuori programma}.
+  \item Code mobility, client-server code splitting, diversificazione: meno codice al client, meno copie colpite.
+\end{itemize}
+\end{sintesi}
